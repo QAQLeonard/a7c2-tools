@@ -4,9 +4,11 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:229 refused before mutation because actual task134
-did not match136. Exact inverse completed. NEW230 task134-specific correction
-installed/read back/cleaned,USB ended;one cold reload pending. No RAW refs changed.
+Latest physical milestone:241 task134 reference roundtrip passed;230 inverse
+restored the accepted baseline and the owner confirmed normal cold-reload use.
+Phase245 then read only AP menu/slot state:Off/500ms/Both,writer delegate occupied.
+Its exact remaining-stage cleanup completed without replay;USB_FINISHED and
+AP/CP/drivers unchanged. No integrated pre-capture candidate has been installed.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4811,3 +4813,57 @@ counter is forced to reach a nominal writer success. No camera IO or firmware
 write occurred. Physical cache interval,half-press/exposure/save/menu remain
 unfinished;the camera remains on the restored baseline with owner normal-
 operation confirmation. Do not replay any consumed earlier physical intent.
+
+Phase244: combined controller and original native menu/writer contracts,OFFLINE.
+precapture_session.c/h wraps the existing workflow with one owner-serialized
+switch/button/menu/frame/completion lifecycle. Starts OFF,default500ms/Both;
+enabling while trigger-held needs a new edge. Early S2 cancels preparation
+without consuming the ordinary native shot. Buffering fixes S2 once;release
+after S2 does not cancel saving. OFF drains/restores before re-enable;known
+completion rearms with new generation/tickets;UNKNOWN preserves the whole state.
+Native menu switch0=On/1=Off,trigger0=Both/1=Half/2=AF. All20 target duration
+row values agree with both compiled ISAs. Do not reuse offline_codec's +1 rule.
+Session960 bytes,view36,native buttons24. Existing CP tail96 cannot hold it.
+Nineteen scenarios/ISA agree on traces and fsynced synthetic PGM files;not RAW.
+Unchanged73-case/ISA workflow evidence is source-hash matched,not rerun.
+
+Actual target menu parentMID118/descriptor5a88910 is already a child of main
+group51e5da0,count10;children119/59e4108,11a/5a31160,11b/59fa790.
+Original resource labels and callbacks are present;UI visibility and capability
+normalization remain unresolved. The switch getter1bcfcc0/setter1c28fac use
+property5c8/parameter4394;duration1bcfbe0/1c28fec use5c9/4395. Duration14 is500ms.
+No callback/menu hook is installed. Existing AP RX segment padding and CP low
+prefix are proposals only;loading,MMU/cache,lifetime/ownership remain required.
+
+Phase245: fixed read-only AP worker,physical snapshot and exact cleanup complete.
+Bootac6b9ed4-b49e-4176-91a6-dd0dcb13f6cf,AP518,base7f6bc50000,model16.
+Six loaded source spans matched;112 menu bytes and the existing delegate slot
+were sampled twice,identically. Native values1/14/0 mean OFF/500ms/Both Valid.
+This is not a coherent global snapshot or terminal evidence. Worker uses self
+mem O_RDONLY;no original Sony calls,settings/program writes,capture or CP send.
+Reader self-unlinked libJit.so. The host deleted RESULT then redundantly tried
+reading/deleting that helper and got known missing-file10000006. Preserve first
+failed report. Reviewed cleanup-existing intent removed only the known stage;
+no reader replay/upload,all owned files absent,final source rereads unchanged,
+USB_FINISHED. Both original and cleanup intents remain consumed.
+
+Phase246: native still-write consumer matching,OFFLINE;no hardware action.
+Registration356bd70 accepts only an empty slot9117898;245 observed it occupied.
+Do not register over or replace it. Producer3573c2c selects subtype1,allocates
+20 bytes,converts source+54 error and copies source+8/+c/+10 into payload0/4/8.
+For counts1/2 it copies flags source+30/+50 to payload+c/+d;other bytes remain
+undefined. Allocation,mutex3513fe0,installed delegate and writer are boundaries.
+Actual error0 converter instructions run;nonzero reaches its original logger.
+Consumer34ac274..280 forwards payload+10 as error,payload+0 as the media argument
+to sequence_still_record::still_write_finished_proc_i at34a2df8. Three error
+inputs reach that exact call boundary without executing its callback body.
+Independent original34ac324..3c0 compares BOTH payload words0/1 against each
+12-byte pending record,marks matching record+8,and sets+9 for any selected flag.
+Ten cases cover exact pair,count0/1/2,each flag,wrong second word,wrong media,
+pending/pre-marked peer,duplicate pair and empty group. Group/packet inputs are
+explicit fixtures;unused packet bytes stay poisoned. Existing slot unchanged.
+The19 combined notification/consumer cases pass. No service result is faked.
+Native word1 meaning,producer count bound,CP RAW lease/generation mapping,
+matching frame submit and durable SD completion are still unqualified. Merely
+receiving this notification or seeing zero counters cannot complete our lease.
+No unified installable candidate or combined physical feature regression yet.

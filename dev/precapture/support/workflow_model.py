@@ -26,10 +26,11 @@ NAMES = {1:'configure',2:'refresh-on',3:'start',4:'stop',5:'terminal-fence',
 class WorkflowVM:
     def __init__(self, elf, arch, folder, *, duration=500, capacity=8, generation=7,
                  original_policy=1, original_limit=9, epoch=20, original_flag=0,
-                 save_consumes=False):
+                 save_consumes=False,component_prefix='precapture_workflow_',
+                 component_entries=('begin','next','complete','frame','trigger','cancel','rearm')):
         self.arch=arch
-        self.cpu,self.symbols=image_loader(elf,arch,tuple('precapture_workflow_'+n for n in
-            ('begin','next','complete','frame','trigger','cancel','rearm')))
+        self.component_prefix=component_prefix
+        self.cpu,self.symbols=image_loader(elf,arch,tuple(component_prefix+n for n in component_entries))
         self.cpu.mem_map(NATIVE,0x7000)
         self.folder=Path(folder);self.folder.mkdir(parents=True,exist_ok=False)
         self.generation=generation;self.epoch=epoch;self.original_flag=original_flag
@@ -55,7 +56,7 @@ class WorkflowVM:
             if index<len(registers):u.reg_write(registers[index],value)
             else:u.mem_write(stack+(index-len(registers))*4,struct.pack('<I',value))
         u.reg_write(sp,stack);u.reg_write(lr,STOP|(self.arch=='thumb'))
-        u.emu_start(self.symbols['precapture_workflow_'+name],STOP,count=20000)
+        u.emu_start(self.symbols[self.component_prefix+name],STOP,count=20000)
         assert u.reg_read(pc)==STOP,'Instruction exhaustion is not completion'
         value=u.reg_read(ret)&0xffffffff
         return value if value<0x80000000 else value-(1<<32)

@@ -4,6 +4,41 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+Latest checkpoint244-246: the combined session controller is OFFLINE ONLY.
+It starts OFF,selects500ms/Both by default,and coordinates switch/shutter,
+rolling retention,save,cancel,drain/restore and rearm through capture_workflow.
+Its960-byte state needs owned storage;the old96-byte CP data tail is NOT large
+enough. Native callbacks,code loading,exposure clock and RAW/writer/fence
+bindings are still missing. No integrated hardware candidate is ready.
+Nineteen scenarios per Thumb/AArch64 ISA have matching virtual pixel files
+and action traces. Existing73-case workflow results are reused only after
+their recorded source hashes match;no repeat hardware photo cycle is needed.
+Native menu values are switch0=On/1=Off,time14=500ms,trigger0=Both/1=Half/2=AF.
+Do not apply offline_codec's different-domain +1 mapping to these menu values.
+The original target already contains parent MID118 and children119..11b in
+its main menu group;visibility and actual callback integration remain unproven.
+
+Phase245 fixed read-only AP snapshot completed on bootac6b9ed4-b49e-4176-91a6-
+dd0dcb13f6cf,AP518. Six loaded code guards passed;two matching menu/slot samples
+show Off/500ms/Both and the existing writer delegate occupied. No native Sony
+function,setting/firmware write,capture or CP request occurred. Reader self-
+unlinked its helper;the host's redundant cleanup received known missing-file
+10000006 after reading the result. Preserve that failed report. A separate
+consumed cleanup intent removed ONLY the exact remaining stage,without replay
+or upload;final owned files absent,AP/CP/drivers unchanged,USB_FINISHED.
+The camera remains on the accepted baseline;all older intents stay consumed.
+
+The writer registration is SINGLE SLOT at AP RVA9117898 and is occupied;
+never replace or register over the original delegate. Original producer3573c2c
+creates a20-byte payload;consumer34ac274 forwards payload+10 as error and
+payload+0 as the media argument to34a2df8. Native consumer34ac324 compares BOTH
+payload words0/1 against12-byte pending records before marking them. Word1's
+producer meaning and CP RAW lease/generation mapping remain unknown. Nineteen
+original-instruction notification/consumer cases pass,including wrong-pair and
+multi-record cases. These explicitly independent post-allocation/post-lock/
+post-logger slices do NOT execute allocator,mutex,delegate,writer or SD sync.
+No physical completion or installed observer follows from their success.
+
 CURRENT PHYSICAL STATE: phase241 physical native reference/pin roundtrip PASSED.
 Task134,handlece2a,kind5056e,descriptor-count1,flagsff,sequence138179;
 owners-before1/pins-before1 were restored after add-owner/pin/unpin/drop-owner.

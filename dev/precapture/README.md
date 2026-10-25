@@ -10,6 +10,30 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The combined switch/shutter controller is implemented offline;native integration
+is unfinished.** It starts OFF,defaults to0.5seconds,and combines rolling retention,
+full-press saving,half-release cancellation,drain/restore and repeat operation.
+Nineteen scenarios on each of Thumb/AArch64 produce identical virtual pixel files
+and action traces. These are synthetic PGM files,not Sony RAWs. The unchanged
+73-case workflow results are retained with matching source hashes.
+
+The target firmware already has Pre-Capture Settings and its three child menu
+definitions. A completed read-only AP snapshot found Off/0.5seconds/Both Valid;
+menu visibility and connection to the controller are unproven. Its existing
+writer callback slot is occupied and must be preserved. Original consumer code
+compares a media ID plus a second field before marking a pending write;the
+mapping from that pair to our retained RAW lease remains unresolved. Nineteen
+native notification/consumer slice cases pass without executing the installed
+callback or writer. No new firmware was installed or photo requested.
+
+There is **no integrated installable candidate**. Owned code/state placement,
+native half-press/frame ingress,qualified exposure/S2 clock,real RAW retention,
+matched save/release fences and menu integration remain necessary before one
+combined hardware regression. The960-byte controller cannot fit in the old
+96-byte CP data tail. The camera remains on the restored accepted baseline.
+The phase245 read-only worker and its separate cleanup are complete;the known
+redundant missing-file cleanup error is retained and was not replayed.
+
 **The corrected task134 native reference/pin roundtrip passed on the camera.**
 Phase241 observed kind5056e,handlece2a,one descriptor and all eight completion
 flags. Add-owner/pin/unpin/drop-owner completed with owner/pin counts restored
