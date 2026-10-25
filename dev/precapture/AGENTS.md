@@ -4,7 +4,24 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: NEW218 combined native reference-test candidate installed
+CURRENT PHYSICAL STATE:228 COMBINED reference test is ARMED on boot
+168afc51-c479-4a85-9af2-4ba5f12d247b. One status62 e2 returned1/0/4036490133;
+actual CP49aeb2 instruction matches the sealed candidate. Same-child absence,
+392 records,one allocation/send/release,own-state restoration,exact cleanup,
+unchanged source rereads and normal USB exit are verified. The first observer
+was pre-exec;the reviewed followup observed the SAME child without respawn/send.
+The owner may now take ONE single-shot RAW,keeping this boot. No228 native
+roundtrip has occurred yet. Do NOT re-arm or restart before one e3 result.
+Decode that result with profile roundtrip (status62),not buffer-type/status61.
+Fresh220-227 bindings reused unchanged reader fault tests. Shared-session
+orchestration reduced reconnects;one host filename error occurred before223
+native intent. The first session closed normally;after fixing the filename,
+only remaining readers resumed in a second shared session. No completed reader
+was replayed. Batch complete/AP identity at both ends/source guards are pinned.
+New228 child209 cases pass;kernel-prefix and host controls were source-equivalent
+and reused. Keep validation provenance explicit;do not invent rerun claims.
+
+Historical phase218 installation: combined native reference-test candidate installed
 and fully read back;AWAITING OWNER COLD RELOAD. CP target e7f4e878bc18872194db6a6cf494bdd7c0a84494172277ac21f3b837d61e9551.
 Code1144 bytes,journal24,ten1350-byte windows (1268 changed),default OFF. This
 version DOES conditionally modify RAW ownership/pin counts;it is NOT read-only.

@@ -10,6 +10,12 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**Combined one-shot verification is ARMED;the actual instruction matches.**
+One phase228 e2/status62 returned1/0/4036490133 after new-boot binding. Same-child
+exit,392 records,exact cleanup,unchanged files and USB exit are verified. Awaiting
+one user single-shot RAW on this boot;the grouped native reference test has
+not run yet. No repeat arm. Its result uses the dedicated roundtrip decoder.
+
 **Runtime handle/type observation succeeded:handle0xaf72,type0x5056e.**
 The loaded instruction matched and the original getter returned. This is
 bounded metadata evidence,not pixel/ownership or independently verified ARW.
@@ -352,6 +358,10 @@ its16-byte packet becomes configuration input on the new runtime. Use the
 separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
+
+**合并单次验证已启用，机内指令匹配。** phase228 唯一一次 e2 返回状态62及1／0／4036490133。
+客户端退出、392条记录、精确清理、文件未变和 USB 正常退出均已核对。现在保持本次开机，等待一张单张 RAW。
+尚未执行本轮原厂引用往返；不再重发启用，结果必须用 roundtrip 格式解码。
 
 **已观察到实际句柄0xaf72、类型0x5056e，加载指令匹配。** 这是原厂 getter 返回及有界元数据证据，
 不等于像素归属、完整 RAW 文件格式或保留／释放成功。精确还原后，新的合并测试版已写入并完整读回，

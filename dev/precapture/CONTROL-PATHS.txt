@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:217 observed handleaf72/type5056e;206 exact inverse
-completed. NEW218 combined reference-test candidate is installed and fully read
-back;one cold reload pending. No physical ownership roundtrip has executed yet.
+Latest physical milestone:228 combined-test arm completed,status62,actual
+CP49aeb2 word f097f395 matches. Child exit/cleanup/source reads/USB exit passed.
+Awaiting one user shot on this boot;no physical reference roundtrip result yet.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4635,3 +4635,27 @@ and normal USB exit. Image mode was already0 after206 inverse;no duplicate
 drop. Target e7f4e878... . Pending: one cold reload,fresh binding/instruction
 match,one ARM and one user shot;then one result and precise inverse. No218
 native reference operation has happened. Keep all old fences consumed.
+
+Phase228: combined-test instruction match and one arm.
+The owner reconnected. New220-227 acquired boot168afc51-c479-4a85-9af2-4ba5f12d247b,
+sections/thread/root/header and35 loaded AP spans. Original reader control code
+and decoders were source-equivalent,so generic fault tests were reused honestly.
+Read-only helpers shared a service session and AP identity until final reread.
+A host preparer left an old map208 filename before223 native intent;it failed
+before any223 device action. The known-healthy session closed via finally.
+The empty preparation and failure remain retained;the corrected orchestration
+resumed only223-227 in a second shared session. Reports explicitly distinguish
+reader completion with session retained from the final USB exit. No completed
+native reader or CP request was replayed. AP identity was reacquired at both
+batch ends;other sources and native result guards remained fresh.
+The new status62/nonce228ac974 client passed209 cases. Normalized C/kernel-facing
+and host source equality allowed retained native epoch-refusal/inverse and
+launcher/fault controls,not fake new executions. Both live native send gates
+still recheck boot/thread/14 state-table words. One e2 completed;first observer
+was pre-exec,then a same-child-only followup qualified absence,392 records,one
+allocate/send/release,own-state inverse,exact cleanup,unchanged files and USB exit.
+Typed reply1/0/4036490133 matches actual code word0xf097f395 at CP49aeb2. Dedicated
+roundtrip ARM decoding admits exactly one user single-shot RAW,keeping this boot.
+E2 is consumed. No combined frame callback,reference mutation or retention result
+has been observed yet. Next: one e3/status62 result with phase/task/count/flags,
+original handle/counts/sequence or native error,then the approved exact inverse.
