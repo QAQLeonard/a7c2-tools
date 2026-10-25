@@ -4716,3 +4716,25 @@ roundtrip-init adapter admits ONE user single-shot RAW on this SAME boot.
 Arm240 is consumed;no post-arm shot or actual reference operation is proven.
 Next241 e3/status63 uses the same boot bindings with native epoch/state checks,
 then the approved230 exact inverse. Preserve every old intent and photograph.
+
+Phase241: first successful physical balanced native RAW-reference operation.
+Owner reconnected after the one-shot instruction and noted some previous card-
+lamp waits may have been missed. This is not evidence of a damaged photo or
+an explanation for the earlier task guard refusal. No photograph was deleted.
+Fresh result241 used240 same-boot bindings;native gates rechecked boot/thread/
+14 state words before allocation and send. New worker209 cases passed;unchanged
+kernel/host controls were reused after source equality,not claimed as rerun.
+One e3/status63 completed. Initial pre-exec observation was preserved;one
+reviewed followup observed SAME child1002 absent,392 records,one allocate/send/
+release,own-state inverse,exact cleanup,unchanged files and normal USB exit.
+Typed words16716851/16895530/138179 decode phase3/task134/count1/flags255/reason0,
+handlece2a,owners-before1,pins-before1,full sequence138179. The native combined
+add-owner/pin/unpin/drop-owner completed and verified count restoration. This
+is physical instantaneous ownership/pin evidence for kind5056e;not long-term
+retention,pixel-content proof,terminal backing completion,durable ARW saving,
+exposure before full press,or physically measured IRQ latency. Wire semantics
+were adapted from the validated journal;no saved raw wire packet is claimed.
+After known child completion,the approved230 exact inverse ran ONCE:ten writes,
+full accepted CP readback58389855...,AP/drivers unchanged,exact cleanup,vendor
+image-drop/mode0 and normal USB exit. Await one owner cold reload to unload
+the test. No next candidate installed;240/241 and230 install/inverse consumed.

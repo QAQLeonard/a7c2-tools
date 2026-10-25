@@ -4,19 +4,23 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: phase240 CAM_CAP_INIT combined test is ARMED on boot
-48aece71-0ec5-4eb5-91ab-1d8190b4a9b4. One status63 e2 returned
-1/0/4036490133;the actual CP49aeb2 call matches the installed230 candidate.
-Fresh232-239 bindings completed in ONE service session with AP source reads
-at both ends. Unchanged reader/kernel/host controls were explicitly reused
-after source equivalence;the new240 child passed209 cases. Initial observation
-was pre-exec;the single followup observed the SAME child913 absent,392 records,
-one allocation/send/release,own-state inverse,exact cleanup,unchanged sources
-and normal USB exit. No second request or respawn. Arm budget240 is CONSUMED.
-The owner reported one accidental photo BEFORE arm;it is not this trial.
-Await ONE single-shot RAW on this SAME boot. Do not re-arm or restart.
-Then use one fresh241 e3/status63 client with profile roundtrip-init,followed
-by the approved230 exact inverse. No physical reference roundtrip has passed.
+CURRENT PHYSICAL STATE: phase241 physical native reference/pin roundtrip PASSED.
+Task134,handlece2a,kind5056e,descriptor-count1,flagsff,sequence138179;
+owners-before1/pins-before1 were restored after add-owner/pin/unpin/drop-owner.
+One e3/status63 returned16716851/16895530/138179 on the phase240-qualified boot
+48aece71-0ec5-4eb5-91ab-1d8190b4a9b4. New241 worker passed209 cases;unchanged
+kernel/host controls reused by source equality. Single same-child followup
+observed child1002 absent,392 records,one allocation/send/release,own-state
+inverse,exact cleanup,unchanged sources and normal USB exit. Both240/241
+budgets are CONSUMED;do not re-arm or replay. The owner reported uncertainty
+about previous card-lamp waits;do not attribute prior task refusal to that or
+claim independently verified ARW/durable save. This proves an instantaneous
+balanced native operation,NOT long retention,pixel contents,terminal backing
+completion,exposure before S2,or IRQ-mask latency.
+Phase230 exact inverse completed ONCE with ten writes,full accepted CP source
+readback,AP/drivers unchanged,exact cleanup,vendor drop/mode0 and USB exit.
+AWAIT OWNER COLD RELOAD to unload the test. Accepted source CP is58389855... .
+Preserve photographs and every consumed intent;no next candidate installed.
 
 Historical phase230 installation: NEW230 CAM_CAP_INIT combined test was installed and
 fully read back;AWAITING OWNER COLD RELOAD. Target22553e81070a2ae1ae5fa7575598463fead9818c720ec8e6f7b56cd8fa763d74.
