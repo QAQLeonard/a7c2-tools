@@ -10,7 +10,15 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
-**Combined one-shot verification is ARMED;the actual instruction matches.**
+**The previous grouped trial refused before ownership:actual task134.**
+Stock tables identify it as CAM_CAP_INIT with its own8KiB stack;the prior136
+guard was an incorrect context assumption for this getter. No owner/pin call
+ran. After exact restoration,the134-specific corrected candidate was installed
+and fully read back. **One cold reload is pending;default OFF.** It retains
+all remaining checks and conditionally performs the same balanced reference
+test. New status63 uses profile roundtrip-init. No physical roundtrip passed yet.
+
+The historical phase228 combined arm had a matching actual instruction.
 One phase228 e2/status62 returned1/0/4036490133 after new-boot binding. Same-child
 exit,392 records,exact cleanup,unchanged files and USB exit are verified. Awaiting
 one user single-shot RAW on this boot;the grouped native reference test has
@@ -359,7 +367,12 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
-**合并单次验证已启用，机内指令匹配。** phase228 唯一一次 e2 返回状态62及1／0／4036490133。
+**上一轮在引用修改前拒绝：实际任务是134。** 原厂表确认它是 `CAM_CAP_INIT`，有独立8KiB栈；
+先前把该 getter 限定到136的上下文推定不正确，没有执行增引用或pin。精确还原后，限定134及其
+原厂栈的修正版已写入并完整读回，**等待一次断电重开，默认关闭**。其他保护全部保留。
+新状态63用 roundtrip-init 解码；尚无实机引用往返成功结论。
+
+以下为历史 phase228 的启用检查点：唯一一次 e2 返回状态62及1／0／4036490133。
 客户端退出、392条记录、精确清理、文件未变和 USB 正常退出均已核对。现在保持本次开机，等待一张单张 RAW。
 尚未执行本轮原厂引用往返；不再重发启用，结果必须用 roundtrip 格式解码。
 

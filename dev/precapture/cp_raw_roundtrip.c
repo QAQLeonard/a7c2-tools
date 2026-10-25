@@ -4,7 +4,16 @@
 #error "Source-bound roundtrip journal required"
 #endif
 struct trip_state { u32 magic,phase,nonce,handle_counts,data,detail; };
-#define TRIP_MAGIC 0x34545250u
+#ifndef PRECAPTURE_ROUNDTRIP_TASK
+#define PRECAPTURE_ROUNDTRIP_TASK 136u
+#endif
+#ifndef PRECAPTURE_ROUNDTRIP_STACK_FLOOR
+#define PRECAPTURE_ROUNDTRIP_STACK_FLOOR 0x2c16800u
+#endif
+#ifndef PRECAPTURE_ROUNDTRIP_MAGIC
+#define PRECAPTURE_ROUNDTRIP_MAGIC 0x34545250u
+#endif
+#define TRIP_MAGIC PRECAPTURE_ROUNDTRIP_MAGIC
 #define TRIP_KIND 0x5056eu
 enum { CTX=1,STACK_OK=2,META_OK=4,NODES_OK=8,OWNER_ADDED=16,PIN_ADDED=32,
        PIN_REMOVED=64,OWNER_REMOVED=128 };
@@ -30,10 +39,12 @@ void precapture_roundtrip_record(u32 handle) {
     int status=get_task(&task);
     raw_ptr sp;u32 cpsr;__asm__ volatile("mov %0,sp":"=r"(sp));
     __asm__ volatile("mrs %0,cpsr":"=r"(cpsr));
-    if(status||task!=136u||(cpsr&128u))goto finished;
+    if(status||task!=PRECAPTURE_ROUNDTRIP_TASK)goto finished;
     flags|=CTX;reason=2;
-    if(sp-0x2c16800u>=0x1800u){status=-75;goto finished;}
-    flags|=STACK_OK;reason=3;
+    if(sp-PRECAPTURE_ROUNDTRIP_STACK_FLOOR>=0x1800u){status=-75;goto finished;}
+    flags|=STACK_OK;reason=12;
+    if(cpsr&128u)goto finished;
+    reason=3;
     int(*try_lock)(u32)=(void *)(raw_ptr)0x5ee6f0u;
     status=try_lock(0x6c);if(status)goto finished;locked=1;
     volatile u8*p=record(handle);reason=4;status=-116;

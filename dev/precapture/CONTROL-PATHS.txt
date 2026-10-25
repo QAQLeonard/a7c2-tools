@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:228 combined-test arm completed,status62,actual
-CP49aeb2 word f097f395 matches. Child exit/cleanup/source reads/USB exit passed.
-Awaiting one user shot on this boot;no physical reference roundtrip result yet.
+Latest physical milestone:229 refused before mutation because actual task134
+did not match136. Exact inverse completed. NEW230 task134-specific correction
+installed/read back/cleaned,USB ended;one cold reload pending. No RAW refs changed.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4659,3 +4659,41 @@ roundtrip ARM decoding admits exactly one user single-shot RAW,keeping this boot
 E2 is consumed. No combined frame callback,reference mutation or retention result
 has been observed yet. Next: one e3/status62 result with phase/task/count/flags,
 original handle/counts/sequence or native error,then the approved exact inverse.
+
+Phase229: first context guard refused;no actual reference operation.
+After the owner's shot,one source-equivalent same-boot e3/status62 completed.
+Native/kernel/host controls were retained with explicit provenance;no repeated
+generic tests were claimed. Same-child followup qualified392 records,one
+allocate/send/release,child1030 absent,own-state inverse,exact cleanup,unchanged
+full sources and normal USB exit. Words16778292/36366/fffffffb
+decode phase4/task134/count0/flags0/reason1/status-5. Context checking refused
+before lock or metadata/ref/pin steps. Do not call this a native resource
+failure or blame the reported photograph. The first task guard assumption was
+wrong for this actual getter;other grouped validations were not reached.
+Original task arrays/count/descriptor indexing identify134 as CAM_CAP_INIT,
+descriptor dab5bc,entryb435a3,priority14,stack2000 at2c12000. Task136 atdab60c is
+CAM_CAP_MGR with2c16000 stack,the retention queue identified earlier;that does
+not bind the ordinary getter callback. The actual native get_task observation
+and source identity establish this distinct context,not a generic allowance.
+The approved218 inverse completed writes10/zero errors,full accepted CP reads,
+AP/drivers unchanged,exact cleanup,drop/mode0 and normal USB exit.
+
+Phase230: source-specific134 correction;all other protections retained.
+Compile-time bounded task/stack/magic profiles keep the old136 reproducer and
+new134 variant distinct. Builder validates the original134 descriptor. New
+magic35545250/status63/profile roundtrip-init expects task134 and guard floor
+2c12800. Source code still rejects IRQ mask;original get_task itself returns
+-25 on the masked-IRQ fixture before lock/ref,which the new negative case
+records. An explicit secondary IRQ refusal is reason12 and pre-mutation.
+Nineteen changed-parameter native cases pass,including original lock/ref/pin
+instructions with134 metadata context,wrong136 rejection,own stack bounds,
+capacity/nodes/spans and ambiguous output retention. Linked getter registers/
+SP/APSR,256 callback modes,mapper/header-copy/late-unmap/clear and independent
+engine controls pass. No service success is fabricated. Existing generic fault
+controls were reused;new window check/install/inverse/partial rollback passed.
+Under the continuing correction request,230 installed once,phase9/writes10,
+zero error,full AP/CP/driver target reads,exact cleanup and normal USB exit.
+Target22553e81...;image mode already0 after218 inverse,so no duplicate drop.
+The1148-byte code/24-byte journal uses ten1354-byte windows (1273 changed).
+Pending one owner cold reload,fresh source/code binding,one guarded arm/shot/
+result and exact inverse. No230 ARM,shot or native resource mutation yet.

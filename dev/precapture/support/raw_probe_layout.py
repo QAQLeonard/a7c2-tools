@@ -35,6 +35,15 @@ def build(original,current,component,*,profile='retired-lease'):
         call_site,callee=0x392eb2,0xa04e24
         entry_name,prepare_name='precapture_roundtrip_record','precapture_roundtrip_prepare'
         magic,status=0x34545250,0x62
+    elif profile=='roundtrip-init':
+        call_site,callee=0x392eb2,0xa04e24
+        entry_name,prepare_name='precapture_roundtrip_record','precapture_roundtrip_prepare'
+        magic,status=0x35545250,0x63
+        # Source task table: CAM_CAP_INIT/134,8KiB at2c12000. Keep the
+        # admission specific;do not turn the guard into an arbitrary task list.
+        row=0xdab5bc
+        if current[row:row+40]!=original[row:row+40] or struct.unpack_from('<10I',original,row)!=(0,0,0xb435a3,14,0x2000,0x2c12000,0,0,3,4):
+            raise ValueError('Task134 source descriptor differs')
     else:raise ValueError('Unknown bounded offline layout profile')
     if (hashlib.sha256(original).hexdigest()!=SPECS['a7c2-2.01']['sha256'] or
         hashlib.sha256(current).hexdigest()!='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'):

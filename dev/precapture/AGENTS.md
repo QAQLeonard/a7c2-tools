@@ -4,7 +4,32 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE:228 COMBINED reference test is ARMED on boot
+CURRENT PHYSICAL STATE: NEW230 CAM_CAP_INIT combined test is installed and
+fully read back;AWAITING OWNER COLD RELOAD. Target22553e81070a2ae1ae5fa7575598463fead9818c720ec8e6f7b56cd8fa763d74.
+1148-byte code,24-byte journal,ten1354-byte windows (1273 changed),default OFF.
+It permits ONLY task134/CAM_CAP_INIT and its source-defined8KiB stack at
+2c12000..2c14000 (guard floor2c12800). The stock134 descriptor at dab5bc is
+checked;this is not an arbitrary task whitelist. Native original lock/ref/pin
+models on134 pass. IRQ/stack/metadata/node/address/capacity protections remain.
+Native get_task already rejects the masked-IRQ input with-25 before lock/ref;
+an explicit secondary IRQ refusal uses reason12 (NOT an incomplete mutation).
+Use status63/profile roundtrip-init. Packed success format is otherwise the
+same,with expected task134. Nineteen changed-parameter native cases,linked
+getter ABI/256 modes/mapping/bootstrap and independent engine control pass.
+New installer data4 cases passed;unchanged18 controls reused. One install
+finished writes10/full reads/cleanup/USB exit. Image mode already0;no extra drop.
+No230 ARM or shot has happened. Wait for cold reload and fresh bindings/code
+match before one trial. Preserve every consumed old job/fence.
+
+Phase229 result: task134,reason1,flags0,status-5,descriptor-count0. The136 guard
+refused BEFORE try-lock/add-owner/pin. This was not a failed count restoration;
+there was no ownership mutation. Original name/ID/descriptor tables independently
+identify134 as CAM_CAP_INIT (136 is CAM_CAP_MGR). One e3,392 records,same-child
+exit/cleanup/source rereads/USB exit passed. Old218 inverse then completed once,
+full accepted CP readback,cleanup/drop-mode0/USB exit. New230 was installed
+before asking for reload to avoid an extra intervening power cycle.
+
+Historical phase228 COMBINED reference test was ARMED on boot
 168afc51-c479-4a85-9af2-4ba5f12d247b. One status62 e2 returned1/0/4036490133;
 actual CP49aeb2 instruction matches the sealed candidate. Same-child absence,
 392 records,one allocation/send/release,own-state restoration,exact cleanup,
