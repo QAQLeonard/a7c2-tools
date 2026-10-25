@@ -4,9 +4,11 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: phase129 completes exactly one owner-approved
-original-default CP query and cleanup. See the final checkpoint below. This
-does not complete pre-capture; the public audit command below remains offline.
+Latest physical milestone: phase176 installed the scoped default-OFF candidate
+once,fully read back programs/drivers and prepared vendor cold load. All I/O
+ended normally;manual cold reload is pending. No RAW test has run.
+The public audit command below remains offline;later checkpoints preserve the
+earlier original-default and fixed-pointer/count physical experiments.
 
 Run with Capstone and private original firmware:
 
@@ -4326,3 +4328,72 @@ The reviewed generated text is1142 bytes;lease state is224 bytes. Actual code/
 state allocation,hook/task/source/boot/policy admission,physical RAW ownership,
 exposure,S2,durable save and native terminal completion remain unimplemented or
 unverified. No USB,camera patch,device request or physical capture occurred here.
+
+Phase176: scoped ordinary-RAW candidate and physical installer mode0.
+This is a DIFFERENT candidate from the completed58-byte diagnostics. The ten
+CP windows total1354 bytes,1267 differing bytes. It extends declared text by80,
+rodata by1148 and data by24 without shifting sections or changing file size.
+The52-byte ARM mapper wrapper and28-byte Thumb RAW wrapper occupy c2ffb0..c30000.
+The1148-byte compiled payload occupies10c6b84..10c7000;the default-OFF journal
+occupies1209fa0..1209fb8. The lease's224 bytes come from original malloc618aec,
+not padding. The exact source-bound original task136 row declares stack2000
+at2c16000;the guard requires the active SP in2c16800..2c18000. Added memory
+barriers order ARM acceptance and terminal status publication. Fresh heap
+storage needs only phase EMPTY;hold writes all other fields before reading
+them. Poisoned heap/control tests exercise both success and early refusal.
+Original heap initialization/allocation/mutex and ownership/pin/unpin/drop code
+execute without successful return stubs. A retained HELD lease after drop-lock
+contention now parks,just as UNKNOWN does;no automatic second frame or cleanup.
+Arm e2 first executes the exact relocated OFF path,without task/heap/RAW calls,
+then publishes magic/nonce/ARMED. Query e3 returns phase/handle/status with5f.
+Repeated arm and zero nonce refuse;there is no reset request. Both callbacks
+preserve original supported/default paths;12288 cache arithmetic comparisons,
+256 modes,15 arm controls and five query phases pass. Disabled/armed hooks run
+the actual getter fast path and preserve R0-R12/SP/APSR. LR is caller-clobbered;
+the original continuation overwrites/does not consume that LR before its calls.
+Original mapper output registers/APSR agree. The complete synthetic page-table
+comparison changes exactly one byte/XN bit on existing page10c6000,with physical
+translations unchanged. Both original bootstrap text-source profiles execute
+the header copy,four mappers and added wrapper. Original late low unmap retains
+the new high regions;the original primary clear remains outside the journal.
+These are synthetic instructions/table results,not physical MMU/cache/NOR proof.
+The compact LTO code contains multi-IT despite-mrestrict-it. Unicorn2.1.4's
+read-hook counterexample is preserved. Primary controls use2.0.1.post1 with
+read/write observation,and independent2.1.4 controls without that read observer
+agree on13 component cases and the relocated callback/hook outputs. The
+unobserved run is supplementary,not primary memory-boundary qualification.
+The core adapter now passes25 cases,including poisoned fresh storage,and the
+146 cross-ISA workflow cases pass. Private arm/result clients each pass209
+fault models. Their retained epoch inputs are explicitly SYNTHETIC;fresh
+post-install boot/thread/table/code observations are still needed. A result
+template with a stale e2 guard was retired before any device execution.
+Fresh fixed-file acquisition captured nine current files plus live/saved
+settings,verified three host mirrors and nine unchanged rereads,then ended USB.
+The actual candidate installer passed18 fault models and24 host transaction
+controls. Physical mode0 completed writes0/status0,exact owned-file cleanup,
+five unchanged program/driver rereads and normal USB exit. That is an installer
+check only. The owner subsequently reported90 percent power and said to begin
+the reviewed ten-window installation. No RAW exposure/retention/save/terminal
+fence or complete pre-capture is established by these preparation results.
+
+Phase176 physical continuation:90-percent power and explicit begin instruction.
+The sole program request completed with240-byte A7IRP001/version1/mode1,
+phase9,writes10,and all six status/rollback/remount/readonly/cleanup/euid fields
+zero. The host parser had copied the prior two-window literal and marked the
+result unknown;its original intent/failure and temporary files were retained.
+This was a HOST validation bug,not a native error or transport timeout. The
+old model constructed the same literal2 receipt and therefore missed this
+cross-contract mismatch. The corrected parser derives writes from the sealed
+worker contract (10);the actual saved native receipt passes and wrong counts
+refuse. The inverse must also use the corrected parser.
+A separate bounded followup resumed the same body's existing service session
+without reauthentication,re-read the exact existing receipt/request/worker,
+verified loader unlink,and read all five full program/driver files. CP matches
+the full candidate and AP/drivers are unchanged. Only after this resolved
+completion were exact known-owned temporary files removed. The PROGRAM WRITER
+WAS NOT REPLAYED. A fresh,never-issued vendor reload-mode1 request then
+completed image_drop and mode0,with its native receipt,exact cleanup and all
+five files again verified. USB_FINISHED_AWAITING_MANUAL_COLD_RELOAD is recorded
+in all three followup mirrors. Inodes remain AP136922/CP47. No boot,arm,RAW
+capture,save or pre-capture exposure has been observed. Keep the old mode1
+fence consumed and wait for the owner's physical cold reload before new I/O.

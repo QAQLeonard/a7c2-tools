@@ -3,14 +3,21 @@ typedef __UINTPTR_TYPE__ raw_ptr;
 _Static_assert(sizeof(void *)==4,"Native CP lease requires ARM32");
 
 /* Exact ILCE-7CM2 2.01 original entries, including their actual ISA bits. */
-static int context_task(void) {
+__attribute__((noinline)) int precapture_raw_context(void) {
     int (*get_task)(u32 *)=(void *)(raw_ptr)0x5f1f24u;
     u32 task=0;
     int status=get_task(&task);
+#ifdef PRECAPTURE_RAW_PROBE_STACK_GUARD
+    if(status)return status;
+    if(task!=136u)return -1;
+    raw_ptr stack;__asm__ volatile("mov %0,sp":"=r"(stack));
+    return stack-0x2c16800u>=0x1800u?-75:0;
+#else
     return status?status:task==136u?0:-1;
+#endif
 }
 static int enter(void) {
-    int status=context_task();
+    int status=precapture_raw_context();
     if(status)return status;
     int (*try_lock)(u32)=(void *)(raw_ptr)0x5ee6f0u;
     return try_lock(0x6cu);
@@ -37,15 +44,16 @@ static int matches(const volatile u8 *p,u32 handle,u32 sequence) {
 }
 static int backing_nodes(const volatile u8 *p,u32 count,u32 sequence) {
     const volatile u32 *base=(const volatile u32 *)(raw_ptr)0x1a8c0acu;
-    if(*base!=0x22b4f40u)return 0;
+    u32 start=*base;
+    if(start!=0x22b4f40u)return 0;
     for(u32 i=0;i<count;i++) {
         u32 address=word(p,16u+4u*i);
-        if(address<*base||address>*base+0x1b800u-80u||
-           (address-*base)%80u)return 0;
+        if(address<start||address>start+0x1b800u-80u||
+           (address-start)%80u)return 0;
         const volatile u8 *node=(const volatile u8 *)(raw_ptr)address;
         if(word(node,0x28)!=(u32)(raw_ptr)p||word(node,0x2c)!=sequence)return 0;
     }
-    return 1;
+    return *base==start;
 }
 static int finish(struct pc_raw_lease *lease,int status) {
     int release=leave();
@@ -55,6 +63,9 @@ static int finish(struct pc_raw_lease *lease,int status) {
     return status;
 }
 
+#ifdef PRECAPTURE_RAW_PROBE_BUILD
+__attribute__((always_inline))
+#endif
 int precapture_raw_hold(struct pc_raw_lease *lease,u32 epoch,u32 serial,u32 handle) {
     if(!lease||((raw_ptr)lease&3u)||!epoch||!serial||lease->phase!=PC_RAW_EMPTY)return -22;
     int status=enter();

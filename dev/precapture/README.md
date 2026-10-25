@@ -10,6 +10,15 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+The next scoped test is one ordinary RAW hold/drop,default OFF. After its
+on-camera mode0 check,the owner approved proceeding at90 percent power. The
+ten windows were installed once,with full AP/CP/driver readback,exact temporary
+cleanup,vendor cold-load preparation and normal USB exit. Nine source files
+and live/saved settings have three verified private backups. The candidate is
+**awaiting manual cold reload**;no boot,arm or RAW test has been observed.
+Earlier58-byte diagnostics do not qualify this new boot mapping and hook.
+Fresh post-install client bindings remain required before its one-use arm.
+
 **One live head/tail/count sample and its exact restoration have completed;
 pre-capture has not.** A separately approved58-byte passive callback change
 (53 actual changed bytes) returned head816,tail699,count907 in one24-byte
@@ -286,6 +295,12 @@ its16-byte packet becomes configuration input on the new runtime. Use the
 separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
+
+下一项限定测试是普通 RAW 的一次保留／释放，默认关闭。机身只校验完成后，机主确认
+电量90%并指示开始。十个窗口已写入一次，完整 AP／CP／驱动读回一致，临时文件已精确
+清理，原厂冷加载准备完成，USB正常退出。九个当前文件及实时／保存设置已有三份核对过的备份。
+现在**等待机主断电重开**，尚未验证新启动、启用或 RAW 测试。前一次58字节诊断不能证明
+本候选新增启动映射及普通拍摄钩子的表现；重开后仍须重新绑定客户端开机及通路证据，才能单次启用。
 
 **已完成四次固定 CP 元数据读取，预拍摄尚未完成。**
 经具体授权，诊断只复用原回调58字节窗口，其中52字节改变；没有新增代码页、堆状态或拍摄钩子。

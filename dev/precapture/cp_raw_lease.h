@@ -14,12 +14,17 @@ struct pc_raw_lease {
     u32 phase, epoch, serial, handle, kind, sequence, count, native_status;
     struct pc_raw_extent extents[PC_RAW_EXTENTS];
 };
-/* A fresh zero lease is required. epoch/serial are the adapter's own non-reused
+/* Fresh unowned storage with phase EMPTY is required. Remaining control and
+ * descriptor fields are written by hold before their first use;they may be
+ * uninitialized on an early refusal. epoch/serial are the adapter's own non-reused
  * identity, not the native handle's wrapping five-bit generation. Successful
  * hold adds one actual native ownership reference AND one pin. It does not
  * assert an exposure timestamp or that the descriptor contains photograph data.
  */
 int precapture_raw_hold(struct pc_raw_lease *,u32 epoch,u32 serial,u32 handle);
+/* Shared original task-context check for a scoped caller before allocation;
+ * zero is necessary context evidence, not live code/storage admission. */
+int precapture_raw_context(void);
 /* Removes only this lease's pin and ownership reference. Original final-owner
  * notification may remain in flight; a returned zero is NOT a terminal fence.
  * An interrupted/unknown call leaves UNKNOWN and cannot be replayed here.

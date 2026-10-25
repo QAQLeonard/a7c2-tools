@@ -4,6 +4,44 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+Phase176 prepares a DIFFERENT ordinary-RAW test,not a pre-capture installation.
+The private candidate has ten CP windows totaling1354 bytes,1148 bytes of
+relocated integer-only code,a24-byte default-OFF journal,and one224-byte lease
+obtained from the original heap. It extends declared segment tails and clears
+XN on one existing rodata page through the original mapper. This NEW boot
+behavior is not covered by the completed58-byte pointer/count experiments.
+The source-bound task136 stack guard leaves at least2KiB below its current SP.
+Default OFF returns before native calls. Arm first executes the relocated OFF
+path,then publishes its one-use nonce/ARMED state. The first ordinary RAW hook
+consumes ARMED before allocation;UNKNOWN or a retained HELD lease parks before
+WFE instead of returning to photography. No repeat/reset/free is implemented.
+Only EMPTY needs initialization in fresh heap storage;hold writes all remaining
+control/descriptor fields before reading them. Poisoned-storage controls apply.
+Original/native mapper,header copy,late low unmap,getter,heap and RAW functions
+execute on synthetic objects. The compact LTO build reintroduces multi-IT;
+Unicorn2.0.1.post1 supplies the primary read/write observer,and an independent
+2.1.4 no-read-observer control must agree. The reproduced2.1.4 read-hook
+counterexample remains retained;do not hide it or call its bypass primary proof.
+Fresh physical acquisition captured nine current files and live/saved settings
+with three verified host mirrors,nine unchanged rereads and normal USB exit.
+The EXACT new installation worker completed a physical mode0 check:status0,
+writes0;full source rereads,own-file cleanup and USB exit passed. The owner
+confirmed90 percent power and said to proceed. The ten candidate windows have
+NOW been installed once,with full AP/CP/driver readback. Vendor retained-image
+drop/mode0 preparation,exact cleanup and normal USB exit are complete.
+The host parser initially expected the prior two-window count despite a full
+phase9/writes10/zero-error receipt. That failed intent remains consumed. A
+separate followup reread the exact receipt and all target files,then cleaned
+known-completed files and prepared reload WITHOUT replaying the program.
+Future inverse uses the corrected contract-derived count,not the literal2
+parser. State is AWAITING MANUAL COLD RELOAD. No new boot,arm/result CP request
+or RAW exposure has been observed. Private clients pass209 models each but retain
+historical SYNTHETIC epoch inputs;fresh post-install boot/thread/page/source
+binding is still mandatory. The old result-template with an e2 guard is retired.
+The installed candidate defaults OFF on fresh load. Do not arm before fresh
+post-install bindings and a successful default-OFF boot observation. A mode0
+or full-file readback is not a boot or pixel-lifetime result.
+
 Earlier physical checkpoint: one explicitly approved original-default CP query
 completed in phase129 (mode e1,24 bytes,392 journal records,one sync call). Exact
 reply, context/free/CPU/signal restoration, same-child absence, exact owned-file
