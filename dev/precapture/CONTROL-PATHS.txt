@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: phase204 trace-only arm completed;actual CP call
-word f0b4f395 matches. Same-child exit,cleanup/source rereads and USB exit pass.
-Awaiting ONE user RAW on this boot. No selector ingress or RAW ownership result.
+Latest physical milestone:205 observed selector0;the old trace was restored.
+NEW206 read-only handle/type observer installed,fully read back,cleaned and USB
+exited. One cold reload is pending. No RAW ownership operation has been tested.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4515,3 +4515,50 @@ claim a raw wire packet was saved. Exact requested mode/nonce/status/padding
 were already checked by the bound client. Only then is one user single-shot
 RAW admitted for selector observation. E2 budget is consumed;keep this boot.
 No new shot,selector observation,RAW ownership or pre-capture result exists yet.
+
+Phase205: selector0 observed after the owner's likely-RAW report.
+The owner said 已拍，應該是拍了單張raw;file format remains unverified. The new
+result client reused same-boot source/evidence204,with fresh boot/thread/state
+comparisons in both native gates. Its own209 cases,native-kernel refusal/inverse
+and parent/observer cases passed. Unchanged generic host controls were reused
+by explicit normalized source equality (namespace/mode/budget names only),not
+rerun or relabeled as fresh results. One e3 completed;the same-child followup
+qualified child1232 absent,392 complete records,one allocation/send/release,
+own-state inverse,exact cleanup,unchanged files and normal USB exit.
+Status60 typed data is3/0/4038390677. The selector-return observer executed and
+recorded0;the loaded call still matches. This observes the other branch,bypassing
+the retired392e92 getter call. It does not prove which branch the older shot
+used or that the file was RAW. No actual RAW ownership is established.
+Original selector0 getter a04e24 returns frame+5adc. Its type selector36c0d4
+can choose50504 and variants/other types;do not blindly treat every handle as
+50504. The old a04f28 getter instead uses5ad8 and another type selector36c1d0.
+The approved194 exact inverse completed once with writes10/zero error,full
+accepted CP readback,AP/drivers unchanged,exact cleanup,drop/mode0 and USB exit.
+
+Phase206: next READ-ONLY original-handle/type observer,not RAW retention.
+New cp_buffer_type_probe executes after original a04e24 at392eb2. No allocation,
+ownership,pin,lock,IRQ or pixel access is added. The prepare reads fixed49aeb2
+as two aligned halfwords. Observation saves the original32-bit handle,validates
+pool pointer22a4760,handle bits/index,owner/generation/sequence and rechecks,
+then records the bounded kind. Reads stay inside known metadata records;no
+descriptor/pixel pointer is followed. These rechecks are not atomic or ABA proof.
+Status61 triple is packed phase/kind,original handle,loaded instruction word.
+Low8 bits are phase;upper24 bits kind. ffffff denotes unqualified/oversize kind;
+the full kind is retained in the owned journal. The host has a separate profile
+and never interprets selector status60 as type data. Loaded-word match remains
+mandatory before a new trial. Actual metadata kind and handle are still pending.
+The240-byte component/24-byte journal passes six original cached-getter/ABI
+cases with separate5ad8/5adc values,six refusal cases and256 diagnostic modes,
+with/without memory observation. The new446-byte ten-window candidate (419
+changed) shares the qualified mapping/inverse code;default OFF is inert.
+Unchanged installer fault controls18 were reused with exact source hashes.
+The actual new parameters separately passed native check/install/inverse and
+partial-write rollback. No redundant device mode0 was run;original mode1
+phase1/2 still performs source/size/inode/RO checks before remount/write.
+Under the continuing type-observation request,206 installed once with phase9/
+writes10/zero errors,complete AP/CP/driver reads,exact cleanup and USB exit.
+Retained-image mode was already0 from194 inverse;no duplicate drop was issued.
+CP target af25f5f8... . Installation was completed before the next requested
+cold reload,avoiding an intervening extra cycle. No206 arm,shot,type result
+or RAW reference mutation has happened. Old trial/arm/result/inverse jobs stay
+consumed. Pending: one owner cold reload and fresh status61 binding/observation.

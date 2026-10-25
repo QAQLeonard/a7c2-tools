@@ -10,7 +10,16 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
-**Trace-only observation is ARMED;the actual loaded call word matches.**
+**Selector observation succeeded:the recorded branch is0.** The one result
+request returned3/0/4038390677 with a matching loaded instruction. The original
+getters use different cached slots:the observed branch uses5adc;the old trial
+used5ad8. RAW file format and ownership were not independently established.
+After exact restoration,a new read-only handle/type observer was installed and
+fully read back. It is default OFF and **awaiting one manual cold reload**.
+Its status61 replies pack phase/kind and return the original handle/instruction;
+metadata observation never adds an owner or pin.
+
+The historical phase204 trace-only arm had a matching actual loaded call word.
 One phase204 e2 returned status60 with1/0/4038390677 after fresh boot/source
 binding. Same-child exit,392 records,exact cleanup,unchanged program/driver
 files and normal USB exit are verified. Awaiting one user-taken single-shot
@@ -329,7 +338,12 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
-**入口观测已单次启用，机内实际钩子指令已匹配。** 本次新开机／来源绑定后，phase204 唯一一次 e2
+**本轮入口观测已命中，记录到 selector0 分支。** 唯一结果请求返回3／0／4038390677，机内指令匹配。
+这条分支的缓存句柄在5adc，旧试验用的是5ad8；尚未独立确认 RAW 文件格式或像素归属。
+精确还原后，新的只读句柄／类型观测版已写入并完整读回，默认关闭，**等待一次断电重开加载**。
+新状态61返回打包的阶段／类型、原样句柄和实际指令；没有增加引用或pin。
+
+以下为历史 phase204 的启用检查点：本次新开机／来源绑定后，唯一一次 e2
 收到状态60及1／0／4038390677。同一客户端退出、392条记录、精确清理、完整程序／驱动未变和
 USB正常退出均已核对。现在等待机主在保持本次开机的情况下拍一张单张 RAW，只观察 selector 入口。
 不再重发启用，尚未观察到本轮入口命中或 RAW 归属结果。

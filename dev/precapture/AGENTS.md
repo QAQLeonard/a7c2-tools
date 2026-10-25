@@ -4,7 +4,40 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: phase204 TRACE-ONLY observation is ARMED on boot
+CURRENT PHYSICAL STATE: NEW phase206 read-only BUFFER-TYPE candidate installed
+and fully read back;AWAITING OWNER COLD RELOAD. CP target af25f5f819c73150d087d521818f230c4ac45e9aba5ce5c916ee5516a01a8a43.
+Ten windows total446 bytes (419 changed),240-byte code,24-byte default-OFF
+journal. No allocation/ownership/pin/lock/IRQ/pixel operations are added.
+The source-confirmed selector0 getter a04e24 uses frame+5adc,not5ad8. Its
+post-return wrapper now observes the original handle and bounded pool type.
+Prepare reads the TWO aligned halfwords of the actual call at CP49aeb2.
+Status61 words are PACKED-PHASE/KIND,original HANDLE,loaded CALL WORD.
+Low8 bits of word0 are phase;upper24 bits are kind,ffffff means unqualified.
+The full kind is retained internally. Host decoding MUST use profile buffer-type,
+not the status60 selector decoder. Require loaded-word match before a shot.
+Pool base,valid16-bit handle,non-reserved slot,owner,generation and sequence
+rechecks bound reads only. This is NOT a coherent/ABA-safe or ownership proof.
+Six actual original cached-getter/ABI cases,six metadata refusals and256 modes
+pass with/without the read observer. New installer data check/install/inverse/
+partial-rollback cases pass;unchanged18 generic fault controls were explicitly
+reused. No separate redundant mode0 was rerun:the original mode1 native
+phase1/2 preflight remains before any write. One install completed writes10,
+full AP/CP/driver reads,exact cleanup and normal USB exit. Image mode was already0
+from the previous inverse,so no duplicate drop was sent. Wait for cold reload,
+then fresh one-use status61 arm/result. No206 arm/shot has occurred.
+
+Phase205 result: getter ingress WAS OBSERVED,selector0,loaded word still matches.
+The user reported a likely single RAW;format was NOT independently confirmed.
+One e3 returned3/0/4038390677. Same-child1232 exit,392 records,exact cleanup,
+unchanged source reads and USB exit passed. Unchanged generic host controls
+were reused with explicit normalized source-equivalence;native client gates
+freshly checked boot/thread/14 state-table words twice. No redundant metadata
+acquisition was performed. The scoped194 inverse then completed once with
+full accepted CP readback,AP/drivers unchanged,cleanup/drop/mode0/USB exit.
+The next206 installation above occurred before asking for a reload,avoiding
+an extra intervening power cycle. The old194/204/205 jobs remain consumed.
+
+Historical phase204 TRACE-ONLY observation was ARMED on boot
 83393da1-563b-448b-83e4-38ef7a15a4d9. Actual CP call word4038390677 (f0b4f395)
 MATCHES the installed candidate. The single e2/status60 reply is1/0/4038390677.
 The exact204 child passed fresh epoch/source binding,209 models and native-kernel
