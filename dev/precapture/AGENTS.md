@@ -4,7 +4,25 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: phase186 single-use ordinary-RAW test is ARMED on the
+CURRENT PHYSICAL STATE: phase191 result stayed1/0/0 (ARMED/handle/status) after
+the owner reported one RAW. The state machine did NOT reach its ownership
+test;do not call this a successful RAW hold/drop or blame the owner's shot.
+Result e3 was sent once;392 records,same-child1330 exit,exact cleanup,unchanged
+program/driver files and normal USB exit are verified. Exact mode2 inverse
+then restored all ten windows and full CP file to the accepted pre-test source;
+AP/drivers are unchanged. Vendor image-drop/mode0,cleanup and USB exit passed.
+AWAITING OWNER COLD RELOAD to unload the still-ARMED running candidate. Ask for
+that physical step only;do NOT arm again,request another trial shot or replay
+the consumed install/result/inverse jobs. No RAW ownership mutation is proven.
+The retired hook at392e92 covers only one conditional source branch;the other
+calls a04e24 at392eb2. Four original post-selector instruction cases establish
+that branch coverage gap,not the actual reason for this shot's unchanged state.
+Loaded CP hook bytes,wrapper entry,original-getter return and probe-guard
+admission remain unobserved. A unique direct getter call is NOT proof that
+ordinary photography passes through it. Qualify those stages before another
+candidate can mutate RAW ownership. Keep this candidate for offline replay only.
+
+Historical phase186 checkpoint: the single-use ordinary-RAW test was ARMED on the
 owner-reported cold reload,boot9ddde77f-446b-4e6d-9572-5b3c6baa44dd. Do NOT ask
 for another restart or send e2 again:the arm budget and child intent are used.
 Fresh jobs178-185 observed this boot,modules,worker406/start134 and35 loaded
@@ -16,11 +34,9 @@ signal state. The first observer ran before the child completed and preserved
 UNKNOWN. The pre-reviewed followup observed the SAME child1141 absent,qualified
 success,cleaned exact owned files,verified full AP/CP/driver files unchanged
 and ended USB normally. No second request,spawn or program write occurred.
-Wait for the owner to take EXACTLY ONE ordinary single-shot RAW and reconnect,
-keeping this boot. No exposure or RAW hold/drop outcome has yet been observed.
-Prepare a fresh same-boot RESULT client for e3/status5f;its epoch/thread/table
-bindings must be refreshed and it has a separate one-use result allowance.
-The old arm jobs and synthetic result templates must never be replayed.
+The owner later reported the shot;phase191 above supersedes this checkpoint.
+The arm/result budgets and jobs are consumed;the synthetic templates must
+never be replayed as live bindings.
 
 Phase176 prepares a DIFFERENT ordinary-RAW test,not a pre-capture installation.
 The private candidate has ten CP windows totaling1354 bytes,1148 bytes of

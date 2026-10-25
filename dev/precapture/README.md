@@ -10,12 +10,21 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The ordinary-RAW trial did not enter its ownership test.** After the owner
+reported one shot,the single e3 result still returned1/0/0 (ARMED/handle/status).
+The result client exited,temporary files were cleaned and sources were unchanged.
+All ten CP windows have been precisely restored and fully read back;vendor
+cold-load preparation and normal USB exit are complete. **Awaiting manual
+cold reload to unload the trial.** No successful RAW hold/drop is claimed.
+The retired call-site hook covers one conditional source branch;live entry,
+getter return and guard admission need qualification before another trial.
+
 The owner reported a cold reload. Fresh boot/module/thread/loaded-AP-source
 bindings were acquired,and a single e2 arm returned status5f with1/0/0.
 The same client exited with392 qualified journal records and one send/release;
 exact cleanup,unchanged program/driver files and normal USB exit are verified.
-**The one-shot ordinary-RAW test is now ARMED;awaiting one user-taken RAW.**
-Keep this boot and do not repeat the arm. No RAW hold/drop result is established.
+That was the phase186 arm checkpoint;the phase191 result/restoration above
+supersedes it. Do not repeat the arm or trial shot.
 
 The next scoped test is one ordinary RAW hold/drop,default OFF. After its
 on-camera mode0 check,the owner approved proceeding at90 percent power. The
@@ -303,11 +312,17 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
+**本次普通 RAW 测试没有进入保留／释放阶段。** 机主报告拍摄后，唯一一次 e3 结果仍是
+1／0／0（已启用／句柄／返回码）。结果客户端已退出，临时文件已清理，来源未变。
+十个 CP 窗口已精确还原并完整读回，原厂冷加载准备和 USB 退出完成，**等待断电重开退出测试版**。
+不能把这次记成 RAW 保留／释放成功。已停用的钩子只覆盖原厂条件分支中的一条；下一步先核对
+实际加载的钩子、入口、原函数返回及接入检查，再接入引用操作，不重复这次试拍。
+
 机主已报告断电重开。本次开机／模块／线程及已加载 AP 通路核对后，只发送一次 e2 启用，
 收到状态5f和1／0／0回复。同一客户端已退出，392条记录确认单次发送／释放及自身状态恢复；
 临时文件精确清理、完整程序／驱动未变、USB正常退出均已核对。
-**当前单张普通 RAW 测试已启用，等待机主拍一张 RAW。保持本次开机，不再重发启用。**
-尚未观察到实际 RAW 保留／释放结果。
+那是 phase186 的启用检查点，现已由上方 phase191 的结果／还原检查点取代。
+启用、结果及还原作业均已使用，不再重放或要求重复试拍。
 
 下一项限定测试是普通 RAW 的一次保留／释放，默认关闭。机身只校验完成后，机主确认
 电量90%并指示开始。十个窗口已写入一次，完整 AP／CP／驱动读回一致，临时文件已精确

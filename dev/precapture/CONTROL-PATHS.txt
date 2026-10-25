@@ -4,9 +4,10 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: phase186 single-use ordinary-RAW arm returned5f,
-words1/0/0. Same-child exit,exact cleanup,source rereads and USB exit passed.
-The owner must now take one ordinary RAW,keeping this boot. No RAW result yet.
+Latest physical milestone: phase191 result stayed1/0/0 after the reported shot;
+the RAW ownership test did not start. Exact ten-window inverse/full CP readback,
+vendor cold-load preparation,cleanup and USB exit passed. Owner cold reload is
+pending. No successful RAW ownership or pre-capture result is established.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4426,3 +4427,36 @@ ARMED. This establishes that scoped call/arm response,not actual RAW ownership
 or exposure. Keep this boot;the e2 budget is consumed. Wait for ONE user-taken
 ordinary single-shot RAW,then refresh result-client bindings before its one e3
 request. No photograph,hold/drop/save or complete pre-capture result exists yet.
+
+Phase191: reported ordinary RAW,unchanged ARMED state,and exact inverse.
+The owner said 已拍. Fresh188/189/190 observations confirm the SAME armed boot,
+completion thread and post-shot transport state. The result scope retains the
+same-boot182/184/185 loaded-code comparisons,refreshes the three state words,
+and rechecks all14 table/state words twice inside the exact result client.
+Its new nonce191be7c5,namespace and e3/status5f source passed209 fault cases,
+the exact original-kernel VM refusal/inverse,and parent/observer/host/budget
+controls. This is a separate result allowance,not reuse of the consumed e2.
+One physical result request completed. The initial pre-exec observation was
+unresolved;the reviewed metadata-only followup observed SAME child1330 absent
+and392 complete records,one allocation/send/release,own scheduling/context/
+signals restored,exact cleanup,unchanged files and normal USB exit.
+Its typed words are1/0/0,STILL ARMED. Zero here is not a successful hold/drop
+status because no FINISHED phase was reached. No RAW ownership success follows
+from this result. It does not establish wrapper entry,getter return or guard
+admission,nor the actual capture branch or loaded CP hook bytes.
+The source-only audit now executes four explicit POST-selector fixture inputs
+at392e7c. Selector1 reaches the retired392e92 call to a04f28;other inputs reach
+392eb2/a04e24. Getters/loggers/selectors do not execute and no success return
+is fabricated. This proves the old hook covers only one conditional branch,
+not which branch the physical shot used. Retire the candidate. Next work must
+qualify loaded bytes and entry/return/guard milestones before ownership calls.
+Under the already approved test/inverse scope,the corrected mode2 operator
+restored ten windows once. Its phase9/writes10/zero-error native receipt and
+full file reads match the accepted pre-test CP58389855...,with AP/drivers
+unchanged and the earlier LUT preview repair preserved. Vendor reload inspect
+returned image_mode2;the new drop/mode0 request completed. Exact temporary
+cleanup and USB_FINISHED_AWAITING_MANUAL_COLD_RELOAD are mirrored three times.
+No speculative runtime free,repeat arm,extra exposure or settings change was
+performed. The running candidate may remain ARMED until the owner cold reloads;
+do not shoot again before that step. All original install/query/inverse fences
+remain consumed. Pending: owner cold reload and ordinary-operation observation.
