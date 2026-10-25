@@ -4867,3 +4867,69 @@ Native word1 meaning,producer count bound,CP RAW lease/generation mapping,
 matching frame submit and durable SD completion are still unqualified. Merely
 receiving this notification or seeing zero counters cannot complete our lease.
 No unified installable candidate or combined physical feature regression yet.
+
+Phases247/248: actual AP module storage/lifetime and writer correlation code.
+Read the named A7C2-ultra blocked/restore chats and current screenreader-space
+worktree:voice cleanup disables the source/menu,requires reload verification,
+then deletes ten /usr/share/screenreader/*.bin resources while preserving
+indexes. It frees DISK space only. No corresponding RAM arena or code loader
+is supplied by that cleanup. No changes were made to that active worktree.
+
+precapture_module.c now places the unified controller AND writer correlation
+table in its own shared-ELF BSS. Final file55,144 bytes,state5,344,DF_1_NODELETE,
+one exported call entry,no constructors/imports/runtime relocations/WX segment.
+The loader owns every code/data extent;no96-byte tail,boot-info prefix,guessed
+heap slot or reused speech routine stores the controller. A nonblocking atomic
+gate serializes entries;the whole owned object is excluded from input/output
+aliases. Contended inputs remain caller-owned and must be queued by binding.
+There is no camera/bootstrap/menu hook or native event queue in this module.
+Physical AP loading and CP helper placement remain separate unfinished work.
+
+Final module a9d5dd65... passed the ORIGINAL Sony-kernel/libc2.25 disposable VM:
+real dlopen/dlsym/dladdr,zero5,344-byte BSS,4 pthreads/20,000 view requests,
+dlclose/reopen retains identical code/state,and UNKNOWN prevents reset without
+changing the session. A forked combined virtual scenario executes configuration,
+half-press,frame admission,S2,stop/fence,SAVE,receipt matching,separate save
+completion,release and baseline restoration through the same module. It rejects
+bare/partial save success,retains an early receipt,and ignores a wrong record.
+The worker prints MODULE_WRITER_PASS and MODULE_LOADER_PASS;guest status0 and
+host exit0. Frame metadata,baseline,clock and completions are EXPLICIT FIXTURES.
+No AP process,camera services,CP sends,pixels,actual filesystem save or native
+writer API ran. Do not describe this as physical pre-capture or camera boot.
+Earlier968-byte standalone-module VM also passed;its artifact is historical.
+
+writer_receipt.c reserves history space BEFORE native submission,selects exactly
+ONE RawInfo from original MPR input+18/+20,then observes RecordStill's original
+status/result and binds1..4 media/record pairs to generation/ticket/lease/handle.
+EVTID100d/subtype1 notifications match BOTH native key words. Receipts arriving
+before the return observer are retained until keys bind;error/overflow/changed
+RAW pointer/duplicate or reused keys keep UNKNOWN. A complete native ACK set is
+necessary before accepting an adapter's APPLIED SAVE,but NEVER completes SAVE
+by itself. Adapter still owes actual save/reference/terminal evidence. This
+first binding rejects two RawInfos instead of guessing per-object coverage.
+History holds512 native keys for process lifetime;early queue holds16 events.
+Insufficient history refuses BEFORE RecordStill;this bounded prototype does
+not promise indefinite rearm.19 controls per Thumb/AArch64 pass. Native module
+composition passes too;old19 session/73 workflow cases are retained by source
+equality,not repeatedly rerun. No successful original service return is supplied.
+
+Original source PLT at165e280 names mpr::RecordStill;165ece0 names sidb::Select.
+The23-case AP audit now composes actual native submit-result unpacking357cbf0,
+pending-group construction34acef0 and producer/consumer matching for1..4 media
+records in one synthetic memory state. Native input/result/event data remain
+explicit fixtures. MPR lib SHA4fb6d886c1ac620399d09c9c2ffc074315968cf0ada764062913c4e0783fc7f9
+was independently matched to /lib/libmpr.so from the target2.01 decoded FDAT.
+Its type2 RAW checker selects input+18+8*index;pure original slices inspect the
+exact selected RawInfo. Native RecordStill output construction takes media IDs
+from actual g_msidconv symbol and record IDs from SAME recordStillParam+130+4*i.
+Native event constructor emits88 bytes/EVTID100d;its zeros are NOT completion.
+Nine original MPR slice cases pass. Logger,mutex,processing and write functions
+remain genuine unexecuted boundaries;no status is forged to continue them.
+
+Remaining identity gap is PRECISE:retained CP whole-frame RAW reference/handle
+must be tied through processing to that AP RawInfo. The module's reservation
+requires that provenance;passing a fixture pointer is not a proof. Exploratory
+CP callback/688-store disassemblies are retained privately and are NOT admitted
+pipeline continuations. Some contain tables/literals,not qualified code paths.
+No camera IO,firmware/settings write or new photo/restart request in247/248.
+Camera remains on restored accepted baseline;all older native intents consumed.

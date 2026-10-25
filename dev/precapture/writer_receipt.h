@@ -1,0 +1,34 @@
+/* Correlate observed original MPR submissions and AP notifications.
+ * The binding MUST establish that the original MPR RawInfo belongs to the
+ * pending retained frame. This component cannot derive a CP lease from a
+ * RawInfo pointer,issue a write,certify durability or release a native object.
+ */
+#ifndef PRECAPTURE_WRITER_RECEIPT_H
+#define PRECAPTURE_WRITER_RECEIPT_H
+#include "capture_workflow.h"
+#define PC_WRITER_HISTORY 512u
+#define PC_WRITER_MAGIC 0x31525750u
+#define PC_WRITER_EARLY 16u
+enum pc_writer_phase {PC_WRITER_IDLE,PC_WRITER_RESERVED,PC_WRITER_BOUND,
+    PC_WRITER_ACKED,PC_WRITER_UNKNOWN};
+struct pc_writer_key {u32 media,record;};
+struct pc_writer_event {struct pc_writer_key key;u32 error;};
+struct pc_writer_binding {int api_status;u32 reserved;wf_tick raw_info;u8 result[40];};
+struct pc_writer_view {u32 phase,generation,ticket,lease,handle,keys,ack_mask,history_count;};
+struct pc_writer {
+    u32 magic,phase,generation,ticket,lease,handle,raw_slot,key_count,ack_mask,history_count;
+    wf_tick raw_info;
+    struct pc_writer_key keys[4],history[PC_WRITER_HISTORY];
+    u32 early_count,reserved;
+    struct pc_writer_event early[PC_WRITER_EARLY];
+};
+int precapture_writer_reserve(struct pc_writer *,const struct wf_action *,const u8 *,u32);
+int precapture_writer_bind(struct pc_writer *,const struct pc_writer_binding *);
+int precapture_writer_notify(struct pc_writer *,const u8 *,u32);
+int precapture_writer_check_completion(struct pc_writer *,const struct wf_completion *);
+int precapture_writer_commit(struct pc_writer *,const struct wf_completion *);
+int precapture_writer_view(const struct pc_writer *,struct pc_writer_view *);
+_Static_assert(sizeof(struct pc_writer_binding)==56,"writer binding ABI");
+_Static_assert(sizeof(struct pc_writer_view)==32,"writer view ABI");
+_Static_assert(sizeof(struct pc_writer)==4376,"writer state ABI");
+#endif

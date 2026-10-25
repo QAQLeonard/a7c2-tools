@@ -10,6 +10,26 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+The AP controller and new writer-receipt table now live in a **separate shared
+module with5,344 bytes of loader-owned state**,rather than a CP segment tail.
+The final module passed actual loading,zero initialization,concurrent access,
+close/reopen retention and UNKNOWN preservation under the original Sony kernel
+and libc in an isolated VM. Its combined virtual save case also passed. This
+supplies a concrete AP storage/lifetime implementation;actual camera loading,
+startup/hooks and CP helper storage remain unverified. Voice cleanup in the
+development branch supplies disk space only,it does not supply a RAW RAM pool.
+
+The receipt table binds one selected native RawInfo to a pending save and the
+original RecordStill result's1..4 media/record pairs. It handles early/duplicate/
+wrong-key notifications,requires all media receipts and preserves UNKNOWN.
+Nineteen component cases per ISA pass.23 original AP cases and9 original MPR
+cases establish the native input/result/event formats. MPR was matched to the
+existing target2.01 firmware. **The connection from our retained CP full RAW to
+that processed AP RawInfo is still missing.** No native notification alone marks
+a save durable or releases its reference. No physical pre-capture is claimed.
+The bounded prototype retains512 used keys for process lifetime and16 early
+events;it refuses before another write when history capacity is insufficient.
+
 **The combined switch/shutter controller is implemented offline;native integration
 is unfinished.** It starts OFF,defaults to0.5seconds,and combines rolling retention,
 full-press saving,half-release cancellation,drain/restore and repeat operation.
@@ -22,12 +42,12 @@ definitions. A completed read-only AP snapshot found Off/0.5seconds/Both Valid;
 menu visibility and connection to the controller are unproven. Its existing
 writer callback slot is occupied and must be preserved. Original consumer code
 compares a media ID plus a second field before marking a pending write;the
-mapping from that pair to our retained RAW lease remains unresolved. Nineteen
-native notification/consumer slice cases pass without executing the installed
+mapping from that pair to our retained RAW lease remains unresolved. The original
+notification/consumer slice cases pass without executing the installed
 callback or writer. No new firmware was installed or photo requested.
 
-There is **no integrated installable candidate**. Owned code/state placement,
-native half-press/frame ingress,qualified exposure/S2 clock,real RAW retention,
+There is **no integrated installable candidate**. Physical AP loading/CP helper
+placement,native half-press/frame ingress,qualified exposure/S2 clock,real RAW retention,
 matched save/release fences and menu integration remain necessary before one
 combined hardware regression. The960-byte controller cannot fit in the old
 96-byte CP data tail. The camera remains on the restored accepted baseline.

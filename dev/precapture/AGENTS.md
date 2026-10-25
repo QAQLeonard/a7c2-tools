@@ -4,7 +4,54 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-Latest checkpoint244-246: the combined session controller is OFFLINE ONLY.
+Latest247/248 checkpoint: AP controller/receipt code now builds as a separate
+55,144-byte PIC shared ELF,with5,344 bytes of its OWN loader-owned RW BSS.
+No firmware tail,BSS prefix or assumed free RAM is used. It exports only
+precapture_module_call,has no native imports/constructors/runtime relocations,
+no writable executable segment,and DF_1_NODELETE. A nonblocking atomic entry
+serializes state and rejects aliases of the ENTIRE owned storage. Contention
+returns-16;the eventual native binding must retain/serialize its input event.
+Do not discard an original event or block its native AF/AE/S2 processing.
+
+The SAME final module passed in a disposable ORIGINAL Sony-kernel/libc2.25 VM:
+actual dlopen/dlsym,zero BSS,20,000 reads from4 pthreads,dlclose/reopen identity,
+and an UNKNOWN session retained byte-for-byte. A forked virtual writer case
+executes the module controller/save/receipt/release/restore composition. Native
+event packets,frame metadata,clock and service completions in that case are
+EXPLICIT FIXTURES. No AP process,camera service,CP request,pixels or SD writes.
+This proves native OS loader/process lifetime in that VM,NOT camera loading,
+startup hooks,actual callbacks or CP helper storage. Earlier968-byte module VM
+also passed;its artifact is historical. Use the final5,344-byte module/evidence.
+
+writer_receipt.c reserves BEFORE native RecordStill,binds its actual result's
+1..4 media/record pairs to ONE selected RawInfo and pending save identity,and
+matches only EVTID100d/subtype1. Early receipts are retained until the native
+return observer binds keys;overflow/error/changed input/duplicate or reused
+keys retain UNKNOWN without free/retry. All media must ACK before even accepting
+an adapter's APPLIED save completion. A matching notification itself NEVER
+completes the workflow or proves durability/reference release. Nineteen controls
+per Thumb/AArch64 pass;native VM composition also refuses a bare save success.
+History holds512 keys until process exit;before submitting another native write,
+insufficient history refuses. Early queue holds16 events. These are explicit
+bounded-prototype limits,not an unbounded production retention/rearm claim.
+
+Original MPR source was independently matched to target2.01 FDAT/lib/libmpr.so,
+SHA4fb6d886... . Native type2 input selection reads RawInfo from input+18/+20.
+RecordStill output pairs use g_msidconv's native media ID and the SAME internal
+recordStillParam+130+4*media index. Original AP submit-result unpacking/group
+construction/notification matching now compose1..4 media records. Actual PLT
+symbols identify mpr::RecordStill and sidb::Select.23 AP original cases and9
+MPR original cases pass;all service boundaries remain real. CRITICAL REMAINING:
+retained CP full-frame/RAW lease -> processed AP RawInfo association is NOT
+qualified. The receipt module REQUIRES that native association;do not treat a
+supplied fixture RawInfo pointer as proof or call both physical tasks complete.
+
+The referenced A7C2-ultra blocked/restore voice cleanup frees /usr DISK space
+by deleting ten audio BINs after disabling/reload checks;it does NOT free a RAM
+arena or install a runtime loader. Its source and other worktrees were read only.
+No camera action occurred in247/248. No next integrated candidate installed.
+
+Historical244-246 checkpoint: the combined session controller is OFFLINE ONLY.
 It starts OFF,selects500ms/Both by default,and coordinates switch/shutter,
 rolling retention,save,cancel,drain/restore and rearm through capture_workflow.
 Its960-byte state needs owned storage;the old96-byte CP data tail is NOT large

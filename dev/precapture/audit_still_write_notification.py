@@ -23,6 +23,13 @@ def audit(path):
     assert raw[0x4c5fd00:0x4c5fd00+len(signature)]==signature
     with path.open('rb') as f:
         e=ELFFile(f)
+        plt=e.get_section_by_name('.plt');syms=e.get_section_by_name('.dynsym')
+        relocations=list(e.get_section_by_name('.rela.plt').iter_relocations())
+        for at,name in ((0x165e280,'_ZN3mpr11RecordStillERKNS_18recordStillInParamEPNS_19recordStillOutParamE'),
+                        (0x165ece0,'_ZN4sidb6SelectEjjPNS_10recordInfoEb')):
+            index=(at-plt['sh_addr']-32)//16
+            assert plt['sh_addr']+32+16*index==at
+            assert syms.get_symbol(relocations[index]['r_info_sym']).name==name
         for s in e.iter_segments():
             if s['p_type']!='PT_LOAD':continue
             first=s['p_vaddr']&~4095;end=(s['p_vaddr']+s['p_memsz']+4095)&~4095
@@ -153,16 +160,77 @@ def audit(path):
             any_matched_output=matched,all_records_marked_output=all_marked,
             unused_payload_bytes_remain_poisoned=True,
             existing_delegate_slot_unchanged=True,post_match_services_not_executed=True))
+    # Native submit-result unpacking -> native pending-record construction ->
+    # original notification producer -> matching loop in ONE synthetic memory
+    # composition. The command/service that produced the result is a boundary;
+    # its explicit result words are inputs,not a successful invented IO call.
+    for count in (1,2,3,4):
+        reset()
+        result=STACK+0x90;output=RAM+0xc00;native_group=STACK+0xc8
+        pairs=[(7+i,0xabc001+i) for i in range(count)]
+        words=[0,count]
+        for media,key in pairs:words.extend((media,key))
+        u.mem_write(result,struct.pack('<'+'I'*len(words),*words))
+        u.mem_write(output,b'\xa5'*40)
+        got=run(0x357cbf0,(0x357cd34,),(
+            (R.UC_ARM64_REG_X29,STACK),(R.UC_ARM64_REG_X20,result),
+            (R.UC_ARM64_REG_X23,output)))
+        receipt=bytes(u.mem_read(output,40))
+        assert struct.unpack_from('<I',receipt,4)[0]==count
+        for i,(media,key) in enumerate(pairs):
+            assert struct.unpack_from('<I',receipt,8+4*i)[0]==media
+            assert struct.unpack_from('<I',receipt,24+4*i)[0]==key
+        # The later producer checks result status==0 before this slice. Keep
+        # it explicit here;do not treat copied padding as a successful status.
+        receipt=struct.pack('<I',0)+receipt[4:]
+        u.mem_write(STACK+0x70,receipt)
+        u.mem_write(native_group,b'\xa5'*52)
+        u.mem_write(SEQUENCE,bytes(0x1000))
+        # Force no matching media branch only via a declared synthetic native
+        # baseline;no API/logger/counter result is supplied.
+        for at,media in ((0xe50,100),(0xec0,101),(0xf30,102)):
+            u.mem_write(SEQUENCE+at,struct.pack('<I',media))
+        got=run(0x34acef0,(0x34acfe8,),(
+            (R.UC_ARM64_REG_X29,STACK),(R.UC_ARM64_REG_X19,SEQUENCE),
+            (R.UC_ARM64_REG_X21,native_group),(R.UC_ARM64_REG_X23,STACK+0x70)))
+        expected=struct.pack('<I',count)+b''.join(struct.pack('<2I2B2x',a,b,0,0) for a,b in pairs)
+        # Native record padding is untouched;test only the10 bytes it owns.
+        assert bytes(u.mem_read(native_group,4))==expected[:4]
+        for i in range(count):
+            assert bytes(u.mem_read(native_group+4+12*i,10))==expected[4+12*i:14+12*i]
+        for index,(media,key) in enumerate(pairs):
+            source=bytearray(88)
+            for off,value in ((4,1),(8,media),(12,key),(16,0),(84,0)):
+                struct.pack_into('<I',source,off,value)
+            u.mem_write(SOURCE,bytes(source));u.mem_write(PAYLOAD,b'\xa5'*20)
+            run(START,(ALLOC,),((R.UC_ARM64_REG_X0,SOURCE),))
+            u.reg_write(R.UC_ARM64_REG_X20,PAYLOAD)
+            run(0x3573c54,(LOCK,))
+            put(STACK+0x70,native_group)
+            run(0x34ac324,(0x34ac3c0,),(
+                (R.UC_ARM64_REG_X29,STACK),(R.UC_ARM64_REG_X20,PAYLOAD),
+                (R.UC_ARM64_REG_X24,1),(R.UC_ARM64_REG_X2,1)))
+            assert u.reg_read(R.UC_ARM64_REG_W3)==1
+            assert u.reg_read(R.UC_ARM64_REG_W4)==int(index==count-1)
+            for j in range(count):
+                assert u.mem_read(native_group+4+12*j+8,1)[0]==int(j<=index)
+        cases.append(dict(case='native_submit_result_to_group_to_notification_match',
+            records=count,one_synthetic_memory_composition=True,
+            media_and_second_word_preserved_through_native_instructions=True,
+            native_submit_service_or_existing_delegate_executed=False,
+            real_RAW_handle_or_durable_media_proven=False))
     return dict(schema='OFFLINE_ORIGINAL_AP_STILL_WRITE_NOTIFICATION/1',camera_io=False,
         source_sha256=hashlib.sha256(raw).hexdigest(),cases=cases,
         payload_bytes=20,opaque_input_words_preserved=True,
         delegate_slot='0x9117898',registration_is_single_slot=True,
         existing_delegate_must_not_be_replaced=True,
         original_error0_conversion_executed=True,
-        consumer_key=dict(word0='native media argument',word1='opaque second match word',
+        consumer_key=dict(word0='native media argument',word1='native submit-result second word',
             both_words_compared=True,CP_RAW_lease_or_generation_mapping_proven=False),
+        native_submission_API='mpr::RecordStill',native_pair_query_API='sidb::Select',
         source_spans={hex(at):dict(bytes=n,sha256=hashlib.sha256(raw[at:at+n]).hexdigest())
             for at,n in ((START,0xd8),(0x34ac274,0x14),(0x34ac324,0x9c),
+                         (0x357cbf0,0x3c),(0x34acef0,0x100),
                          (0x34a2df8,0x468),(0x4c5fd00,len(signature)))},
         native_frame_lease_or_generation_identity_proven=False,
         matched_precapture_save_or_SD_durability_proven=False,
