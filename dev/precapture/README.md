@@ -10,6 +10,12 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**Read-only handle/type observation is ARMED;the loaded call word matches.**
+One phase216 e2/status61 returned1/0/4036490133 after fresh boot/source binding.
+Same-child exit,392 records,exact cleanup,unchanged program/driver files and
+normal USB exit are verified. Awaiting one user single-shot RAW on this boot.
+Do not repeat the arm. No runtime handle/type or RAW ownership result exists yet.
+
 **Selector observation succeeded:the recorded branch is0.** The one result
 request returned3/0/4038390677 with a matching loaded instruction. The original
 getters use different cached slots:the observed branch uses5adc;the old trial
@@ -337,6 +343,10 @@ its16-byte packet becomes configuration input on the new runtime. Use the
 separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
+
+**只读句柄／类型单次观测已启用，机内钩子指令已匹配。** phase216 唯一一次 e2 返回状态61及
+1／0／4036490133。同一客户端退出、392条记录、精确清理、程序／驱动未变及 USB 正常退出均已核对。
+现在保持本次开机，等待机主拍一张单张 RAW。不再重发启用，尚无本轮实际句柄／类型或 RAW 归属结论。
 
 **本轮入口观测已命中，记录到 selector0 分支。** 唯一结果请求返回3／0／4038390677，机内指令匹配。
 这条分支的缓存句柄在5adc，旧试验用的是5ad8；尚未独立确认 RAW 文件格式或像素归属。

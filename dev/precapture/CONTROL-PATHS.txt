@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:205 observed selector0;the old trace was restored.
-NEW206 read-only handle/type observer installed,fully read back,cleaned and USB
-exited. One cold reload is pending. No RAW ownership operation has been tested.
+Latest physical milestone:216 read-only handle/type arm completed,status61,
+actual CP49aeb2 word f097f395 matches. Child exit/cleanup/source reads/USB exit
+passed. Awaiting one user shot on this boot;no runtime type or ownership result.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4562,3 +4562,26 @@ CP target af25f5f8... . Installation was completed before the next requested
 cold reload,avoiding an intervening extra cycle. No206 arm,shot,type result
 or RAW reference mutation has happened. Old trial/arm/result/inverse jobs stay
 consumed. Pending: one owner cold reload and fresh status61 binding/observation.
+
+Phase216: fresh type-observer boot binding and actual instruction match.
+The owner reconnected after the206 reload instruction. New208-215 observed
+boot6cbefd15-1f0a-4558-977d-2f678ade419e and current sections/thread/root/header/
+loaded AP spans. Unchanged reader/decoder controls were proved source-equivalent
+and their fault reports retained with explicit not-rerun provenance. The read-only
+batch reacquired full AP identity at both ends;intermediate AP binding reuse is
+explicit in each report. CP/drivers and result guards were checked throughout.
+The new status61/nonce216ac875 worker passed209 cases. Exact C source equality
+apart from names,wire mode/status constants and job data allowed reuse of205's
+original-kernel pre-send epoch-refusal/inverse proof;the differing comparisons
+are after that gate. Launcher/host controls were likewise reused by strict
+source equivalence,not presented as new executions. Live send gates still
+recheck boot,worker and14 table/state words twice. New integer-only ELF and
+source/input hashes were bound before the one e2 request.
+The first observer was pre-exec. A metadata-only followup observed the same
+child absent and392 valid records,one allocation/send/release,own-state inverse,
+exact cleanup,unchanged full source files and normal USB exit. Typed reply is
+1/0/4036490133. The actual two-halfword instruction at CP49aeb2 equals the
+candidate word0xf097f395. Host used buffer-type semantics,not selector status60.
+Only after this match is one user single-shot RAW allowed,keeping this boot.
+No getter return,metadata kind,RAW pixel/ownership or completed pre-capture
+result follows yet. E2 budget is consumed;prepare one e3 result after the shot.

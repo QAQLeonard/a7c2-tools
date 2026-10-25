@@ -4,7 +4,23 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: NEW phase206 read-only BUFFER-TYPE candidate installed
+CURRENT PHYSICAL STATE: phase216 BUFFER-TYPE observation is ARMED on boot
+6cbefd15-1f0a-4558-977d-2f678ade419e. Status61 reply1/0/4036490133 matches the
+sealed instruction at CP49aeb2 (f097f395). One e2 completed with392 records,
+same-child absence,exact cleanup,full source rereads and normal USB exit.
+The first observation was pre-exec;the reviewed same-child-only followup
+qualified completion. No second request or spawn occurred. One single-shot
+RAW observation is now allowed,keeping this boot. Do NOT arm again or restart.
+No getter-return/metadata observation has happened yet;after the shot use one
+fresh same-boot e3/status61 client and profile buffer-type,then exact inverse.
+Generic reader/host controls and kernel-prefix evidence were explicitly reused
+only after normalized source equivalence. Fresh208-215 obtained this boot's
+thread/sections/header/root/loaded-code facts. AP program bytes were acquired
+at both batch ends;mid-batch bindings reused that identity (explicitly labeled).
+All other source files and native result guards remained fresh. New216 worker
+also passed209 cases. Do not falsely describe retained tests as rerun.
+
+Historical phase206 installation checkpoint: BUFFER-TYPE candidate installed
 and fully read back;AWAITING OWNER COLD RELOAD. CP target af25f5f819c73150d087d521818f230c4ac45e9aba5ce5c916ee5516a01a8a43.
 Ten windows total446 bytes (419 changed),240-byte code,24-byte default-OFF
 journal. No allocation/ownership/pin/lock/IRQ/pixel operations are added.
