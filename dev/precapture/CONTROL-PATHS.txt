@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: NEW194 trace-only candidate installed once,full
-program/driver reads,cleanup/vendor cold-load prep/USB exit passed. Owner cold
-reload is pending. No new arm/shot or RAW ownership result exists.
+Latest physical milestone: phase204 trace-only arm completed;actual CP call
+word f0b4f395 matches. Same-child exit,cleanup/source rereads and USB exit pass.
+Awaiting ONE user RAW on this boot. No selector ingress or RAW ownership result.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4496,3 +4496,22 @@ Two status60 templates each pass209 models but retain historical SYNTHETIC
 epochs. Do not run them live. Pending: owner cold reload,fresh bindings,one-use
 arm with actual loaded-word match,one scoped selector observation and exact
 inverse. No new arm/shot or successful RAW lifetime result is established.
+
+Phase204: actual loaded-call comparison and one trace-only arm.
+Fresh196-203 bind new boot83393da1-563b-448b-83e4-38ef7a15a4d9,module/root/header
+and35 loaded AP spans,completion worker406/start140/FIFO148/CPU2 and14 epoch
+table/state words. Each reader cleaned owned files,reread sources and ended USB.
+The new status60 worker uses nonce204ac965,passed209 cases and exact native
+Sony-kernel epoch-refusal/inverse. Parent/observer/context/host/budget controls
+and source gates qualify its one new request,not an old arm's authority.
+One physical e2 completed. The first observer ran before exec;the existing-child
+followup observed the SAME child absent with392 valid records,one allocate/
+send/release and restored CPU/cpuset/signal/context. Exact files were cleaned,
+full programs/drivers remained identical and USB_FINISHED is mirrored.
+Typed phase/selector/loaded-call-word is1/0/4038390677 (0xf0b4f395). The latter
+equals the sealed candidate instruction at CP49ae78. The semantic host adapter
+reconstructs the canonical structure from validated journal fields;it does NOT
+claim a raw wire packet was saved. Exact requested mode/nonce/status/padding
+were already checked by the bound client. Only then is one user single-shot
+RAW admitted for selector observation. E2 budget is consumed;keep this boot.
+No new shot,selector observation,RAW ownership or pre-capture result exists yet.

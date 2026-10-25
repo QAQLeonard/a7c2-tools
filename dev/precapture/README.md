@@ -10,7 +10,14 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
-**The new trace-only candidate is installed;manual cold reload is pending.**
+**Trace-only observation is ARMED;the actual loaded call word matches.**
+One phase204 e2 returned status60 with1/0/4038390677 after fresh boot/source
+binding. Same-child exit,392 records,exact cleanup,unchanged program/driver
+files and normal USB exit are verified. Awaiting one user-taken single-shot
+RAW for selector observation,keeping this boot. Do not repeat the arm.
+
+The phase194 trace-only installation checkpoint is complete;the newer arm
+checkpoint above supersedes its pending-reload state.
 Its88-byte component records the original selector after it returns,covering
 both subsequent getter branches. Arm also reports the running call instruction;
 that word must match before a new trial shot. There are no RAW ownership/heap/
@@ -322,7 +329,13 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
-**新的纯入口观测版已写入并完整读回，等待断电重开加载。** 观测代码88字节，十个窗口共294字节。
+**入口观测已单次启用，机内实际钩子指令已匹配。** 本次新开机／来源绑定后，phase204 唯一一次 e2
+收到状态60及1／0／4038390677。同一客户端退出、392条记录、精确清理、完整程序／驱动未变和
+USB正常退出均已核对。现在等待机主在保持本次开机的情况下拍一张单张 RAW，只观察 selector 入口。
+不再重发启用，尚未观察到本轮入口命中或 RAW 归属结果。
+
+新的纯入口观测版已写入并完整读回，随后完成重开绑定并单次启用（以上方检查点为准）。
+观测代码88字节，十个窗口共294字节。
 它在原厂 selector 返回后记录结果，覆盖后续两条 getter 分支；启用时还回报实际运行的钩子指令，
 必须与候选一致才安排新试拍。没有 RAW 分配、引用、pin、锁或 IRQ 调用。完整程序／驱动读回、
 临时文件清理、原厂冷加载准备和 USB 退出均完成。新状态60客户端须绑定新开机资料后才可单次启用。

@@ -4,7 +4,21 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: NEW phase194 trace-only candidate installed and fully
+CURRENT PHYSICAL STATE: phase204 TRACE-ONLY observation is ARMED on boot
+83393da1-563b-448b-83e4-38ef7a15a4d9. Actual CP call word4038390677 (f0b4f395)
+MATCHES the installed candidate. The single e2/status60 reply is1/0/4038390677.
+The exact204 child passed fresh epoch/source binding,209 models and native-kernel
+refusal/inverse. One request completed with392 records and restored own state.
+Initial observation was pre-exec;the reviewed metadata-only followup confirmed
+SAME child absent,cleaned exact owned files,reread sources unchanged and ended
+USB normally. No respawn or second send occurred. Host semantic validation
+used typed fields from that validated journal,not a claimed saved wire packet.
+One user single-shot RAW is now allowed for selector observation,keeping this
+boot. No phase194 shot or selector ingress has yet been observed. Do NOT send
+e2 again. After the shot,refresh same-boot result bindings for one e3/status60,
+then the approved exact inverse. No RAW ownership is tested by this component.
+
+Historical phase194 installation checkpoint: candidate installed and fully
 read back;AWAITING OWNER COLD RELOAD. Ten windows total294 bytes (272 changed),
 88-byte component,24-byte default-OFF journal. CP target e5cf892bd743f480d7e5350d0919ddc41d9d100ff15268bae294fbe8a71bc2bd.
 NO RAW ownership/heap/pin/lock/IRQ calls are made. The hook now wraps ORIGINAL
