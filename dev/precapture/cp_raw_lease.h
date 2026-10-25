@@ -1,5 +1,7 @@
-/* Uninstalled native RAW ownership adapter. Call only from a qualified native
- * CAM_CAP_MGR ingress; storage, source/boot identity and hook placement are not
+/* Uninstalled native RAW ownership adapter. Default is the historical
+ * CAM_CAP_MGR/50504 profile. PRECAPTURE_RAW_INIT_PROFILE=1 selects the actual
+ * CAM_CAP_INIT/5056e context,its stack/IRQ guard and checked node descriptors.
+ * Storage, source/boot identity and hook placement are not
  * supplied by this component. No exposure, pixel read or save is performed.
  * The verified build uses -mrestrict-it and checks generated instruction form.
  */

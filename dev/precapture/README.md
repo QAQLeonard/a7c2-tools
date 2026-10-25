@@ -24,6 +24,16 @@ contents,terminal backing completion,durable RAW saving,pre-S2 exposure or
 physical IRQ-mask latency. Prior card-lamp waits are owner-reported uncertain;
 ARW files were not independently verified. Checkpoints below are historical.
 
+The uninstalled hold/drop adapter now also has an explicit **task134/5056e
+profile**. Thirty offline native cases verify a surviving reference after the
+original owner releases its pin/reference, plus descriptor and replay guards.
+A shared original-DmmCfg allocation follows that compiled last-owner drop
+through local backing free and metadata return into the original notifier.
+The notifier remains unresolved at its clock boundary with lock/IRQ/busy held;
+this is not a terminal release or an elapsed-time result. The historical
+adapter's instructions are unchanged,25 legacy cases and five notification
+controls pass. No camera write or new on-camera retention test occurred.
+
 **The previous grouped trial refused before ownership:actual task134.**
 Stock tables identify it as CAM_CAP_INIT with its own8KiB stack;the prior136
 guard was an incorrect context assumption for this getter. No owner/pin call
@@ -178,7 +188,7 @@ together;runtime policy bytes,RAW ownership,timing and saved photos stay unverif
 | Native shooting order | Original target/donor AP start/data dispatch and96 admission cases; CP1224 post-prepare branches,544 table queries,22 sequence callbacks and one fixed state-pair interpreter | Native preparation, dynamic state rows, actual readout/retention and hardware completion |
 | Native state feedback | Original feedback stores, masked completion, deferred task/notification dispatch and CAP handle checks;60 input combinations plus negative controls | Hardware feedback provenance, actual exposure/RAW ownership and a generation-bound terminal fence; two commands share event308 |
 | RAW resource path | Staged slots → RAW client → MEMMGR_CP dispatch; native reply-ID, descriptor transfer, handle generation and reference checks | Actual backing pixel allocation and matched terminal release; native handle generation wraps, local invalidation precedes backing free |
-| Native RAW hold/drop adapter | New ARM32 C code calls original task/try-lock/owner-reference/pin/unpin/drop functions;24 synthetic scenarios and a handle from the original allocator pass | Uninstalled;actual ingress hook,owned code/state storage,loaded policy and physical pixel lifetime remain unverified |
+| Native RAW hold/drop adapter | Separate historical136/50504 and actual134/5056e profiles;30 new native retention cases,25 legacy cases and original allocator/final-drop composition | New hold/drop profile uninstalled;terminal notification,physical retention interval,pixel lifetime and native saving remain unverified |
 | Backing allocator and configuration | Retained original DmmCfg parsed through original CP instructions; root-node/1023-record initialization, parent-backed allocation, pin/unpin and local return execute on synthetic RAM | Current selected configuration/extent ownership, actual pixels, task locks and terminal notification; offline parsing does not bind the file to the current body |
 | Metadata capacity and shared bookkeeping | Original1023-record initialization,2048 pops/2048 returns and shared bookkeeping layout on synthetic RAM | These counts and bookkeeping addresses do not establish RAW buffer capacity or ownership |
 | [CP startup study](VM-CP-REQUEST-WORDS.md) | Conditional original startup slices and restricted peripheral fixtures | Physical timing, full initialization and sensor/frame integration |
@@ -260,6 +270,7 @@ do not add up to physical pre-capture.
 | `support/pool_notification.py` | Same local return continued through original CPU-context/lock instructions on synthetic CPU0; message, wait, clock, error and contended-WFE boundaries remain unexecuted |
 | `support/backup_binding.py` | Original BK4 primary binding and scalar-getter body on retained snapshot bytes; explicit bank choice and unexecuted semaphore boundaries |
 | `cp_raw_lease.c/h`, `verify_raw_lease.py`, `support/raw_lease.py` | Native hold/drop implementation plus compiled/original-CP linkage and composition with the original allocator;no installer or physical lifetime claim |
+| `verify_raw_retention.py` | Actual134/5056e profile across original owner release;optional original-DmmCfg allocation/final-drop continuation stops at unresolved notifier clock |
 | `support/capture_acquisition.py` | Bind completed file/configuration and single vendor-read reports to private archives; does not admit loaded RAM or physical capture |
 | `support/readonly_session.py`, `verify_readonly_scope.py` | Existing-file/settings constraints plus an explicit optional one-use vendor policy read; defaults reject CP packets, all writes/other keys/replays refuse |
 | `support/capture_validation.py`, `audit_capture_validation.py` | Combined pool/completion/exposure source checks bound to a completed read-only snapshot; physical verdicts stay unverified |

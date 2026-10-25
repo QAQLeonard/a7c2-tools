@@ -44,18 +44,18 @@ def prepare(native, scenario):
         put(CONTEXT+0x10, 0)
 
 
-def finish(native, scenario):
+def finish(native, scenario, *, context=CONTEXT, lock=LOCK):
     u = native.u
     get = lambda at: int.from_bytes(u.mem_read(at, 4), 'little')
     if scenario == 'contended_reacquire':
         got = native.run(0xb1746c, (*BOUNDARIES, 0xb1788a))
         assert got['address'] == BASE+0xb1788a
-        assert get(CONTEXT+0x10) == get(LOCK) == 0
+        assert get(context+0x10) == get(lock) == 0
         assert not u.reg_read(R.UC_ARM_REG_CPSR) & 0x80
         # Explicit adversarial interleaving while the original path is unlocked.
         # No real contender/task or successful acquisition is manufactured.
-        u.mem_write(LOCK, words(1))
-        u.mem_write(LOCK+8, words(0x55))
+        u.mem_write(lock, words(1))
+        u.mem_write(lock+8, words(0x55))
         got = native.run(0xb1788a, BOUNDARIES)
     else:
         got = native.run(0xb1746c, BOUNDARIES)
@@ -65,20 +65,20 @@ def finish(native, scenario):
     assert boundary == expected, (scenario, hex(boundary))
     busy = bytes(u.mem_read(0x1b200f5, 1))[0]
     assert busy == 1
-    held = get(CONTEXT+0x10)
+    held = get(context+0x10)
     irq = bool(u.reg_read(R.UC_ARM_REG_CPSR) & 0x80)
     if scenario == 'default_category':
-        assert held == 0x6c and get(LOCK) == 1 and irq
+        assert held == 0x6c and get(lock) == 1 and irq
     elif scenario == 'wrong_owner':
-        assert held == 0 and get(LOCK) == 1 and irq
+        assert held == 0 and get(lock) == 1 and irq
         assert got['args'][2] == 0xffffffe4
     elif scenario == 'contended_reacquire':
-        assert held == 0 and get(LOCK) == 1 and not irq
+        assert held == 0 and get(lock) == 1 and not irq
     else:
-        assert held == get(LOCK) == 0 and not irq
+        assert held == get(lock) == 0 and not irq
     result = dict(scenario=scenario, stopped_before_file=hex(boundary),
         arguments_raw=got['args'], busy_flag=busy, held_lock_id=held,
-        lock_word=get(LOCK), irq_masked=irq,
+        lock_word=get(lock), irq_masked=irq,
         native_try_lock_and_context_query_executed=True,
         native_unlock_rejected=scenario == 'wrong_owner',
         native_unlock_executed=True,

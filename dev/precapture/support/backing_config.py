@@ -34,7 +34,10 @@ def merged_spans(spans):
     return result
 
 
-def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None):
+def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None,
+          retained_lease_adapter=None):
+    if retained_lease_adapter is not None and (notification is not None or lease_adapter is not None):
+        raise ValueError('INIT retained lease owns its original notification continuation')
     if hashlib.sha256(raw).hexdigest() != CP_CONFIG_SHA256:
         raise ValueError('Exact retained original CP DMM configuration required')
     expected = config_tables(raw)
@@ -43,13 +46,14 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     if notification is not None:
         if notification not in pool_notification.SCENARIOS:
             raise ValueError('Unsupported synthetic notification scenario')
-    n = NativeCapture(cp, cpu_model=R.UC_CPU_ARM_CORTEX_A9 if notification or lease_adapter else None)
+    n = NativeCapture(cp, cpu_model=R.UC_CPU_ARM_CORTEX_A9 if notification or lease_adapter or retained_lease_adapter else None)
     u = n.u
     backup_regions = ((backup_binding.BACKUP, (len(primary_backup)+4095) & ~4095),
         (backup_binding.GLOBALS & ~4095, 4096)) if primary_backup is not None else ()
     regions = (*REGIONS, *backup_regions,
         *(pool_notification.REGIONS if notification is not None else ()),
-        *(raw_lease.REGIONS if lease_adapter is not None else ()))
+        *(raw_lease.REGIONS if lease_adapter is not None or retained_lease_adapter is not None else ()),
+        *(((0x2c12000,8192),) if retained_lease_adapter is not None else ()))
     for at, size in regions:
         if not any(a<=at and at+size-1<=b for a,b,_ in u.mem_regions()):u.mem_map(at, size)
     put = lambda at, value: u.mem_write(at, words(value))
@@ -82,7 +86,7 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
                 # data. This is a guest RAM copy, never an instruction patch.
                 pc = cpu.reg_read(R.UC_ARM_REG_PC)
                 event = dict(address=hex(at), bytes=size, writer_file_offset=hex(pc-BASE), value=value)
-                if notification is not None and at == 0x11f7330 and size == 4 and pc == BASE+0xb17488:
+                if (notification is not None or retained_lease_adapter is not None) and at == 0x11f7330 and size == 4 and pc == BASE+0xb17488:
                     notification_state_writes.append(event)
                 else:
                     assert at == 0x120614c and size == 2 and pc in (
@@ -104,6 +108,8 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     binding = backup_binding.bind(n, primary_backup) if primary_backup is not None else None
     if lease_adapter is not None:
         lease_symbols,component_regions=raw_lease.load(n,lease_adapter)
+    if retained_lease_adapter is not None:
+        lease_symbols,component_regions=raw_lease.load(n,retained_lease_adapter,init_profile=True)
     got = n.run(0xb16314, BOUNDARIES, [(R.UC_ARM_REG_R0, 0),
         (R.UC_ARM_REG_R1, ARENA), (R.UC_ARM_REG_SP, STACK+0x8000),
         (R.UC_ARM_REG_LR, STOP | 1)], instruction_budget=500000)
@@ -170,8 +176,9 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     # in the original stream. Stop before the unresolved parent allocation.
     attempts = []
     out = OWNER+0x100
-    actual = next(unit for unit in expected['units'] if unit['type'] == 0x50504)
-    assert actual['extent_ids'] == [0xeb]
+    target_kind=0x5056e if retained_lease_adapter is not None else 0x50504
+    actual = next(unit for unit in expected['units'] if unit['type'] == target_kind)
+    assert actual['extent_ids'] == ([0x124] if retained_lease_adapter is not None else [0xeb])
     for kind in (0x505, actual['type']):
         before = get(0x22b4730)
         got = n.run(0xb1645a, (0xb1474c,), [(R.UC_ARM_REG_R0, kind),
@@ -195,23 +202,29 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     parent_result = dict(boundary=hex(parent['address']), args=parent['args'],
         handle_raw=hex(get(out)), metadata_remaining=get(0x22b4730))
     lease_roundtrip = raw_lease.roundtrip(n,lease_adapter,lease_symbols,handle) if lease_adapter is not None else None
-    descriptor, number = OWNER+0x400, OWNER+0x500
-    n.call(0xb16a52, [handle, 1, descriptor, number])
-    assert u.reg_read(R.UC_ARM_REG_R0) == 0
-    assert bytes(u.mem_read(number, 2)) == b'\x01\x00'
-    address_low, address_high, byte_size = struct.unpack('<3I', u.mem_read(descriptor, 12))
-    assert address_high == 5 and byte_size == 0x1180000
-    assert address_low+byte_size <= 0x40000000
-    assert bytes(u.mem_read(ARENA+9, 1)) == b'\x01'
-    n.call(0xb16b4c, [handle])
-    assert u.reg_read(R.UC_ARM_REG_R0) == 0
-    assert bytes(u.mem_read(ARENA+9, 1)) == b'\x00'
-    if notification is not None:
-        pool_notification.prepare(n, notification)
-    released = n.run(0xb16bd6, (0xb1746c, 0xb155f4),
-        [(R.UC_ARM_REG_R0, handle), (R.UC_ARM_REG_SP, STACK+0x8000),
-            (R.UC_ARM_REG_LR, STOP | 1)], instruction_budget=500000)
-    assert released['address'] == BASE+0xb1746c and released['args'][0] == 0x23
+    retained_release = None
+    if retained_lease_adapter is not None:
+        retained_release = raw_lease.retained_release(n,lease_symbols,handle)
+        address_low,address_high,byte_size = retained_release['descriptor_words']
+        assert address_high == 5 and byte_size == 0x4600000
+    else:
+        descriptor, number = OWNER+0x400, OWNER+0x500
+        n.call(0xb16a52, [handle, 1, descriptor, number])
+        assert u.reg_read(R.UC_ARM_REG_R0) == 0
+        assert bytes(u.mem_read(number, 2)) == b'\x01\x00'
+        address_low, address_high, byte_size = struct.unpack('<3I', u.mem_read(descriptor, 12))
+        assert address_high == 5 and byte_size == 0x1180000
+        assert address_low+byte_size <= 0x40000000
+        assert bytes(u.mem_read(ARENA+9, 1)) == b'\x01'
+        n.call(0xb16b4c, [handle])
+        assert u.reg_read(R.UC_ARM_REG_R0) == 0
+        assert bytes(u.mem_read(ARENA+9, 1)) == b'\x00'
+        if notification is not None:
+            pool_notification.prepare(n, notification)
+        released = n.run(0xb16bd6, (0xb1746c, 0xb155f4),
+            [(R.UC_ARM_REG_R0, handle), (R.UC_ARM_REG_SP, STACK+0x8000),
+                (R.UC_ARM_REG_LR, STOP | 1)], instruction_budget=500000)
+        assert released['address'] == BASE+0xb1746c and released['args'][0] == 0x23
     assert get(0x22b4730) == 1023
     local_release = dict(descriptor_words=[address_low, address_high, byte_size],
         descriptor_pinned_and_unpinned=True, metadata_records_after_release=1023,
@@ -255,5 +268,14 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         report['limits'][1] = 'Primary-bank selection and policy-stream storage are explicit model inputs; current loaded binding remains unobserved'
     if lease_roundtrip is not None:
         report['compiled_native_lease']=lease_roundtrip
+        report['source_spans']=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)]
+    if retained_release is not None:
+        report['compiled_retained_lease']=retained_release
+        report['native_notification']=pool_notification.finish(n,'default_category',
+            context=raw_lease.CONTEXT,lock=raw_lease.LOCK)
+        report['native_notification']['continued_from_compiled_last_owner_drop']=True
+        report['native_notification']['initialized_guest_state_writes']=notification_state_writes
+        assert get(OWNER+0x1000)==3 and get(0x22b4730)==1023
+        report['limits'][-1]='Compiled last-owner release retains UNKNOWN at original clock boundary;no terminal fence or physical pixels'
         report['source_spans']=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)]
     return report

@@ -4738,3 +4738,36 @@ After known child completion,the approved230 exact inverse ran ONCE:ten writes,
 full accepted CP readback58389855...,AP/drivers unchanged,exact cleanup,vendor
 image-drop/mode0 and normal USB exit. Await one owner cold reload to unload
 the test. No next candidate installed;240/241 and230 install/inverse consumed.
+
+Phase242: uninstalled INIT134/5056e hold/drop and last-owner continuation.
+The physical241 roundtrip remains the only live reference success;owner normal-
+operation confirmation followed its exact inverse/cold reload. User half-press
+duration was irrelevant to that ordinary-photo diagnostic. No242 USB IO occurs.
+The new compile-time INIT profile guards134/2c12000..2c14000/IRQ and5056e,while
+keeping the historical136/50504 adapter .text byte-identical to retained176.
+Before mutation,new checks validate the native node+8 address plus node+10
+offset including carry/root bounds,distinct nodes,state/pin count agreement;
+after pin and before drop,the exact saved descriptors must match. Wrong task,
+type,generation/sequence,capacity,node/span/offset,stack and changed output
+refuse or retain UNKNOWN without guessed unpin/retry. Thirty new original-code
+cases pass with2.0.1 read/write observation and independent2.1.4 execution;
+25 legacy cases pass. Five unchanged original notification scenarios and the
+legacy original-allocator composition also pass;no generic count is inflated.
+The same retained DmmCfg stream now selects actual5056e/extent124,70MiB.
+Its original parser/parent-backed allocator produce the handle. Compiled hold
+adds native owner/pin;the original owner's unpin/drop execute separately and
+our1/1 reference survives. Compiled last-owner drop then executes backing free
+and native metadata return;1023 records available do NOT grant terminal proof.
+The same live compiled caller continues into original notifierb1746c and stops
+beforeb160da clock,with UNKNOWN lease,lock6c,IRQ masked and busy1. No successful
+clock,message,notifier return,physical pixel access or elapsed time is supplied.
+The clock entry branches viaae5b40/b272a0;separate4fdb34 reads CP15 counter and
+shifts it,not a qualified physical exposure-end domain. No value is invented.
+Early r2/r3 composition failures are retained:the parser's unqualified IRQ input
+was masked and the actual get_task correctly returned-25. The separate task
+fixture now explicitly starts unmasked before ANY lock/native call;no CPSR
+rewrite is done within the acquisition/release sequence. The2.0.1 legacy
+notification preparer lacks cpr_read;its failed run is retained and unchanged
+legacy controls execute under their2.1.4 environment without skipping identity.
+New hold/drop placement,actual delayed retention,terminal backing notification,
+half-press capture/exposure timing/native writer and manual switch remain open.

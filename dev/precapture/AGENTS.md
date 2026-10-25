@@ -24,6 +24,28 @@ and has reconnected. This is owner physical confirmation;post-reload loaded
 bytes have not independently been sampled. Accepted source CP is58389855... .
 Preserve photographs and every consumed intent;no next candidate installed.
 
+Phase242 OFFLINE progress: PRECAPTURE_RAW_INIT_PROFILE=1 adds separate134/
+5056e hold/drop calls with the actual stack/IRQ guard. Legacy136/50504 .text
+is byte-identical to the retained176 build;25 legacy cases pass. Thirty new
+native cases pass with the primary2.0.1 memory observer and supplementary2.1.4
+execution control. Before mutation,the new profile validates native node+8/
+node+10 address addition,span bounds,distinct nodes and state/count agreement;
+drop verifies saved descriptors and full sequence before unpin/drop-owner.
+Original DmmCfg5056e/extent124 (70MiB) now composes the original allocator,
+native hold,original owner's unpin/drop,and compiled last-owner drop in ONE
+synthetic state. Our owner/pin survives at1/1 after the original owner leaves.
+Actual backing free/metadata return run,then original notifier continues to
+clock boundary b160da with metadata available1023 BUT lease UNKNOWN,lock6c,
+IRQ masked and busy1. No notifier return,terminal fence,pixels,physical delay
+or writer completion is supplied. Do not deploy it as a completed release.
+Five original notification controls and legacy allocator composition pass.
+Early failed model reports are retained:parser fixture IRQ state was initially
+masked and correctly refused with-25;the separate task input was then made
+explicit. Old2.0.1 lacks cpr_read for the legacy notification preparer;those
+unchanged controls use their2.1.4 environment,not a skipped identity check.
+No USB/camera action occurred in242. User half-press duration is not the reason
+the completed ordinary-photo reference diagnostic was not full pre-capture.
+
 Historical phase230 installation: NEW230 CAM_CAP_INIT combined test was installed and
 fully read back;AWAITING OWNER COLD RELOAD. Target22553e81070a2ae1ae5fa7575598463fead9818c720ec8e6f7b56cd8fa763d74.
 1148-byte code,24-byte journal,ten1354-byte windows (1273 changed),default OFF.
