@@ -4,6 +4,44 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+Latest249/250 OFFLINE identity checkpoint: original CP fields reach actual Liro
+metadata and AP RawInfo pointers in5 composed cases. CP38f9ac copiesFrame208/
+20c to Liro input18/1c;38fa4c copiesFrame5bec to input1c8. Actual av-cam.bin
+(ORIL5,baseffffffc001000000,SHA90343f5f...) copies these to context98/9c/7bc.
+Whole original1f3844 formatter and native memcpy helpers execute. Notify stage
+20359c builds1006/384-byte wire data;AP3533214 copies selected150-byte RAW data
+into a68c-byte event,then34acdbc and357ca60 select/forward the SAME RawInfo
+pointer into RecordStill input18/20. Actual Sony libc2.25 memcpy executes;no
+native allocator,logger transport,mutex,delegate,MPR writer or pixels succeed
+by a stub. CP->Liro transport is an EXPLICIT byte-copy fixture,not real IPC.
+
+IMPORTANT:an adversarial fixture with different CP Frame208/RAW handles but
+the same5bec/20c produces identical AP metadata. This is NOT a camera collision
+observation;it proves these transmitted fields alone cannot certify arbitrary
+retained-frame identity. Liro context98 still hasFrame208,but this wire message
+does not transmit it. Runtime witnesses must includeFrame208 in addition to
+5bec/20c,and actual RAW reference provenance/lifetime. Missing primary format
+in an earlier synthetic RAW-slot1-only case reaches the genuine native assert;
+retain that refusal. Positive mixed JPEG/RAW input is separately explicit.
+
+Offline Liro diagnostic COMPONENT and exact inverse are prepared,NOT installed.
+It reuses the EXISTING successful STILL_INFO log call:two4-byte argument-load
+instructions plus its41-byte format span (49-byte total windows). It prints
+[PCID] F=Frame208 P=Frame5bec N=Frame20c. Actual original logger varargs and
+formatter produce correct text in6 original/changed cases;kernel memset is a
+real boundary,then a separate post-clear slice uses an explicit empty buffer.
+Logger transport remains unexecuted. No added native call,buffer,state or image
+extent change. Do NOT call this a complete combined hardware installer or a
+working pre-capture candidate;CP RAW-handle observation and live logging remain.
+
+Next251 step is a NEW fixed-file read-only acquisition of actual /system/
+av-cam.bin and libc2.25,with no upload/native execution/program or setting write,
+CP request,photo,restart or cleanup. Operator --check-only passed offline. It
+uses the pinned reviewed host and unchanged ReadOnly path/command constraints.
+Owner connection reply is pending;do not interpret elapsed time as a reply.
+Do not replay any earlier intent. No251 device access has occurred at this
+checkpoint. Existing AP/CP snapshots are reused explicitly,not called fresh.
+
 Latest247/248 checkpoint: AP controller/receipt code now builds as a separate
 55,144-byte PIC shared ELF,with5,344 bytes of its OWN loader-owned RW BSS.
 No firmware tail,BSS prefix or assumed free RAM is used. It exports only

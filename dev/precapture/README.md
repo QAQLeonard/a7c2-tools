@@ -10,6 +10,20 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+The original CP -> Liro -> AP metadata path is now exercised in5 composed
+offline cases:frame fields survive processing metadata construction,and the
+selected AP RawInfo pointer reaches the original RecordStill input unchanged.
+The actual original formatter and libc copies run;pixel processing and IPC do
+not. A deliberate fixture shows why5bec/20c alone cannot identify any retained
+frame:the original wire dropsFrame208. Liro still has that counter internally.
+
+The next step needs the camera. A fixed-file read-only collector is prepared
+to obtain the actual Liro/libc source before a combined observation trial.
+An offline Liro log-site diagnostic and exact inverse are prepared;they reuse
+the existing log call to printFrame208/5bec/20c. Six actual formatter cases pass.
+This diagnostic component is uninstalled and is not a complete trial installer.
+Actual source/loading/logging and RAW lifetime remain physically unverified.
+
 The AP controller and new writer-receipt table now live in a **separate shared
 module with5,344 bytes of loader-owned state**,rather than a CP segment tail.
 The final module passed actual loading,zero initialization,concurrent access,

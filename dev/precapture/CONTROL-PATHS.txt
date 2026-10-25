@@ -4933,3 +4933,59 @@ CP callback/688-store disassemblies are retained privately and are NOT admitted
 pipeline continuations. Some contain tables/literals,not qualified code paths.
 No camera IO,firmware/settings write or new photo/restart request in247/248.
 Camera remains on restored accepted baseline;all older native intents consumed.
+
+Phases249/250: original CP/Liro/AP frame metadata bridge,OFFLINE.
+The av-cam.bin image is NOT an ELF:ORIL5 header declares entryffffffc001000058.
+Its actual code/data execute at baseffffffc001000000,not guessed FILE=VA.
+SHA90343f5f2edc0393ad8809d907cfe648dfd3a82ce0ef39cf06167929d8955096
+matches both retained target2.01 component copies;inventory identifies
+0700_part_image/dev/nflasha3:/av-cam.bin. Original native source,not a donor.
+Actual libc2.25 memcpy,STT_FUNC7aad0,executes after normal ELF GOT binding in the
+AP model. Native Liro pure copy/formatter helpers also run;no return is faked.
+
+CP38f9ac..9bc:Frame20c ->input1c,Frame208 ->input18.
+CP38fa4c..a62:Frame5bec ->input1c8,without changingFrame/RAW handle bytes.
+Liro1f2294/1f22c8 and1f3438 carry these to context98/9c/7bc. Whole1f3844 creates
+both typed StillInfo entries at context4e4/644. Notify203510 stops at original
+init1ffae4;an explicitly independent post-allocate/set-source slice20359c builds
+the384-byte1006 message,with5bec at+c and20c at+10. It stops before real logging.
+AP3533200 reaches actual allocator2dafe04,size68c. Independent3533214 uses an
+explicit owned output buffer and original libc memcpy,then stops at mutex
+3513fe0. It copies RAW entries to event+cc/3c8 and5bec to event688.
+Original still_info_proc34acdbc assembles typed pointer arrays. Original
+357ca60 copies the SAME selected RawInfo pointers to MPR input18/20,before any
+MPR service. CP->Liro transfer is a declared copied-input fixture,NOT IPC proof.
+Five compositions include primary RAW,mixed JPEG/secondary RAW,two RAWs,and a
+deliberate collision pair. All inputs/descriptor words are synthetic;no pixels.
+The missing-primary-format fixture reaches native assert20b32c and is retained
+as negative. Earlier absent pre-allocation registers caused a model fault;
+the final audit executes that original prefix instead of fabricating its state.
+
+Collision fixture:Frame208101/handlecf10 vs208102/handlecf11,with equal5bec/20c,
+produces identical AP metadata. This does not show an actual camera collision;
+it prevents claiming those two transmitted fields establish arbitrary identity.
+Frame208 is still in Liro context98 but omitted from this notification packet.
+Therefore a live join must observe CP Frame208 and Liro context98,plus5bec/20c
+and the actual RAW reference. Neither model ordering nor matching timestamps
+may replace that witness. No physical RAW correspondence/lifetime is claimed.
+
+An uninstalled Liro log-site COMPONENT uses the existing20368c logger call.
+Original Frame-counter argument203678 remains. Replace203684/203688 with
+LDR w2,[x21,7bc] and LDR w3,[x21,9c];replace the41-byte string at431022 with
+the padded '[PCID] F=%u P=%u N=%u'. Three windows total49 bytes;unchanged image
+extent,no new call/state/allocation. Exact inverse reproduces original bytes.
+Six original/changed argument cases include zero,ordinary andffffffff values.
+Actual original variadic register saves and formatter126a8 produce expected
+lines,then stop before20b42c transport. Kernel memset2f67c remains a boundary;
+the independently entered post-clear slice declares its empty output buffer.
+This is not a logger return,real diagnostic trace or camera boot acceptance.
+CP RAW-handle collection and a complete combined installer are NOT supplied.
+
+Next251 fixed-file read-only collector is prepared/check-only passed. It reads
+only actual /system/av-cam.bin and fixed libc2.25 paths after normal body match
+and unchanged existing-execution checks. No code upload/native execution,
+program/setting write,CP direct request,capture,restart or deletion. Host snapshot
+is the pinned reviewed77 transport,with existing ReadOnly scope constraints.
+All files/results are mirrored privately;unknown exchange stops without replay.
+Current owner connection reply is pending. No251 intent/device action consumed
+at this checkpoint. Earlier AP/CP source evidence is reused,not relabeled fresh.
