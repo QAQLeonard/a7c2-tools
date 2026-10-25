@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: phase176 installed the scoped default-OFF candidate
-once,fully read back programs/drivers and prepared vendor cold load. All I/O
-ended normally;manual cold reload is pending. No RAW test has run.
+Latest physical milestone: phase186 single-use ordinary-RAW arm returned5f,
+words1/0/0. Same-child exit,exact cleanup,source rereads and USB exit passed.
+The owner must now take one ordinary RAW,keeping this boot. No RAW result yet.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4397,3 +4397,32 @@ five files again verified. USB_FINISHED_AWAITING_MANUAL_COLD_RELOAD is recorded
 in all three followup mirrors. Inodes remain AP136922/CP47. No boot,arm,RAW
 capture,save or pre-capture exposure has been observed. Keep the old mode1
 fence consumed and wait for the owner's physical cold reload before new I/O.
+
+Phase186: fresh postboot binding and ONE successful ordinary-RAW arm.
+The owner said 已重啓. Fresh jobs178/179/180 acquired boot9ddde77f-446b-4e6d-
+9572-5b3c6baa44dd,kernel resources/symbols,loaded module addresses and original
+completion worker406/start134/FIFO148/CPU2. Job181 read96 original-header/root
+bytes;182-185 compared35 loaded AP code/state spans through native page walks.
+Fourteen distinct table/state words bind the fresh186 scope,not the old boot.
+Every acquisition cleaned exact owned files,reread sources and ended USB.
+The preparer initially omitted the state sample branch when retargeting165
+to183;its cardinality guard refused11 words before any query was built/sent.
+That empty preparation is retained. The corrected input set contains all14.
+The fresh worker passes209 fault models;its exact ELF also ran under the
+original Sony kernel in the disposable VM,refused its mismatching epoch with
+108 records,restored native scheduling/context and exited without a CP send.
+Parent/observer controls25/50,adapter23,operator17,followup13,independent
+observation16 and budget11 checks passed before the physical request.
+New namespace/nonce186ac8f4 then sent e2 exactly once. The first observer saw
+child1141 still pre-exec (UsbControl,R,empty cmdline,no journal),so kept UNKNOWN
+and all owned state. A separate already-reviewed metadata-only followup did
+not respawn or send:it observed that SAME child absent and decoded392 complete
+records,one allocation/send/release,status5f,typed phase/handle/status1/0/0,
+exact nonce,restored own CPU2/cpuset/signal/context and two epoch/evidence gates.
+Known-terminal files were then cleaned exactly. Full AP/CP/driver reads match
+the installed candidate and prior sources;USB_FINISHED is in all three mirrors.
+Arm success executes the new relocated OFF readiness path before publishing
+ARMED. This establishes that scoped call/arm response,not actual RAW ownership
+or exposure. Keep this boot;the e2 budget is consumed. Wait for ONE user-taken
+ordinary single-shot RAW,then refresh result-client bindings before its one e3
+request. No photograph,hold/drop/save or complete pre-capture result exists yet.

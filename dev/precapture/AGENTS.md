@@ -4,6 +4,24 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+CURRENT PHYSICAL STATE: phase186 single-use ordinary-RAW test is ARMED on the
+owner-reported cold reload,boot9ddde77f-446b-4e6d-9572-5b3c6baa44dd. Do NOT ask
+for another restart or send e2 again:the arm budget and child intent are used.
+Fresh jobs178-185 observed this boot,modules,worker406/start134 and35 loaded
+AP code/state spans,with exact cleanup,source rereads and normal USB exits.
+The new186 worker passed209 models and original-kernel VM epoch-refusal/inverse.
+One physical e2 returned status5f and typed words1/0/0 (ARMED/handle/status).
+Its392 records show one allocate/send/release and restored own CPU/context/
+signal state. The first observer ran before the child completed and preserved
+UNKNOWN. The pre-reviewed followup observed the SAME child1141 absent,qualified
+success,cleaned exact owned files,verified full AP/CP/driver files unchanged
+and ended USB normally. No second request,spawn or program write occurred.
+Wait for the owner to take EXACTLY ONE ordinary single-shot RAW and reconnect,
+keeping this boot. No exposure or RAW hold/drop outcome has yet been observed.
+Prepare a fresh same-boot RESULT client for e3/status5f;its epoch/thread/table
+bindings must be refreshed and it has a separate one-use result allowance.
+The old arm jobs and synthetic result templates must never be replayed.
+
 Phase176 prepares a DIFFERENT ordinary-RAW test,not a pre-capture installation.
 The private candidate has ten CP windows totaling1354 bytes,1148 bytes of
 relocated integer-only code,a24-byte default-OFF journal,and one224-byte lease
@@ -34,8 +52,8 @@ phase9/writes10/zero-error receipt. That failed intent remains consumed. A
 separate followup reread the exact receipt and all target files,then cleaned
 known-completed files and prepared reload WITHOUT replaying the program.
 Future inverse uses the corrected contract-derived count,not the literal2
-parser. State is AWAITING MANUAL COLD RELOAD. No new boot,arm/result CP request
-or RAW exposure has been observed. Private clients pass209 models each but retain
+parser. Its installation checkpoint was AWAITING MANUAL COLD RELOAD;the newer
+phase186 checkpoint above now supersedes that state. Private templates retain
 historical SYNTHETIC epoch inputs;fresh post-install boot/thread/page/source
 binding is still mandatory. The old result-template with an e2 guard is retired.
 The installed candidate defaults OFF on fresh load. Do not arm before fresh

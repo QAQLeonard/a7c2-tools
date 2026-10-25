@@ -10,12 +10,19 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+The owner reported a cold reload. Fresh boot/module/thread/loaded-AP-source
+bindings were acquired,and a single e2 arm returned status5f with1/0/0.
+The same client exited with392 qualified journal records and one send/release;
+exact cleanup,unchanged program/driver files and normal USB exit are verified.
+**The one-shot ordinary-RAW test is now ARMED;awaiting one user-taken RAW.**
+Keep this boot and do not repeat the arm. No RAW hold/drop result is established.
+
 The next scoped test is one ordinary RAW hold/drop,default OFF. After its
 on-camera mode0 check,the owner approved proceeding at90 percent power. The
 ten windows were installed once,with full AP/CP/driver readback,exact temporary
 cleanup,vendor cold-load preparation and normal USB exit. Nine source files
 and live/saved settings have three verified private backups. The candidate is
-**awaiting manual cold reload**;no boot,arm or RAW test has been observed.
+awaiting manual cold reload at that checkpoint;the arm checkpoint above is newer.
 Earlier58-byte diagnostics do not qualify this new boot mapping and hook.
 Fresh post-install client bindings remain required before its one-use arm.
 
@@ -296,10 +303,16 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
+机主已报告断电重开。本次开机／模块／线程及已加载 AP 通路核对后，只发送一次 e2 启用，
+收到状态5f和1／0／0回复。同一客户端已退出，392条记录确认单次发送／释放及自身状态恢复；
+临时文件精确清理、完整程序／驱动未变、USB正常退出均已核对。
+**当前单张普通 RAW 测试已启用，等待机主拍一张 RAW。保持本次开机，不再重发启用。**
+尚未观察到实际 RAW 保留／释放结果。
+
 下一项限定测试是普通 RAW 的一次保留／释放，默认关闭。机身只校验完成后，机主确认
 电量90%并指示开始。十个窗口已写入一次，完整 AP／CP／驱动读回一致，临时文件已精确
 清理，原厂冷加载准备完成，USB正常退出。九个当前文件及实时／保存设置已有三份核对过的备份。
-现在**等待机主断电重开**，尚未验证新启动、启用或 RAW 测试。前一次58字节诊断不能证明
+那个安装检查点等待机主断电重开；后续状态以上方单次启用检查点为准。前一次58字节诊断不能证明
 本候选新增启动映射及普通拍摄钩子的表现；重开后仍须重新绑定客户端开机及通路证据，才能单次启用。
 
 **已完成四次固定 CP 元数据读取，预拍摄尚未完成。**
