@@ -4771,3 +4771,43 @@ notification preparer lacks cpr_read;its failed run is retained and unchanged
 legacy controls execute under their2.1.4 environment without skipping identity.
 New hold/drop placement,actual delayed retention,terminal backing notification,
 half-press capture/exposure timing/native writer and manual switch remain open.
+
+Phase243: original notifier return and retention/processing handoff,OFFLINE.
+Optional A7/A15 CPU models execute original MRRC-counter instructions through
+b160da->ae5b40->b272a0->4fdb34,then return through SAME notifier and compiled
+last-owner drop frames. The lease becomes DROPPED with native status0,busy0,
+lock0 and IRQ unmasked. No timer value,PC,LR,API status or completion byte is
+injected. The timer is the emulator's implementation,not the camera's clock.
+Default C9 remains UNKNOWN at b160da;an actual unsupported-MRRC execution is
+retained as a required negative. Default242/243 results compare identically;
+finish-function AST equality explicitly reuses the five unchanged controls.
+Native handoff now executes complete original node-pool get/return and lock36,
+conditional log filtering,parameter generation37dd28,phase6 construction,
+nonblocking MBF send,worker receive/dispatch and input-holder delegate.
+The original a08e2c Task/pool constructor and4e4280 MBF initializer execute;
+a0c46a supplies actual phase tables. The metadata-Task constructor a2160a runs
+only to its first atexit registration a219ba;no service return is invented.
+All90 static MBF buffers use their original declared ROM addresses/extents.
+Logger mask1 excludes categories2/4 only in the explicit fixture;mask16 reaches
+actual a3aed0 as a negative. Frame mode13/optional NULL metadata are explicit
+inputs;the actual NULL lookup guard executes and no missing metadata success
+is supplied. The same holder/frame/RAW ID passes Task136 to137/MBF57 and its
+processing queue. Dispatch-disabled receive correctly returns-25 without
+consuming the queued message. Separate actor137 with dispatch enabled receives
+the real28-byte packet and queues one processing job before its delegate.
+That holder delegate submits to138 CAM_DEVELOP1/MBF58. Its actual worker reads
+the message and reaches deferred frame-drop boundary366dd8;this is a HOLDER
+RELEASE route,NOT an SD writer or durable-save ACK inferred from its name.
+The processing callback379c74 and actual Frame virtual drop remain unexecuted.
+The original descriptors qualify136/137 stacks8KiB and138 stack16KiB;the model
+uses these exact spans and asserts them. No native RTOS scheduling is claimed.
+Six original queue/logger/empty scenarios include four multi-actor handoffs;
+2.0.1 and2.1.4 semantic results agree. Current selected native FILE spans match.
+Early failed models remain retained:incomplete pool/Task fixtures,disabled
+receiver dispatch,and an invalid unmodeled frame vtable past the new boundary.
+One exploratory fault-address subtraction was corrected before qualification;
+the unrelated temporary1a31000 mapping was removed. No flag,callback,pointer or
+counter is forced to reach a nominal writer success. No camera IO or firmware
+write occurred. Physical cache interval,half-press/exposure/save/menu remain
+unfinished;the camera remains on the restored baseline with owner normal-
+operation confirmation. Do not replay any consumed earlier physical intent.

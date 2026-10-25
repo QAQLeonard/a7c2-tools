@@ -46,6 +46,31 @@ unchanged controls use their2.1.4 environment,not a skipped identity check.
 No USB/camera action occurred in242. User half-press duration is not the reason
 the completed ordinary-photo reference diagnostic was not full pre-capture.
 
+Phase243 remains OFFLINE/uninstalled. Optional cortex-a7/a15 models execute
+the actual CP15 counter instruction and return through the SAME notifier and
+compiled drop frames:phase DROPPED,busy0,lock0,IRQ unmasked,status0. No API
+return,counter value,PC,LR or completion byte is injected. These are explicit
+CPU/timer models,NOT identification of the physical CP or its time base.
+The default C9 UNKNOWN result is byte-for-byte equivalent as a JSON object;
+unsupported MRRC still faults. Five unchanged notification controls are reused
+after finish-function AST equality,not reported as rerun.
+New original retention handoff audit executes node-pool get/return and lock36,
+original conditional logger,parameter generation,phase6 construction,actual
+nonblocking MBF send and receiver worker. Whole original pool/Task/MBF
+constructors run;the metadata-Task constructor stops before its first atexit
+registration. Logger mask and frame mode/optional NULL metadata are explicit
+fixtures. Task136 ->137 CAM_CAP_SEC_CTL/MBF57 queues processing work with the
+same holder/frame/RAW ID. A holder delegate then sends to138 CAM_DEVELOP1/58;
+its receiver reaches deferred-frame-drop366dd8. This is a HOLDER RELEASE path,
+not a native writer/completion ACK merely because the task is named DEVELOP.
+The processing callback379c74,frame drop,pixel processing and SD writer remain
+unexecuted. Six queue/logger/empty cases plus four positive multi-actor paths
+and dispatch-disabled no-consume controls agree on2.0.1 and2.1.4. Original
+136/137 descriptors bind8KiB stacks;138/CAM_DEVELOP1 has16KiB. No scheduler switch is
+claimed;actors/task dispatch inputs are explicit synthetic state. Do not fake
+frame vtables/callbacks to pass beyond the current boundary or install this as
+working pre-capture. Actual half-press/exposure/save/menu integration remains.
+
 Historical phase230 installation: NEW230 CAM_CAP_INIT combined test was installed and
 fully read back;AWAITING OWNER COLD RELOAD. Target22553e81070a2ae1ae5fa7575598463fead9818c720ec8e6f7b56cd8fa763d74.
 1148-byte code,24-byte journal,ten1354-byte windows (1273 changed),default OFF.

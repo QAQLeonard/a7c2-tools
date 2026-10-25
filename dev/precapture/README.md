@@ -34,6 +34,16 @@ this is not a terminal release or an elapsed-time result. The historical
 adapter's instructions are unchanged,25 legacy cases and five notification
 controls pass. No camera write or new on-camera retention test occurred.
 
+Optional timer-capable CPU models now execute the original counter/notifier
+and return from compiled drop with locks,IRQ and busy state restored. The
+default unsupported-counter/UNKNOWN case remains intact;the optional models
+do not establish the camera's CPU,time base or physical completion.
+The original retention handoff also runs through parameter generation,actual
+MBF send/receive and the CAM_CAP_SEC_CTL processing queue. A subsequent
+CAM_DEVELOP1 holder-release message reaches its deferred frame-drop boundary;
+it is not writer completion. Full-frame inputs,Task actors and logger masks
+are synthetic. No physical cache window or durable photo save is supplied.
+
 **The previous grouped trial refused before ownership:actual task134.**
 Stock tables identify it as CAM_CAP_INIT with its own8KiB stack;the prior136
 guard was an incorrect context assumption for this getter. No owner/pin call
@@ -271,6 +281,8 @@ do not add up to physical pre-capture.
 | `support/backup_binding.py` | Original BK4 primary binding and scalar-getter body on retained snapshot bytes; explicit bank choice and unexecuted semaphore boundaries |
 | `cp_raw_lease.c/h`, `verify_raw_lease.py`, `support/raw_lease.py` | Native hold/drop implementation plus compiled/original-CP linkage and composition with the original allocator;no installer or physical lifetime claim |
 | `verify_raw_retention.py` | Actual134/5056e profile across original owner release;optional original-DmmCfg allocation/final-drop continuation stops at unresolved notifier clock |
+| `verify_raw_notification.py` | Optional original-counter/notifier return on explicit A7/A15 CPU models;default C9 negative remains;no physical timer/terminal proof |
+| `audit_retention_handoff.py` | Original retention node/pool,parameter generation,MBF send/receive and processing-queue handoff;deferred holder release is separate from the writer |
 | `support/capture_acquisition.py` | Bind completed file/configuration and single vendor-read reports to private archives; does not admit loaded RAM or physical capture |
 | `support/readonly_session.py`, `verify_readonly_scope.py` | Existing-file/settings constraints plus an explicit optional one-use vendor policy read; defaults reject CP packets, all writes/other keys/replays refuse |
 | `support/capture_validation.py`, `audit_capture_validation.py` | Combined pool/completion/exposure source checks bound to a completed read-only snapshot; physical verdicts stay unverified |

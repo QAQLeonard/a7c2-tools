@@ -6,6 +6,7 @@ execution. No live task ownership or physical completion is supplied.
 """
 import struct
 
+from unicorn import UC_HOOK_CODE
 from unicorn import arm_const as R
 from .capture_native import BASE, STACK, STOP, words
 
@@ -93,3 +94,38 @@ def finish(native, scenario, *, context=CONTEXT, lock=LOCK):
         assert got['args'][0] == 0x910041
         assert struct.unpack('<10I', u.mem_read(got['args'][1], 40)) == (40, 0, 0, 0, 0, 0, 10, 0, 0, 0)
     return result
+
+
+def return_from_clock(native, *, context, lock, lease):
+    """Optional ARMv7 timer-capable CPU model, not physical clock admission.
+
+    Continue the SAME original notifier/caller frames from the clock boundary.
+    The counter comes from the emulator's actual CP15 instruction implementation;
+    no PC,LR,return value,completion byte or interrupt state is rewritten.
+    """
+    u=native.u
+    assert u.reg_read(R.UC_ARM_REG_PC)==BASE+0xb160da
+    get=lambda at:int.from_bytes(u.mem_read(at,4),'little')
+    assert get(context+0x10)==0x6c and get(lock)==1 and get(lease)==3
+    assert u.reg_read(R.UC_ARM_REG_CPSR)&0x80
+    samples=[];entered=[]
+    def clock(cpu,at,size,user):
+        if at==BASE+0x4fdb34:entered.append(at)
+        if at==BASE+0x4fdb44:
+            samples.append(cpu.reg_read(R.UC_ARM_REG_R0)|cpu.reg_read(R.UC_ARM_REG_R1)<<32)
+    hook=u.hook_add(UC_HOOK_CODE,clock)
+    try:
+        got=native.run(0xb160da,tuple(x for x in BOUNDARIES if x!=0xb160da),
+                       instruction_budget=500000)
+    finally:u.hook_del(hook)
+    assert got['address']==STOP and u.reg_read(R.UC_ARM_REG_R0)==0
+    assert entered and len(samples)==len(entered)
+    assert all(b>=a for a,b in zip(samples,samples[1:]))
+    assert get(lease)==2 and get(context+0x10)==get(lock)==0
+    assert not u.reg_read(R.UC_ARM_REG_CPSR)&0x80
+    assert bytes(u.mem_read(0x1b200f5,1))==b'\0'
+    return dict(original_counter_instructions_executed=True,counter_samples=samples,
+        counter_source='emulator CP15 generic timer;not camera time or exposure',
+        original_notifier_returned=True,compiled_drop_returned=True,lease_phase=2,
+        busy_flag=0,lock_word=0,irq_masked=False,native_status=0,
+        forced_register_or_completion_results=False,physical_terminal_completion=False)

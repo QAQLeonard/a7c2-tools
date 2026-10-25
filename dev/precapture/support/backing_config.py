@@ -35,9 +35,12 @@ def merged_spans(spans):
 
 
 def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None,
-          retained_lease_adapter=None):
+          retained_lease_adapter=None,retained_clock_model=None):
     if retained_lease_adapter is not None and (notification is not None or lease_adapter is not None):
         raise ValueError('INIT retained lease owns its original notification continuation')
+    models={'cortex-a7':R.UC_CPU_ARM_CORTEX_A7,'cortex-a15':R.UC_CPU_ARM_CORTEX_A15}
+    if retained_clock_model is not None and (retained_lease_adapter is None or retained_clock_model not in models):
+        raise ValueError('Explicit optional timer-capable CPU model requires an INIT retained lease')
     if hashlib.sha256(raw).hexdigest() != CP_CONFIG_SHA256:
         raise ValueError('Exact retained original CP DMM configuration required')
     expected = config_tables(raw)
@@ -46,7 +49,9 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     if notification is not None:
         if notification not in pool_notification.SCENARIOS:
             raise ValueError('Unsupported synthetic notification scenario')
-    n = NativeCapture(cp, cpu_model=R.UC_CPU_ARM_CORTEX_A9 if notification or lease_adapter or retained_lease_adapter else None)
+    model=models[retained_clock_model] if retained_clock_model else (
+        R.UC_CPU_ARM_CORTEX_A9 if notification or lease_adapter or retained_lease_adapter else None)
+    n = NativeCapture(cp, cpu_model=model)
     u = n.u
     backup_regions = ((backup_binding.BACKUP, (len(primary_backup)+4095) & ~4095),
         (backup_binding.GLOBALS & ~4095, 4096)) if primary_backup is not None else ()
@@ -277,5 +282,10 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         report['native_notification']['initialized_guest_state_writes']=notification_state_writes
         assert get(OWNER+0x1000)==3 and get(0x22b4730)==1023
         report['limits'][-1]='Compiled last-owner release retains UNKNOWN at original clock boundary;no terminal fence or physical pixels'
+        if retained_clock_model is not None:
+            report['optional_notifier_return']=pool_notification.return_from_clock(n,
+                context=raw_lease.CONTEXT,lock=raw_lease.LOCK,lease=OWNER+0x1000)
+            report['optional_notifier_return']['CPU_model']=retained_clock_model
+            report['limits'][-1]='Optional timer-capable model returns from notifier;hardware CPU,clock,pixels and terminal release remain unverified'
         report['source_spans']=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)]
     return report
