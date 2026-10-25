@@ -16,7 +16,9 @@ flags. Add-owner/pin/unpin/drop-owner completed with owner/pin counts restored
 to their original1/1. Same-child completion,392 records,exact cleanup,unchanged
 sources and normal USB exit are verified. The phase230 exact inverse then
 restored all ten windows with full readback and vendor reload preparation.
-**One cold reload is pending to unload the test.** No next candidate is installed.
+The owner confirmed normal viewfinder/playback after the requested cold reload
+and reconnected. Post-reload loaded bytes were not independently sampled.
+No next candidate is installed.
 This proves instantaneous balanced native references,not long retention,pixel
 contents,terminal backing completion,durable RAW saving,pre-S2 exposure or
 physical IRQ-mask latency. Prior card-lamp waits are owner-reported uncertain;

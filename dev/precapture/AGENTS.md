@@ -19,7 +19,9 @@ balanced native operation,NOT long retention,pixel contents,terminal backing
 completion,exposure before S2,or IRQ-mask latency.
 Phase230 exact inverse completed ONCE with ten writes,full accepted CP source
 readback,AP/drivers unchanged,exact cleanup,vendor drop/mode0 and USB exit.
-AWAIT OWNER COLD RELOAD to unload the test. Accepted source CP is58389855... .
+Owner now reports normal viewfinder/playback after the requested cold reload
+and has reconnected. This is owner physical confirmation;post-reload loaded
+bytes have not independently been sampled. Accepted source CP is58389855... .
 Preserve photographs and every consumed intent;no next candidate installed.
 
 Historical phase230 installation: NEW230 CAM_CAP_INIT combined test was installed and
