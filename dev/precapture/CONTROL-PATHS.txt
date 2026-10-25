@@ -4697,3 +4697,22 @@ Target22553e81...;image mode already0 after218 inverse,so no duplicate drop.
 The1148-byte code/24-byte journal uses ten1354-byte windows (1273 changed).
 Pending one owner cold reload,fresh source/code binding,one guarded arm/shot/
 result and exact inverse. No230 ARM,shot or native resource mutation yet.
+
+Phase240: corrected CAM_CAP_INIT candidate armed on a verified new boot.
+Owner replied to the cold-reload question: reconnected,with one accidental
+photo before arm. Fresh232-239 obtained boot48aece71-0ec5-4eb5-91ab-1d8190b4a9b4,
+module/thread/header/root and35 loaded AP spans. All eight readers completed
+in ONE service session;AP bytes were acquired at both ends,other sources and
+native guards remained fresh. Reports distinguish retained session completion
+from final USB exit. Native reader/decoder source equality permits explicit
+reuse of generic controls. No completed old reader/job was replayed.
+New240 child passed209 exact-worker cases;kernel prefix/host equality permitted
+retained VM/fault controls with explicit provenance. One e2/status63 completed;
+first observer was pre-exec,one reviewed followup observed SAME child913 absent,
+392 records,one allocate/send/release,own-state inverse,exact cleanup,unchanged
+full source reads and normal USB exit. No respawn or second send occurred.
+Typed words1/0/4036490133 match actual CP49aeb2 call0xf097f395. The dedicated
+roundtrip-init adapter admits ONE user single-shot RAW on this SAME boot.
+Arm240 is consumed;no post-arm shot or actual reference operation is proven.
+Next241 e3/status63 uses the same boot bindings with native epoch/state checks,
+then the approved230 exact inverse. Preserve every old intent and photograph.

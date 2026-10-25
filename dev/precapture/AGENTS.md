@@ -4,7 +4,21 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: NEW230 CAM_CAP_INIT combined test is installed and
+CURRENT PHYSICAL STATE: phase240 CAM_CAP_INIT combined test is ARMED on boot
+48aece71-0ec5-4eb5-91ab-1d8190b4a9b4. One status63 e2 returned
+1/0/4036490133;the actual CP49aeb2 call matches the installed230 candidate.
+Fresh232-239 bindings completed in ONE service session with AP source reads
+at both ends. Unchanged reader/kernel/host controls were explicitly reused
+after source equivalence;the new240 child passed209 cases. Initial observation
+was pre-exec;the single followup observed the SAME child913 absent,392 records,
+one allocation/send/release,own-state inverse,exact cleanup,unchanged sources
+and normal USB exit. No second request or respawn. Arm budget240 is CONSUMED.
+The owner reported one accidental photo BEFORE arm;it is not this trial.
+Await ONE single-shot RAW on this SAME boot. Do not re-arm or restart.
+Then use one fresh241 e3/status63 client with profile roundtrip-init,followed
+by the approved230 exact inverse. No physical reference roundtrip has passed.
+
+Historical phase230 installation: NEW230 CAM_CAP_INIT combined test was installed and
 fully read back;AWAITING OWNER COLD RELOAD. Target22553e81070a2ae1ae5fa7575598463fead9818c720ec8e6f7b56cd8fa763d74.
 1148-byte code,24-byte journal,ten1354-byte windows (1273 changed),default OFF.
 It permits ONLY task134/CAM_CAP_INIT and its source-defined8KiB stack at

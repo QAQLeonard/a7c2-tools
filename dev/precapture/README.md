@@ -10,6 +10,16 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The corrected task134 combined test is now armed on a verified new boot.**
+One phase240 e2/status63 returned1/0/4036490133 with matching loaded CP code.
+Same-child completion,392 records,exact cleanup,unchanged source files and
+normal USB exit are verified. Fresh232-239 bindings shared one service session;
+unchanged controls were reused after source comparison,not reported as rerun.
+Await one single-shot RAW on this same boot;do not re-arm or restart. The
+owner's accidental photo happened before arm. Result241 must use status63/
+roundtrip-init,then phase230's exact inverse. No physical reference roundtrip
+or pre-capture success has been established. Checkpoints below are historical.
+
 **The previous grouped trial refused before ownership:actual task134.**
 Stock tables identify it as CAM_CAP_INIT with its own8KiB stack;the prior136
 guard was an incorrect context assumption for this getter. No owner/pin call
