@@ -31,6 +31,10 @@ def build(original,current,component,*,profile='retired-lease'):
         call_site,callee=0x392eb2,0xa04e24
         entry_name,prepare_name='precapture_type_record','precapture_type_prepare'
         magic,status=0x33545250,0x61
+    elif profile=='roundtrip-stack':
+        call_site,callee=0x392eb2,0xa04e24
+        entry_name,prepare_name='precapture_roundtrip_record','precapture_roundtrip_prepare'
+        magic,status=0x34545250,0x62
     else:raise ValueError('Unknown bounded offline layout profile')
     if (hashlib.sha256(original).hexdigest()!=SPECS['a7c2-2.01']['sha256'] or
         hashlib.sha256(current).hexdigest()!='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'):

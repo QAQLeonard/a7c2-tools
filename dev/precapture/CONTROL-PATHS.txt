@@ -4,9 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:216 read-only handle/type arm completed,status61,
-actual CP49aeb2 word f097f395 matches. Child exit/cleanup/source reads/USB exit
-passed. Awaiting one user shot on this boot;no runtime type or ownership result.
+Latest physical milestone:217 observed handleaf72/type5056e;206 exact inverse
+completed. NEW218 combined reference-test candidate is installed and fully read
+back;one cold reload pending. No physical ownership roundtrip has executed yet.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4585,3 +4585,53 @@ candidate word0xf097f395. Host used buffer-type semantics,not selector status60.
 Only after this match is one user single-shot RAW allowed,keeping this boot.
 No getter return,metadata kind,RAW pixel/ownership or completed pre-capture
 result follows yet. E2 budget is consumed;prepare one e3 result after the shot.
+
+Phase217 actual getter result and grouping request.
+The owner reported the shot and explicitly requested multiple validations in
+one trial instead of half-hour cycles. Fresh217 result bindings retained the
+qualified same boot and refreshed epoch/thread/table checks inside both send
+gates. Its209 new cases passed;kernel-prefix/host controls were source-equivalent
+and reused. One e3 completed. The same-child followup qualified392 records,
+one allocate/send/release,child1230 absent,own-state inverse,exact cleanup,
+unchanged source files and normal USB exit. Typed words84241923/44914/4036490133
+decode to phase3,kind5056e,handleaf72,matching loaded instruction. No file format,
+pixel contents,coherent/ABA-safe snapshot or ownership operation is established.
+Original DmmCfg includes5056e with extent292/70MiB;its conditional groups differ
+from50504. Do not simply relabel the old hard-coded50504 ownership adapter.
+The approved206 inverse completed writes10/zero errors,full accepted CP reads,
+AP/drivers unchanged,exact cleanup,vendor drop/mode0 and normal USB exit.
+
+Phase218 combines checks and a CONDITIONAL native reference roundtrip.
+The1144-byte C component uses guarded stack descriptors,not a heap allocation.
+It queries original task ID,requires136,unmasked IRQ entry and2KiB remaining in
+the source-defined stack. One original try-lock6c then protects5056e metadata/
+generation/full sequence/capacity/state and bounded node/owner/sequence/root
+checks. Node descriptors must already be high5/nonzero/root1GiB-bounded BEFORE
+ownership mutation. Only then original add-owner,pin,unpin,drop-owner execute,
+with real status/count checks and exact original record restoration. Unlock is
+attempted once. Any ambiguous mutation or unlock retains the current descriptor
+stack before WFE,with no retry/free. Known pre-mutation refusals return normally.
+Type5056e and task/stack guards are enforced at runtime,not inferred from a
+reported ARW. Context/state/nodes/counters are frozen in one result. Status62
+ARM is1/0/actual-call-word. Result word0 contains phase3bits,task9,count4,flags8,
+reason8. Success word1 is handle16/old owner8/old pin8;word2 full sequence.
+Failure word2 is signed native status. Reasons6+ may represent incomplete
+mutation even if an individual completion flag is not set. Use the dedicated
+roundtrip host profile;never interpret E3 word2 as the earlier code word.
+Eighteen NEW native cases pass,including12 nodes,pre-existing pins,last capacity,
+context/stack/kind/generation/count/node/domain/bounds refusals,and changed pin
+output retaining refs before WFE. Original instructions execute;no service
+success is fabricated. All64 original record bytes and IRQ/lock restoration
+agree. Linked disabled/active getter R0-R12/SP/APSR comparisons,256 callbacks,
+native mapper/header-copy/late-unmap/clear and two engine controls pass. The
+compact LTO primary uses qualified2.0.1 observation,with2.1.4 execution control.
+This proves modeled instantaneous balance,not long retention,terminal backing
+notification,durable save,pixels or exposure-before-S2. IRQ-mask duration has
+not been physically measured. The broader capture path is still unfinished.
+New-data installer check/install/inverse/partial rollback pass;unchanged18
+generic fault controls are retained. Under the continuing grouped-testing task,
+218 was installed once with writes10/zero errors,full source reads,exact cleanup
+and normal USB exit. Image mode was already0 after206 inverse;no duplicate
+drop. Target e7f4e878... . Pending: one cold reload,fresh binding/instruction
+match,one ARM and one user shot;then one result and precise inverse. No218
+native reference operation has happened. Keep all old fences consumed.

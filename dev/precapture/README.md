@@ -10,7 +10,16 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
-**Read-only handle/type observation is ARMED;the loaded call word matches.**
+**Runtime handle/type observation succeeded:handle0xaf72,type0x5056e.**
+The loaded instruction matched and the original getter returned. This is
+bounded metadata evidence,not pixel/ownership or independently verified ARW.
+After precise restoration,the combined reference-test candidate was installed
+and fully read back;**one cold reload is pending**. It is default OFF. One shot
+can now check task/stack/metadata/nodes/descriptors and,only if qualified,perform
+one native owner/pin roundtrip and verify restored counts. No such physical
+reference operation has run yet. This does not implement working pre-capture.
+
+The historical phase216 read-only handle/type arm had a matching loaded word.
 One phase216 e2/status61 returned1/0/4036490133 after fresh boot/source binding.
 Same-child exit,392 records,exact cleanup,unchanged program/driver files and
 normal USB exit are verified. Awaiting one user single-shot RAW on this boot.
@@ -344,7 +353,12 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
-**只读句柄／类型单次观测已启用，机内钩子指令已匹配。** phase216 唯一一次 e2 返回状态61及
+**已观察到实际句柄0xaf72、类型0x5056e，加载指令匹配。** 这是原厂 getter 返回及有界元数据证据，
+不等于像素归属、完整 RAW 文件格式或保留／释放成功。精确还原后，新的合并测试版已写入并完整读回，
+**等待一次断电重开加载**，默认关闭。下一张可合并检查任务、栈、元数据、节点、描述符；只有通过，
+才实际执行一次引用／pin增减并核对计数恢复。尚未执行这轮实机资源操作，也不是完整预拍摄。
+
+以下为历史 phase216 的启用检查点：唯一一次 e2 返回状态61及
 1／0／4036490133。同一客户端退出、392条记录、精确清理、程序／驱动未变及 USB 正常退出均已核对。
 现在保持本次开机，等待机主拍一张单张 RAW。不再重发启用，尚无本轮实际句柄／类型或 RAW 归属结论。
 

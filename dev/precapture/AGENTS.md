@@ -4,7 +4,41 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: phase216 BUFFER-TYPE observation is ARMED on boot
+CURRENT PHYSICAL STATE: NEW218 combined native reference-test candidate installed
+and fully read back;AWAITING OWNER COLD RELOAD. CP target e7f4e878bc18872194db6a6cf494bdd7c0a84494172277ac21f3b837d61e9551.
+Code1144 bytes,journal24,ten1350-byte windows (1268 changed),default OFF. This
+version DOES conditionally modify RAW ownership/pin counts;it is NOT read-only.
+Expected type is actual observed5056e,not the old50504. One callback checks
+task136,IRQ entry,>=2KiB stack,metadata/generation/sequence/capacity,state,node
+ownership and CP-DDR descriptor bounds BEFORE adding a reference. One native
+try-lock6c covers add-owner/pin/unpin/drop-owner and counter restoration,then
+unlock. No heap allocation;descriptor storage is on the guarded stack. Any
+ambiguous mutation/unlock parks before WFE retaining that frame;no guessed free.
+Status62 ARM words are1/0/actual-instruction. Result word0 packs phase(low3),
+task(next9),descriptor count(next4),8 completion flags,and reason(top8).
+On success word1 is handle16/owners-before8/pins-before8;word2 is full sequence.
+On error word2 is original status. Use profile roundtrip,never status61 decoding.
+E3 does not echo the instruction;it relies on the same-boot qualified ARM.
+New18 combined cases execute original5056e native APIs without success stubs,
+including12 descriptors,saturation/context/stack/node/span refusal and unknown
+pin-output retention. Linked getter ABI,256 modes,mapping/bootstrap and two
+engine controls pass. This is an instant balanced exercise,NOT long retention,
+terminal backing completion,pixel-content proof or exposure before S2. IRQ-mask
+latency remains physically unmeasured. Installer new-data4 cases pass;unchanged
+18 fault controls reused. One actual install completed writes10/full source
+reads/cleanup/USB exit. Image mode was already0;no duplicate drop. No218 ARM or
+shot has happened. The owner requested multiple validations per next trial;
+keep them in one guarded test and reuse unchanged checks explicitly.
+
+Phase217 result is VERIFIED: native handle af72,type5056e,loaded call matches.
+The original getter returned and bounded metadata checks passed;no coherent
+snapshot,ARW format or RAW ownership was established. One e3,392 records,
+same-child exit,exact cleanup,unchanged sources and USB exit passed. Old206
+inverse then completed once/full original CP readback/cleanup/drop-mode0/exit.
+The next218 install above was done before the pending reload,avoiding an extra
+intervening cycle. All old arm/result/install/inverse fences remain consumed.
+
+Historical phase216 BUFFER-TYPE observation was ARMED on boot
 6cbefd15-1f0a-4558-977d-2f678ade419e. Status61 reply1/0/4036490133 matches the
 sealed instruction at CP49aeb2 (f097f395). One e2 completed with392 records,
 same-child absence,exact cleanup,full source rereads and normal USB exit.

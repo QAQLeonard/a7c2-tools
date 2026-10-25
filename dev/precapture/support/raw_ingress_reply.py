@@ -6,8 +6,28 @@ def decode(raw,nonce,expected_call_word,*,expected_mode,profile='selector'):
     if not isinstance(raw,bytes) or len(raw)!=24 or not 0<nonce<=0xffffffff:
         raise ValueError('Exact reply and nonzero nonce required')
     mode,status,pad,phase,selector,loaded,echo=struct.unpack('<BB6s4I',raw)
-    if profile not in ('selector','buffer-type'):raise ValueError('Unknown trace reply profile')
+    if profile not in ('selector','buffer-type','roundtrip'):raise ValueError('Unknown trace reply profile')
     packed_phase=phase
+    if profile=='roundtrip':
+        if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=0x62 or any(pad) or echo!=nonce:
+            raise ValueError('Foreign or incomplete combined reply')
+        if mode==0xe2:
+            if (phase,selector,loaded)!=(1,0,expected_call_word):raise ValueError('Combined arm/code word mismatch')
+            return dict(phase=1,loaded_call_matches=True,native_roundtrip_completed=False)
+        stage=phase&7;task=(phase>>3)&511;count=(phase>>12)&15;flags=(phase>>16)&255;reason=phase>>24
+        if stage==3:
+            if task!=136 or not 1<=count<=12 or flags!=255 or reason or loaded==0xffffffff:
+                raise ValueError('Incomplete combined success flags')
+            h=selector&65535;o=(selector>>16)&255;p=(selector>>24)&255
+            if not h&0x8000 or h&1023==1023 or not 0<o<255 or p==255:raise ValueError('Invalid combined handle/counts')
+            return dict(phase=3,task=task,descriptor_count=count,flags=flags,native_handle=h,
+                owners_before=o,pins_before=p,sequence=loaded,native_roundtrip_completed=True,
+                counts_restored=True,RAW_kind=0x5056e,long_retention_proven=False,
+                terminal_backing_completion_proven=False,pre_S2_exposure_proven=False)
+        if stage!=4 or not reason:raise ValueError('Unknown combined result state')
+        return dict(phase=4,task=task,descriptor_count=count,flags=flags,reason=reason,
+            native_status=loaded if loaded<0x80000000 else loaded-0x100000000,
+            mutation_may_be_incomplete=reason>=6,native_roundtrip_completed=False)
     if profile=='buffer-type':phase=packed_phase&255
     wanted=0x60 if profile=='selector' else 0x61
     if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=wanted or any(pad) or echo!=nonce:
