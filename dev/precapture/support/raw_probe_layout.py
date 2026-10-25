@@ -18,7 +18,16 @@ RAW_CALL,RAW_GET=0x392e92,0xa04f28
 BOOT_CALL,MAPPER=0x520,BASE+0x768
 
 
-def build(original,current,component):
+def build(original,current,component,*,profile='retired-lease'):
+    if profile=='retired-lease':
+        call_site,callee=RAW_CALL,RAW_GET
+        entry_name=prepare_name='precapture_raw_probe_frame'
+        magic,status=0x31545250,STATUS
+    elif profile=='selector-trace':
+        call_site,callee=0x392e78,0xa12b90
+        entry_name,prepare_name='precapture_ingress_record','precapture_ingress_prepare'
+        magic,status=0x32545250,0x60
+    else:raise ValueError('Unknown bounded offline layout profile')
     if (hashlib.sha256(original).hexdigest()!=SPECS['a7c2-2.01']['sha256'] or
         hashlib.sha256(current).hexdigest()!='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'):
         raise ValueError('Exact original/current accepted CP source required')
@@ -39,10 +48,12 @@ def build(original,current,component):
     tags=list(elf.get_section_by_name('.dynamic').iter_tags())
     if any(t.entry.d_tag in ('DT_INIT','DT_INIT_ARRAY','DT_NEEDED') for t in tags):
         raise ValueError('Test component has runtime initialization/dependencies')
-    symbol=next(s for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name=='precapture_raw_probe_frame')
-    if symbol['st_info']['type']!='STT_FUNC' or not symbol['st_value']&1:
-        raise ValueError('Exact Thumb test entry required')
-    payload=section.data();entry=ro_end+((symbol['st_value']&~1)-section['sh_addr'])
+    def relocated(name):
+        symbol=next(s for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name==name)
+        if symbol['st_info']['type']!='STT_FUNC' or not symbol['st_value']&1:
+            raise ValueError('Exact Thumb test entry required')
+        return ro_end+((symbol['st_value']&~1)-section['sh_addr'])
+    payload=section.data();entry=relocated(entry_name);prepare=relocated(prepare_name)
     if ro_end+len(payload)>old['data']['virtual'] or STATE+24>old['bss']['virtual']:
         raise ValueError('Test component/state exceeds qualified inter-segment extent')
     arm=Ks(KS_ARCH_ARM,KS_MODE_ARM);thumb=Ks(KS_ARCH_ARM,KS_MODE_THUMB)
@@ -54,14 +65,14 @@ def build(original,current,component):
         'mov r1,#4096','mov r2,r0','mov r3,#15',f'bl {MAPPER:#x}',
         'pop {r0,r1,r2,r3,r4,r12}','msr APSR_nzcvq,r4','pop {r4,pc}')),text_end)
     hook=text_end+len(mapping)
-    wrapper=asm(thumb,';'.join(('push {r4,lr}',f'bl {BASE+RAW_GET:#x}',
+    wrapper=asm(thumb,';'.join(('push {r4,lr}',f'bl {BASE+callee:#x}',
         'mrs r4,apsr','push {r0,r1,r2,r3,r12,lr}',f'bl {entry:#x}',
         'pop {r0,r1,r2,r3,r12,lr}','msr APSR_nzcvq,r4','pop {r4,pc}')),hook)
     if len(mapping)!=52 or len(wrapper)!=28 or hook+len(wrapper)!=old['rodata']['virtual']:
         raise ValueError('Mapping/capture wrappers exceed the exact text-tail extent')
     old_boot=asm(arm,f'bl {MAPPER:#x}',BASE+BOOT_CALL)
-    old_raw=asm(thumb,f'bl {BASE+RAW_GET:#x}',BASE+RAW_CALL)
-    if current[BOOT_CALL:BOOT_CALL+4]!=old_boot or current[RAW_CALL:RAW_CALL+4]!=old_raw:
+    old_raw=asm(thumb,f'bl {BASE+callee:#x}',BASE+call_site)
+    if current[BOOT_CALL:BOOT_CALL+4]!=old_boot or current[call_site:call_site+4]!=old_raw:
         raise ValueError('Original bootstrap or RAW call differs')
     for va,n in ((text_end,80),(ro_end,len(payload)),(STATE,24)):
         if any(current[va-BASE:va-BASE+n]):raise ValueError('New declared extent contains existing data')
@@ -77,11 +88,11 @@ def build(original,current,component):
         'ldr r3,[r4,#20]','ldr r2,[r5,#4]','cmp r1,#0',
         f'beq {BASE+TAIL:#x}',f'b {BASE+query:#x}')),BASE+probe)
     tail=asm(thumb,';'.join((f'cbnz r2,{BASE+refuse:#x}',
-        f'cbz r3,{BASE+refuse:#x}','str r3,[r5,#8]',f'bl {entry:#x}',
-        'movw r2,#0x5250','movt r2,#0x3154',
+        f'cbz r3,{BASE+refuse:#x}','str r3,[r5,#8]',f'bl {prepare:#x}',
+        f'movw r2,#{magic&65535}',f'movt r2,#{magic>>16}',
         'str r2,[r5]','dmb sy','movs r2,#1','str r2,[r5,#4]',
         'ldr r2,[r5,#12]','ldr r3,[r5,#16]','ldr r0,[r5,#4]',
-        f'movs r1,#{STATUS}',f'b {BASE+0x45e7b0:#x}',f'b {BASE+DEFAULT:#x}')),BASE+TAIL)
+        f'movs r1,#{status}',f'b {BASE+0x45e7b0:#x}',f'b {BASE+DEFAULT:#x}')),BASE+TAIL)
     if len(body)!=24 or len(tail)!=40 or len(compact)!=32:
         raise ValueError('Fixed arm/query callback does not fit its exact extents')
     projected={k:dict(v) for k,v in old.items()}
@@ -93,7 +104,7 @@ def build(original,current,component):
         (0x20134,struct.pack('<I',projected['rodata']['length'])),
         (0x20140,struct.pack('<I',projected['data']['length'])),
         (text_end-BASE,mapping+wrapper),(ro_end-BASE,payload),
-        (RAW_CALL,asm(thumb,f'bl {hook:#x}',BASE+RAW_CALL)),
+        (call_site,asm(thumb,f'bl {hook:#x}',BASE+call_site)),
         (BRANCH,asm(thumb,f'bhi {BASE+probe:#x}',BASE+BRANCH)),
         (ALIGN,compact+body),(FORMAT,b'E%x:%x\n\0'+tail)]
     target=bytearray(current)
@@ -104,4 +115,6 @@ def build(original,current,component):
     return bytes(target),windows,dict(original=old,projected=projected,
         mapper_wrapper=text_end,raw_wrapper=hook,payload=ro_end,payload_entry=entry,
         payload_bytes=len(payload),state=STATE,state_bytes=24,
-        execute_page=page,callback_status=STATUS,installed=False,physical_boot_verified=False)
+        execute_page=page,callback_status=status,installed=False,physical_boot_verified=False,
+        profile=profile,call_site=call_site,callee=callee,payload_prepare=prepare,
+        journal_magic=magic,live_installation_admitted=False)

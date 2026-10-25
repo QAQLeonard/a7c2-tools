@@ -10,12 +10,22 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The new trace-only candidate is installed;manual cold reload is pending.**
+Its88-byte component records the original selector after it returns,covering
+both subsequent getter branches. Arm also reports the running call instruction;
+that word must match before a new trial shot. There are no RAW ownership/heap/
+pin/lock calls. Ten windows total294 bytes;full program/driver readback,exact
+cleanup,vendor cold-load preparation and normal USB exit are complete. Status60
+arm/result templates still need fresh post-install boot/thread/source bindings.
+
 **The ordinary-RAW trial did not enter its ownership test.** After the owner
 reported one shot,the single e3 result still returned1/0/0 (ARMED/handle/status).
 The result client exited,temporary files were cleaned and sources were unchanged.
 All ten CP windows have been precisely restored and fully read back;vendor
 cold-load preparation and normal USB exit are complete. **Awaiting manual
-cold reload to unload the trial.** No successful RAW hold/drop is claimed.
+cold reload to unload the trial at that checkpoint.** That restoration/reload
+was later confirmed before the new trace-only installation above. No successful
+RAW hold/drop is claimed.
 The retired call-site hook covers one conditional source branch;live entry,
 getter return and guard admission need qualification before another trial.
 
@@ -312,9 +322,15 @@ separate tagged12-byte query component; a matched reply is not quiescence.
 
 ## 简体中文
 
+**新的纯入口观测版已写入并完整读回，等待断电重开加载。** 观测代码88字节，十个窗口共294字节。
+它在原厂 selector 返回后记录结果，覆盖后续两条 getter 分支；启用时还回报实际运行的钩子指令，
+必须与候选一致才安排新试拍。没有 RAW 分配、引用、pin、锁或 IRQ 调用。完整程序／驱动读回、
+临时文件清理、原厂冷加载准备和 USB 退出均完成。新状态60客户端须绑定新开机资料后才可单次启用。
+
 **本次普通 RAW 测试没有进入保留／释放阶段。** 机主报告拍摄后，唯一一次 e3 结果仍是
 1／0／0（已启用／句柄／返回码）。结果客户端已退出，临时文件已清理，来源未变。
-十个 CP 窗口已精确还原并完整读回，原厂冷加载准备和 USB 退出完成，**等待断电重开退出测试版**。
+十个 CP 窗口已精确还原并完整读回，原厂冷加载准备和 USB 退出完成；那个检查点随后已完成重开核对，
+再写入上方新的纯入口观测版。
 不能把这次记成 RAW 保留／释放成功。已停用的钩子只覆盖原厂条件分支中的一条；下一步先核对
 实际加载的钩子、入口、原函数返回及接入检查，再接入引用操作，不重复这次试拍。
 

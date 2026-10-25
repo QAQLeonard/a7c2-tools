@@ -4,15 +4,37 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
-CURRENT PHYSICAL STATE: phase191 result stayed1/0/0 (ARMED/handle/status) after
+CURRENT PHYSICAL STATE: NEW phase194 trace-only candidate installed and fully
+read back;AWAITING OWNER COLD RELOAD. Ten windows total294 bytes (272 changed),
+88-byte component,24-byte default-OFF journal. CP target e5cf892bd743f480d7e5350d0919ddc41d9d100ff15268bae294fbe8a71bc2bd.
+NO RAW ownership/heap/pin/lock/IRQ calls are made. The hook now wraps ORIGINAL
+selector a12b90 at392e78 before both getter branches,preserving R0-R12/SP/APSR.
+Explicit arm preparation reads the REAL aligned call instruction at CP49ae78.
+Status60 replies are phase/selector/loaded-call-word,NOT a RAW handle/error.
+The instruction MUST match the sealed candidate before any new shot. The host
+decoder requires exact requested mode,nonce,status,padding and loaded word.
+A seen selector proves scoped ingress only,not frame identity,first-frame
+serialization,exposure,pixels or RAW ownership. Forty original selector/ABI
+cases,256 modes,eight reply-corruption refusals,actual call-word drift and both
+emulator versions pass. The retired profile reproduces exact historical bytes.
+Native installer18/host24 controls pass. Physical mode0 returned writes0/status0;
+mode1 installed once with complete AP/CP/driver reads,exact cleanup,vendor
+drop/mode0 and normal USB exit. The owner explicitly asked to hurry and proceed
+after the trace-only plan. The same task's earlier90-percent power confirmation
+was retained;do not claim it was remeasured. Two status60 client templates each
+pass209 models but their epochs are SYNTHETIC. Wait for owner cold reload,then
+fresh boot/thread/table/source bindings and a one-use arm with matching loaded
+call word. No phase194 arm or shot has occurred. Old jobs remain retired.
+
+Historical phase191 result stayed1/0/0 (ARMED/handle/status) after
 the owner reported one RAW. The state machine did NOT reach its ownership
 test;do not call this a successful RAW hold/drop or blame the owner's shot.
 Result e3 was sent once;392 records,same-child1330 exit,exact cleanup,unchanged
 program/driver files and normal USB exit are verified. Exact mode2 inverse
 then restored all ten windows and full CP file to the accepted pre-test source;
 AP/drivers are unchanged. Vendor image-drop/mode0,cleanup and USB exit passed.
-AWAITING OWNER COLD RELOAD to unload the still-ARMED running candidate. Ask for
-that physical step only;do NOT arm again,request another trial shot or replay
+That inverse checkpoint awaited cold reload;192/193 subsequently verified it.
+Do NOT arm the OLD candidate again,request its trial shot or replay
 the consumed install/result/inverse jobs. No RAW ownership mutation is proven.
 The retired hook at392e92 covers only one conditional source branch;the other
 calls a04e24 at392eb2. Four original post-selector instruction cases establish

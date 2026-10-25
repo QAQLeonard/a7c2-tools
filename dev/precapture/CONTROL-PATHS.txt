@@ -4,10 +4,9 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone: phase191 result stayed1/0/0 after the reported shot;
-the RAW ownership test did not start. Exact ten-window inverse/full CP readback,
-vendor cold-load preparation,cleanup and USB exit passed. Owner cold reload is
-pending. No successful RAW ownership or pre-capture result is established.
+Latest physical milestone: NEW194 trace-only candidate installed once,full
+program/driver reads,cleanup/vendor cold-load prep/USB exit passed. Owner cold
+reload is pending. No new arm/shot or RAW ownership result exists.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -4460,3 +4459,40 @@ No speculative runtime free,repeat arm,extra exposure or settings change was
 performed. The running candidate may remain ARMED until the owner cold reloads;
 do not shoot again before that step. All original install/query/inverse fences
 remain consumed. Pending: owner cold reload and ordinary-operation observation.
+
+Phase192-194: confirmed restoration and a smaller TRACE-ONLY candidate.
+The owner reported reload and asked to proceed quickly with on-camera testing.
+Fresh192 captured nine files and live/saved settings with three mirrors;all
+nine equal pre-trial files and reread unchanged. Fresh193 observed new boot
+ef22c71e-6635-4249-a956-7df92725d21b,cleaned owned files,reread sources and ended
+USB. Photographs/looks and actual CP instruction bytes were not independently
+verified by that AP/file checkpoint.
+New cp_raw_ingress.c/h is88 bytes with a24-byte default-OFF journal. It makes
+NO heap,RAW ownership,pin,lock,IRQ or new native service call. Explicit prepare
+reads one fixed aligned mapped call word at CP49ae78 before publishing magic
+32545250/phase1. The wrapper now calls ORIGINAL selector a12b90 at392e78,before
+both getter branches. Its original getter a010f8 reads1b1dea8;the selector also
+reads1a5340c. Both0/1 results enter the observation while R0-R12/SP/APSR agree
+with original execution. The record stores selector then phase3 and retains
+the loaded call word. Status60 means phase/selector/instruction,NOT handle/error.
+Exact requested mode/nonce/padding/status/instruction must match BEFORE a shot.
+A completed IPC message is released before semantic trace refusal;opaque data
+must not cause guessed IPC ownership. A seen selector proves this scoped return
+only,not frame/time identity,multi-CPU serialization or RAW ownership.
+Two bounded layout profiles share the source/mapping/inverse implementation.
+The retired default reproduces exact old CP e08c016a... . The new ten windows
+total294 bytes (272 changed),preserve file size and the old raw call392e92,and
+extend the same declared tails with one XN change. Forty original selector/ABI
+cases,256 modes,repeat/nonce guards,eight corrupt-reply refusals,loaded-call
+drift,mapper/header-copy/late-unmap/clear controls and two emulator versions
+agree. The small build has no LTO or multi-instruction IT blocks.
+Installer18 and host24 controls pass. New physical mode0 completed writes0/
+status0,source rereads,cleanup and USB exit. Under the continuing trace-test
+request,new194 installed once with phase9/writes10/zero errors,full AP/CP/driver
+target reads,exact cleanup,vendor image_drop/mode0 and normal USB exit. CP target
+is e5cf892b...;AP/drivers are unchanged. Power evidence is the earlier explicit
+90-percent confirmation in the same ongoing task,not a new measurement.
+Two status60 templates each pass209 models but retain historical SYNTHETIC
+epochs. Do not run them live. Pending: owner cold reload,fresh bindings,one-use
+arm with actual loaded-word match,one scoped selector observation and exact
+inverse. No new arm/shot or successful RAW lifetime result is established.
