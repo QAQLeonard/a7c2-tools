@@ -4989,3 +4989,51 @@ is the pinned reviewed77 transport,with existing ReadOnly scope constraints.
 All files/results are mirrored privately;unknown exchange stops without replay.
 Current owner connection reply is pending. No251 intent/device action consumed
 at this checkpoint. Earlier AP/CP source evidence is reused,not relabeled fresh.
+
+Phase251: current Liro/libc acquisition COMPLETE,read-only physical session.
+Owner confirmed USB reconnected;NEW251 intent consumed once. Normal USB body
+matched,two existing execution paths absent,Liro/libc read,USB_FINISHED.
+Actual /system/av-cam.bin13,797,088 bytes,SHA90343f5f2edc0393ad8809d907cfe648dfd3a82ce0ef39cf06167929d8955096
+and /lib/libc-2.25.so1,283,936 bytes,SHAf9104526eb7e5d2ea533c1a209bb0b83e69367f569e4c966895c8e106e6382c9
+match prior offline sources exactly. Three independent host copies verified.
+No uploaded code,native execution,program/setting write,CP request,capture,
+restart or cleanup. FILE equality does not prove loaded Liro RAM/current
+recording flags. Existing AP/CP/ulogio evidence is historical,not a251 refresh.
+Do not replay251 or use reconnected status as permission to install the partial
+log-site component. No combined hardware candidate has been installed.
+
+Phase252: original Liro logger->binary-record route and record parser,OFFLINE.
+Current251 Liro source feeds original20b42c. It stops at native allocator2f028
+with route008f013a,size(payload+32),flags0. Independent post-allocate slice
+20b47c uses a declared owned buffer,constructs type2/record-type3/group2/length,
+then reaches time query2efc4. Explicit post-time slice20b4c4 copies actual text
+using original Liro memcpy and reaches source-setter2f0a0;20b4ec reaches native
+send2ef9c with that exact packet. No source/time/allocation/send return is faked.
+The historical pinned original osal_ulogio handler718 reaches osal_get_msg_src;
+independent post-source slice73c selects type2. Record-enable fixture0 reaches
+free7e8 without record;fixture1 reaches ulogio_lbm_record818. Neither free nor
+record executes. Enable word's exact ABS64 at.text8d0 resolves.data+b8;an early
+assumption of BSS was rejected rather than widening its admission silently.
+
+Independent selected-ring prefix19cc..1a24 executes original record header
+construction before osal_lock. Ring/root/boot-counter inputs are explicit;no
+lookup/lock completion is supplied. With boot counter0 the header is
+<u32 payload_length,u16 type3,u16 group2,u64 original supplied tick>. Original
+sender payload begins+18hex;binary ring header is16 bytes. These are different
+structures and must not be conflated. Three line/time cases and enabled/disabled
+receiver cases total9. Native recording,ring writes/readout,current state and
+coherent/terminal snapshot remain unqualified. In particular ordinary printk
+or /proc/klog capture is NOT established for this Liro identity logger.
+
+New identity_log_records.py scans only complete native-header records,requires
+type3/group2,<=128-byte full PCID syntax,u32 field bounds and available payload.
+It ignores truncated/wrong-type/wrong-group/bare-text inputs. Duplicate records
+retain separate locations without claiming unique frames. Original header
+bytes directly feed parser validation;initial length20 wrongly rejected actual
+18-byte zero record and is corrected. It never reconstructs an unknown wrap,
+authenticates evidence origin,proves pixel/lease identity or supplies collection.
+No change to the prior VM-tested module,capture controller or source-equal
+249/250 bridge/formatter tests;those results are reused without repeat runs.
+Before any future shooting trial qualify actual binary-recorder state/export
+and combined CP/Liro/AP observation,then prepare the full candidate/inverse.
+No camera write,shot or restart requested in252.

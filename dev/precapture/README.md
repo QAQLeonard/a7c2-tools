@@ -10,6 +10,19 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The phase251 physical read-only source check passed.** The actual Liro and
+libc files match the offline sources byte-for-byte,and USB ended normally.
+No code was uploaded or installed,no setting changed,and no photo/reload was
+requested. This verifies current files,not their loaded RAM or log settings.
+
+The next logging prerequisite is now explicit:the original Liro logger sends
+type3/group2 binary records to the native logging buffer. Ordinary printk or
+`/proc/klog` capture is unproven. Nine original packet/receiver/header cases
+validate the route and bounded record parser;they do not execute collection.
+The recorder's current enable state and an actual binary export/coherence path
+must be established before the uninstalled log-site candidate becomes useful
+in a combined hardware trial. No further camera action is requested yet.
+
 The original CP -> Liro -> AP metadata path is now exercised in5 composed
 offline cases:frame fields survive processing metadata construction,and the
 selected AP RawInfo pointer reaches the original RecordStill input unchanged.

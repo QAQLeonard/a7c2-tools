@@ -4,6 +4,39 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+Latest251 physical checkpoint:the owner confirmed USB reconnected. One fresh
+fixed-file READ-ONLY session completed NORMAL_BODY_MATCHED,two absent existing-
+execution checks,Liro/libc reads and USB_FINISHED. av-cam.bin13,797,088 bytes,
+SHA90343f5f... and libc2.25 1,283,936 bytes,SHAf9104526... BOTH match the offline
+sources exactly. Three host copies verified. No upload,native execution,
+program/setting write,CP request,capture,restart or cleanup. This is current
+FILE evidence only,NOT loaded Liro RAM or current log-enable state. AP/CP file
+evidence remains explicitly historical.251 intent is CONSUMED;never replay it.
+
+Phase252 OFFLINE log-route qualification:the identity logger20b42c uses original
+OSAL route008f013a,packet type2/record-type3/group2,payload at+18 hex. Original
+packet construction/pure memcpy and kernel receiver type selection execute in
+9 cases. Allocation,time,source identity,send/receive,ring lookup/locking,
+recording and free stay boundaries;their post-call slices are explicit inputs.
+Logging-disabled fixture routes to native free;enabled routes to binary
+ulogio_lbm_record. There is NO proof of ordinary printk or /proc/klog capture.
+The old suggested log-site patch must NOT trigger a photo/reboot trial before
+the actual binary recorder enable/export/coherence route is established.
+Historical ulogio source remains pinned,not freshly sampled by251.
+
+identity_log_records.py extracts only complete native16-byte-header records
+with type3/group2 and a fully matching bounded PCID line. Header construction
+uses the original kernel code before its lock. Tests cover original zero/
+normal/max fields,truncated payload,wrong type/group,bare text and duplicate
+records. Duplicates remain distinct locations,never proof of distinct frames.
+It does not reconstruct unknown ring wraps or establish coherent snapshots,
+native collection,RAW lifetime,identity uniqueness or completion. One model
+fixture initially assumed the record-enable word was BSS;actual ABS64 resolves
+to .data+b8. Final uses that exact relocation. Parser's initial minimum length
+20 rejected the real18-byte zero line;corrected with original-record evidence.
+No firmware candidate was installed and no new camera action is pending from
+the owner. Next work is the binary log collection path and combined observer.
+
 Latest249/250 OFFLINE identity checkpoint: original CP fields reach actual Liro
 metadata and AP RawInfo pointers in5 composed cases. CP38f9ac copiesFrame208/
 20c to Liro input18/1c;38fa4c copiesFrame5bec to input1c8. Actual av-cam.bin
