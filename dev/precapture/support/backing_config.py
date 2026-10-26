@@ -35,7 +35,9 @@ def merged_spans(spans):
 
 
 def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None,
-          retained_lease_adapter=None,retained_clock_model=None):
+          retained_lease_adapter=None,retained_clock_model=None,retained_release_builder=None):
+    if retained_release_builder is not None and retained_lease_adapter is None:
+        raise ValueError('AP release composition requires the retained INIT lease')
     if retained_lease_adapter is not None and (notification is not None or lease_adapter is not None):
         raise ValueError('INIT retained lease owns its original notification continuation')
     models={'cortex-a7':R.UC_CPU_ARM_CORTEX_A7,'cortex-a15':R.UC_CPU_ARM_CORTEX_A15}
@@ -209,7 +211,8 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     lease_roundtrip = raw_lease.roundtrip(n,lease_adapter,lease_symbols,handle) if lease_adapter is not None else None
     retained_release = None
     if retained_lease_adapter is not None:
-        retained_release = raw_lease.retained_release(n,lease_symbols,handle)
+        request=retained_release_builder(handle) if retained_release_builder is not None else None
+        retained_release = raw_lease.retained_release(n,lease_symbols,handle,ap_release_request=request)
         address_low,address_high,byte_size = retained_release['descriptor_words']
         assert address_high == 5 and byte_size == 0x4600000
     else:

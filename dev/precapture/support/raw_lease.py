@@ -29,7 +29,7 @@ def load(native,path,*,init_profile=False):
     return symbols,regions
 
 
-def retained_release(native,symbols,handle):
+def retained_release(native,symbols,handle,*,ap_release_request=None):
     """INIT adapter on an ORIGINAL 5056e allocator-produced object.
 
     The original owner/pin go away between hold and drop. Continue the compiled
@@ -69,7 +69,29 @@ def retained_release(native,symbols,handle):
     assert get(lease)==1 and count()==(2,2)
     assert get(LOCK)==0 and not u.reg_read(R.UC_ARM_REG_CPSR)&0x80
     call(0x4e66f0,(0x6c,),thumb=False)
-    call(0xb16b4c,(handle,));call(0xb16bd6,(handle,))
+    peer=None
+    if ap_release_request is None:
+        call(0xb16b4c,(handle,));call(0xb16bd6,(handle,))
+    else:
+        packet=bytes(ap_release_request)
+        if len(packet)!=40 or struct.unpack_from('<H',packet)[0]!=0x23 or \
+            struct.unpack_from('<I',packet,8)[0]!=handle or struct.unpack_from('<H',packet,0x16)[0]!=2:
+            raise ValueError('MPR original23/sub2 request must carry the held native handle')
+        request,reply=OWNER+0x6000,OWNER+0x7000
+        u.mem_write(request,bytes(12)+packet);u.mem_write(reply,b'\xa5'*40)
+        got=call(0xb13236,(request,reply,reply+24),stops=(0xb15bc2,0xb1746c,0xb155f4))
+        assert got['address']==BASE+0xb15bc2 and count()==(1,1)
+        # Separate original reply tail AFTER the unexecuted notifier;R6
+        # retains the actual native unpin/drop status. No success is injected.
+        got=native.run(0xb13280,(),instruction_budget=50000)
+        assert got['address']==STOP and u.reg_read(R.UC_ARM_REG_R0)==2
+        response=bytes(u.mem_read(reply,16))
+        assert struct.unpack_from('<2H',response)==(0x8023,0)
+        assert struct.unpack_from('<I',response,12)[0]==handle
+        peer=dict(original_AP_request_hex=packet.hex(),original_CP_reply_hex=response.hex(),
+            original_CP_worker23_unpin_and_drop_executed=True,
+            transport='explicit12-byte-prefix copy;native IPC not executed',
+            intermediate_CP_notifier_executed=False)
     call(0x4e68a8,(0x6c,),thumb=False)
     assert count()==(1,1) and get(lease)==1 and get(record)==0x5056e
     assert get(0x22b4730)==1022
@@ -79,7 +101,7 @@ def retained_release(native,symbols,handle):
     assert get(0x22b4730)==1023 and get(lease)==3
     assert get(CONTEXT+0x10)==0x6c and get(LOCK)==1
     assert u.reg_read(R.UC_ARM_REG_CPSR)&0x80
-    return dict(compiled_INIT_hold_and_drop_executed=True,
+    result=dict(compiled_INIT_hold_and_drop_executed=True,
         original_allocator_handle=hex(handle),original_kind=0x5056e,
         original_owner_pin_release_executed=True,held_after_original_release=held,
         local_backing_free_and_metadata_return_executed=True,
@@ -87,6 +109,8 @@ def retained_release(native,symbols,handle):
         notifier_FILE='0xb1746c',terminal_release_proven=False,
         lock_retained=0x6c,IRQ_masked=True,
         descriptor_words=list(struct.unpack('<3I',u.mem_read(lease+32,12))))
+    if peer is not None:result['AP_release_peer']=peer
+    return result
 
 
 def roundtrip(native,path,symbols,handle):

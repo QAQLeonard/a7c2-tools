@@ -46,7 +46,7 @@ static struct pc_session_native_buttons prepare_virtual_frame(void) {
     struct wf_action a=next();check(a.kind==WF_SET_POLICY&&complete(a,0,500)==1,"configure");
     a=next();check(a.kind==WF_REFRESH_ON&&complete(a,a.auxiliary+1,1)==1,"refresh");
     a=next();check(a.kind==WF_START_READOUT&&complete(a,a.auxiliary+1,0)==1,"start");
-    struct pc_module_frame f={7,1,{1,0x1001,9999800,9999900}};
+    struct pc_module_frame f={7,1,{1,0xa27f,9999800,9999900}};
     unsigned char *metadata=calloc(1,0x6800);check(metadata!=0,"virtual metadata");
     put(metadata+0x66e8,2);put(metadata+0xbb4,4);
     check(invoke(1,PC_MODULE_FRAME,&f,sizeof(f),metadata,0x6800)==1,"virtual retained frame");
@@ -155,7 +155,17 @@ static void cancel_case(void) {
     puts("MODULE_CANCEL_PASS native_menu_callback=1 virtual_stop_fence_release_restore=1");
     fflush(stdout);
 }
-static void writer_case(void) {
+static unsigned native_submissions;
+static int virtual_record_still(const u8 *request,u8 *output) {
+    (void)request;native_submissions++;
+    check(output[0]==PC_WRITER_RECORDSTILL_OUT_TAG,"native output constructed before submit");
+    unsigned char notification[88]={0};put(notification,0x100d);put(notification+4,1);
+    put(notification+8,7);put(notification+12,101);
+    check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==1,"early receipt during submit");
+    put(output+4,2);put(output+8,7);put(output+12,101);put(output+16,8);put(output+20,202);
+    return 0; /* Explicit virtual writer,NOT the original camera MPR API. */
+}
+static struct wf_action prepare_virtual_save(void) {
     struct pc_session_native_buttons b=prepare_virtual_frame();
     b.full=1;b.full_tick=10000000;
     check(invoke(1,PC_MODULE_BUTTONS,&b,sizeof(b),0,0)==1,"S2");
@@ -163,16 +173,50 @@ static void writer_case(void) {
     a=next();check(a.kind==WF_TERMINAL_FENCE&&complete(a,a.generation,0)==1,"virtual ingress fence");
     a=next();check(a.kind==WF_SAVE,"save action");
     check(complete(a,0,0)<0,"bare successful save refused");
-    unsigned char request[0x150]={0};put(request+0x18,0x50000000);
-    check(invoke(1,PC_MODULE_WRITER_RESERVE,request,sizeof(request),0,0)==1,"reserve exact save");
+    return a;
+}
+static int virtual_record_error(const u8 *request,u8 *output) {
+    (void)request;(void)output;native_submissions++;return 1;
+}
+static void writer_error_case(unsigned char *owned) {
+    prepare_virtual_save();
+    unsigned char request[0x150]={0},output[40],raw[0x150]={0};
+    wf_tick pointer=(__UINTPTR_TYPE__)raw;memcpy(request+0x18,&pointer,sizeof(pointer));
+    put(raw+0x120,0xa27f);
+    struct pc_module_menu_callback callback;
+    check(invoke(1,PC_MODULE_RECORD_CALLBACK,0,0,&callback,sizeof(callback))==1,"error record callback");
+    typedef int (*record_t)(const u8 *,u8 *,int(*)(const u8 *,u8 *),struct pc_module_record_result *);
+    record_t record=(record_t)(__UINTPTR_TYPE__)callback.code;
+    struct pc_module_record_result result;
+    check(record(request,output,virtual_record_error,&result)==-5&&result.attempted==1&&
+        result.api_status==1&&result.observe_status==-5&&native_submissions==1,"native error retains attempted submission");
+    check(view().status==PC_SESSION_FAULT,"native submit error freezes session");
+    unsigned char frozen[MODULE_STATE_BYTES];memcpy(frozen,owned,sizeof(frozen));
+    check(record(request,output,virtual_record_error,&result)<0&&!result.attempted&&native_submissions==1,"native error never resubmitted");
+    check(!memcmp(frozen,owned,sizeof(frozen)),"native error preserves owned transaction");
+    puts("MODULE_WRITER_ERROR_PASS attempted1=1 native_status_preserved=1 no_resubmit=1");fflush(stdout);
+}
+static void writer_case(void) {
+    struct wf_action a=prepare_virtual_save();
+    unsigned char request[0x150]={0},output[40];
+    unsigned char *raw=calloc(1,0x150);check(raw!=0,"live virtual RAW info");
+    wf_tick pointer=(__UINTPTR_TYPE__)raw;memcpy(request+0x18,&pointer,sizeof(pointer));
+    struct pc_module_menu_callback callback;
+    check(invoke(1,PC_MODULE_RECORD_CALLBACK,0,0,&callback,sizeof(callback))==1,"native record callback address");
+    typedef int (*record_t)(const u8 *,u8 *,int(*)(const u8 *,u8 *),struct pc_module_record_result *);
+    record_t record=(record_t)(__UINTPTR_TYPE__)callback.code;
+    struct pc_module_record_result result;
+    put(raw+0x120,0xce2a);memset(output,0xa5,sizeof(output));
+    check(record(request,output,virtual_record_still,&result)==-116&&!result.attempted&&!native_submissions,
+        "foreign RAW handle cannot reach native submit");
+    for(unsigned i=0;i<sizeof(output);i++)check(output[i]==0xa5,"refusal leaves output unchanged");
+    put(raw+0x120,0xa27f);
+    check(record(request,output,virtual_record_still,&result)==0&&result.attempted==1&&
+        result.api_status==0&&result.observe_status==1&&native_submissions==1,"typed native submission exactly once");
+    check(record(request,output,virtual_record_still,&result)==-16&&!result.attempted&&native_submissions==1,
+        "submitted native write cannot be repeated");
     unsigned char notification[88]={0};put(notification,0x100d);put(notification+4,1);
     put(notification+8,7);put(notification+12,101);
-    check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==1,"early original-event fixture");
-    struct pc_writer_binding binding={0,0,0x50000000,{0}};
-    put(binding.result,PC_WRITER_RECORDSTILL_OUT_TAG);
-    put(binding.result+4,2);put(binding.result+8,7);put(binding.result+12,101);
-    put(binding.result+16,8);put(binding.result+20,202);
-    check(invoke(1,PC_MODULE_WRITER_BIND,&binding,sizeof(binding),0,0)==1,"bind actual-result fixture");
     struct pc_writer_view receipt;
     check(invoke(1,PC_MODULE_WRITER_VIEW,0,0,&receipt,sizeof(receipt))==1,"receipt view");
     check(receipt.phase==PC_WRITER_BOUND&&receipt.ack_mask==1&&receipt.lease==1,"early receipt identity");
@@ -187,7 +231,8 @@ static void writer_case(void) {
     a=next();check(a.kind==WF_RESTORE_POLICY&&complete(a,a.value,a.auxiliary)==1,"restore");
     a=next();check(a.kind==WF_REFRESH_BASELINE&&complete(a,a.auxiliary+2,0)==1,"refresh baseline");
     struct pc_session_view v=view();check(!v.active&&!v.held&&v.saved==1,"integrated virtual save resolved");
-    puts("MODULE_WRITER_PASS exact_RAW_binding=1 early_receipt=1 wrong_key_refused=1 bare_success_refused=1");
+    free(raw);
+    puts("MODULE_WRITER_PASS native_RAW120_binding=1 submit_once=1 early_receipt=1 wrong_key_refused=1 bare_success_refused=1");
     fflush(stdout);
 }
 int main(void) {
@@ -222,8 +267,8 @@ int main(void) {
     child=fork();check(child>=0,"fork isolated virtual cancel case");
     if(!child){cancel_case();_exit(0);}
     check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"cancel child completed");
-    void (*menu_cases[])(unsigned char *)={menu_queue_case,concurrent_menu_case,menu_overflow_case};
-    for(unsigned i=0;i<3;i++) {
+    void (*menu_cases[])(unsigned char *)={menu_queue_case,concurrent_menu_case,menu_overflow_case,writer_error_case};
+    for(unsigned i=0;i<4;i++) {
         child=fork();check(child>=0,"fork isolated menu journal case");
         if(!child){menu_cases[i](owned);_exit(0);}
         check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"menu journal child completed");

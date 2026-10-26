@@ -1,6 +1,8 @@
 #include "precapture_module.h"
 #include "menu_event_queue.h"
 extern int precapture_native_menu_callback(u32,const u8 *,void (*)(u32,const u8 *));
+extern int precapture_native_record_callback(const u8 *,u8 *,int (*)(const u8 *,u8 *),
+    struct pc_module_record_result *);
 
 /* These symbols are local/hidden and owned by this module's RW PT_LOAD.
  * No stale boot info,CP segment tail,heap slot or firmware BSS is overwritten.
@@ -66,12 +68,13 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         v->fault=__atomic_load_n(&q->fault,__ATOMIC_ACQUIRE);return 1;
     }
     if(__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)&&
-        op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK)return -5;
+        op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK&&
+        op!=PC_MODULE_RECORD_CALLBACK)return -5;
     if(op==PC_MODULE_MENU_PUMP) {
         if(in||n||out||m)return -22;
         return pump_menus();
     }
-    if(op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK&&
+    if(op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK&&op!=PC_MODULE_RECORD_CALLBACK&&
         op!=PC_MODULE_BEGIN) {
         int r=pump_menus();
         if(r==-11)return -16; /* Original call has not returned:keep actions pending. */
@@ -79,6 +82,13 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         if(r==-16&&(op==PC_MODULE_MENU||op==PC_MODULE_NATIVE_MENU_EVENT))return r;
     }
     switch(op) {
+    case PC_MODULE_RECORD_CALLBACK: {
+        if(in||n||!out||m!=sizeof(struct pc_module_menu_callback))return -22;
+        struct pc_module_menu_callback *p=out;p->abi=1;p->reserved=0;
+        __UINTPTR_TYPE__ callback;
+        __asm__("adr %0, precapture_native_record_callback":"=r"(callback));
+        p->code=callback;return 1;
+    }
     case PC_MODULE_MENU_CALLBACK: {
         if(in||n||!out||m!=sizeof(struct pc_module_menu_callback))return -22;
         struct pc_module_menu_callback *p=out;
@@ -122,6 +132,7 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         if(!in||n!=sizeof(struct wf_completion)||out||m)return -22;
         const struct wf_completion *c=in;
         if(c->kind==WF_SAVE&&c->outcome==WF_APPLIED) {
+            if(storage.writer.raw_key!=session.workflow.pending.handle)return -16;
             int r=precapture_writer_check_completion(&storage.writer,c);
             if(r!=1)return r;
         }
@@ -150,6 +161,10 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         if(!in||n!=0x150||out||m)return -22;
         if(!session.active||!session.workflow.issued||session.workflow.phase==WF_UNCERTAIN)return -16;
         return precapture_writer_reserve(&storage.writer,&session.workflow.pending,in,n);
+    case PC_MODULE_WRITER_RESERVE_NATIVE:
+        if(!in||n!=sizeof(struct pc_writer_native_input)||out||m)return -22;
+        if(!session.active||!session.workflow.issued||session.workflow.phase==WF_UNCERTAIN)return -16;
+        return precapture_writer_reserve_native(&storage.writer,&session.workflow.pending,in,n);
     case PC_MODULE_WRITER_BIND:
         if(!in||n!=sizeof(struct pc_writer_binding)||out||m)return -22;
         return writer_result(precapture_writer_bind(&storage.writer,in));

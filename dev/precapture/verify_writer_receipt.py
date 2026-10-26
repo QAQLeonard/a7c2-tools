@@ -11,7 +11,7 @@ from support.elf import image_loader
 from support.memory import MEM,STACK,STOP
 
 STATE,ACTION,INPUT,BINDING,PACKET,COMPLETION,VIEW=MEM,MEM+0x2000,MEM+0x2100,MEM+0x2300,MEM+0x2400,MEM+0x2500,MEM+0x2600
-ENTRIES=tuple('precapture_writer_'+n for n in ('reserve','bind','notify','check_completion','commit','view'))
+ENTRIES=tuple('precapture_writer_'+n for n in ('reserve','reserve_native','bind','notify','check_completion','commit','view'))
 
 
 class VM:
@@ -112,6 +112,31 @@ def exercise(path,arch):
     v.u.mem_write(COMPLETION+12,struct.pack('<I',2))
     assert v.call('check_completion',STATE,COMPLETION)==-5 and v.view()[0]==4
     results.append('unknown-completion-retains-binding')
+    def source(v,key=0xa27f,*,pointer_mismatch=False,both=False,second=False):
+        v.u.mem_write(ACTION+16,struct.pack('<I',0xa27f))
+        body=bytearray(680);pointer=0x1234567800001000
+        struct.pack_into('<Q',body,0,pointer+int(pointer_mismatch))
+        struct.pack_into('<Q',body,8+(0x20 if second else 0x18),pointer)
+        if both:struct.pack_into('<Q',body,8+0x20,pointer+0x1000)
+        struct.pack_into('<I',body,8+0x150+0x120,key)
+        v.u.mem_write(MEM+0x2800,bytes(body))
+    for second in (False,True):
+        v=new();source(v,second=second)
+        assert v.call('reserve_native',STATE,ACTION,MEM+0x2800,680)==1
+        assert v.bind()==1 and v.notify()==1
+        assert v.call('check_completion',STATE,COMPLETION)==1
+        results.append('native-RAW120-key-bound-slot-'+str(int(second)))
+    for name,kwargs,wanted in (
+        ('different-held-handle',dict(key=0xce2a),-116),
+        ('different-RAW-pointer',dict(pointer_mismatch=True),-116),
+        ('two-RAW-objects',dict(both=True),-95),
+        ('zero-key',dict(key=0),-22),('unmarked-key',dict(key=0x1001),-22),
+        ('wide-key',dict(key=0x18001),-22),('invalid-slot',dict(key=0x83ff),-22)):
+        v=new();source(v,**kwargs)
+        frozen=bytes(v.u.mem_read(STATE,4376))
+        assert v.call('reserve_native',STATE,ACTION,MEM+0x2800,680)==wanted
+        assert bytes(v.u.mem_read(STATE,4376))==frozen
+        results.append('native-source-'+name+'-refused-before-submit')
     return results
 
 

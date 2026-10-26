@@ -16,7 +16,7 @@ def build(zig,output):
     root=Path(__file__).parent
     sources=[root/n for n in ('precapture_module.c','precapture_session.c',
                               'capture_workflow.c','frame_route.c','writer_receipt.c',
-                              'native_menu_callback.c','menu_event_queue.c')]
+                              'native_menu_callback.c','menu_event_queue.c','native_record_callback.c')]
     target=output/'a7c2-precapture.so'
     compile_shared(zig,'aarch64',target,sources,extra_flags=(
         '-fvisibility=hidden','-mno-outline-atomics','-Wl,-z,nodelete',

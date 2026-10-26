@@ -5415,3 +5415,39 @@ The exact RAW-key->CP retained-lease link,actual native send/reply lifetime,
 AP hook installation and CP live storage/cache/MMU qualification remain open.
 Three requested integration sections are NOT complete;no ready-to-install
 full-pre-capture candidate or physical validation is claimed. No camera IO.
+
+381-397 RAW HANDLE IDENTITY + NATIVE SUBMIT/RELEASE COMPOSITION (2026-10-27).
+CORRECTION:the original path DOES carry Frame5adc RAW handle into AP RawInfo120.
+The earlier descriptor-copy audit stopped before its producer and filled that
+metadata with synthetic words. Original39e9a6/a05410 writes the handle to
+Frame5c58+b4;the original CP copy,Liro formatter/AP memcpy and native RawInfo
+selection preserve it through MPR input. Six cases,including8400,pass. Same
+ordinary metadata with different handles is distinguished. Pixel processing,
+actual retained ownership/epoch and hardware IPC are still not executed.
+
+New typed writer reservation checks the ONE selected live RawInfo pointer and
+its120 key against the pending held handle BEFORE native submission. Legacy
+untyped reservation cannot complete a native save.30 Thumb/A64 writer cases
+pass;old21 cases are retained. Native retained-frame submission backend copies
+real request/RawInfo bytes,constructs native output tag1d,calls its qualified
+original RecordStill ONCE,then binds actual status/return keys. attempted1 is
+never retried. Error/busy after entry retains the result/transaction;the owner
+must retain its output/binding. This is NOT a global ordinary-camera detour.
+
+Final original-kernel/libc guest runs this backend against an EXPLICIT virtual
+writer:wrong RAW key never reaches it,correct key submits once,early receipts
+match,error retains UNKNOWN and cannot resubmit. Existing save/cancel/queue/
+20000-reader/NODELETE cases pass,guest0/host0. BSS remains5616;one export,no
+runtime relocation. No actual camera RecordStill API or SD write was executed.
+
+Original MPR23/sub2 request now feeds the original CPb13236 peer in a composed
+resource lifetime. Original extra owner/pin acquisition produces2/2;AP-side
+release executes original unpin/drop leaving1/1. Final compiled INIT drop runs
+original backing free and metadata return. Default unsupported clock retains
+UNKNOWN;optional Cortex-A15 generic-timer model executes original notifier and
+returns with leaseDROPPED,lock/busy0,IRQ restored. No PC/result/IRQ is forced to
+pass. Request transport,resource nodes and clock are explicit offline inputs;
+not a physical terminal fence,actual SD save or installed joint candidate.
+AP/CP loading,live retained-frame/event routing,real completion observation and
+whole-camera acceptance remain required. No USB,program/settings write,photo,
+main merge,release or consumed device transaction replay occurred here.

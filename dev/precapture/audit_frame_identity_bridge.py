@@ -29,7 +29,8 @@ def load_elf(u,path,base=0):
         return {s.name:dict(s.entry) for s in e.get_section_by_name('.dynsym').iter_symbols()}
 
 
-def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
+def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,native_raw_key=False):
+    if native_raw_key:native_descriptor_copy=True
     cp,liro,ap=(p.read_bytes() for p in (cp_path,liro_path,ap_path))
     assert struct.unpack_from('<Q',liro)[0]==LIRO+0x58 and liro[8:12]==b'ORIL'
     n=NativeCapture(cp);c=n.u
@@ -81,12 +82,17 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
     profiles=(((2,0),0x12345678,100,0xce2a),((1,2),0x87654321,100,0xce2a),
               ((2,2),0xfedcba98,100,0xce2a),((2,0),0x11112222,101,0xcf10),
               ((2,0),0x11112222,102,0xcf11))
+    if native_raw_key:profiles+=(((2,0),0x22223333,103,0x8400),)
     for formats,identity,frame_count,handle in profiles:
         raw_slots=tuple(i for i,v in enumerate(formats) if v==2)
         u.mem_write(RAM,bytes(0x10000));u.mem_write(STACK,bytes(0x10000))
         frame=bytearray(0x6800)
         for off,v in ((0x208,frame_count),(0x20c,7),(0x5bec,identity),(0x5adc,handle)):
             struct.pack_into('<I',frame,off,v)
+        if native_raw_key:
+            struct.pack_into('<2H',frame,0x21c,6000,4000)
+            struct.pack_into('<I',frame,0x5ec0,0x200)
+            struct.pack_into('<I',frame,0x5ec4,0x1800)
         c.mem_write(CP_FRAME,bytes(frame));c.mem_write(CP_INPUT,bytes(0x448))
         # Separate original post-allocation slices. Full Frame data,including
         # the RAW handle field,remains byte-identical throughout both copies.
@@ -97,6 +103,15 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
             metadata=bytearray(0x23c)
             for off in range(0,len(metadata),4):struct.pack_into('<I',metadata,off,0x500001e8+off)
             c.mem_write(CP_FRAME+0x5c58,bytes(metadata))
+            if native_raw_key:
+                descriptor_reads.clear()
+                got=n.run(0x39e9a6,(0x39e9e2,),(
+                    (A.UC_ARM_REG_R8,CP_FRAME),(A.UC_ARM_REG_R4,CP_FRAME+0x5c58),
+                    (A.UC_ARM_REG_SP,0x40008000)),instruction_budget=50000)
+                assert got['address']==BASE+0x39e9e2
+                metadata=bytearray(c.mem_read(CP_FRAME+0x5c58,0x23c))
+                assert struct.unpack_from('<4I',metadata,0xb4)==(handle,0x200,24000000,0x1800)
+                assert CP_FRAME+0x5adc in descriptor_reads
             descriptor_reads.clear()
             got=n.run(0x38fa88,(0x38facc,),(
                 *regs,(A.UC_ARM_REG_R9,CP_FRAME+0x5c58),
@@ -160,6 +175,9 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
             if slot in raw_slots:
                 raw_at=PAYLOAD+(0xcc if slot==0 else 0x3c8)
                 assert bytes(u.mem_read(raw_at,0x150))==bytes(u.mem_read(WIRE+0xb8+0x160*slot+0x10,0x150))
+                if native_raw_key:
+                    assert word(raw_at+0x120)==handle, (hex(handle),[(hex(off),hex(word(raw_at+off)))
+                        for off in (0,0x90,0xa0,0x110,0x120,0x130)])
                 ptrs.append(raw_at)
         # Original still_info_proc's native typed-pointer selection. Its
         # allocation/log/property services earlier in the method remain omitted.
@@ -181,7 +199,10 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
             native_identity_field_transfer_matches=True,original_RAW_metadata_bytes_preserved=True,
             AP_RawInfo_pointers_reach_RecordStill_input=True,
             raw_addresses=[hex(p) for p in ptrs]))
-    assert len(collision_packets)==2 and collision_packets[0]==collision_packets[1]
+        if native_raw_key:
+            cases[-1].update(AP_RAW_key_offset=0x120,AP_RAW_keys=[word(p+0x120) for p in ptrs])
+    assert len(collision_packets)==2
+    assert (collision_packets[0]==collision_packets[1])==(not native_raw_key)
     # The earlier RAW-in-second-slot-only fixture is retained as a refusal.
     # Original metadata logic reaches its assert/logger;do not force it past.
     put(INPUT+0x1b0,0);put(INPUT+0x1bc,2)
@@ -194,7 +215,7 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
         runtime_identity_uniqueness_or_owned_RAW_lifetime_proven=False,
         native_AP_delegate_or_MPR_writer_executed=False,
         missing_primary_format_reaches_original_assert=True,
-        adversarial_metadata_collision_observed=True,collision_is_a_fixture_not_physical_observation=True,
+        adversarial_metadata_collision_observed=not native_raw_key,collision_is_a_fixture_not_physical_observation=True,
         need_runtime_witness='CP Frame+208 and Liro context+98 in addition to transmitted5bec/20c',
         original_libc_memcpy_executed=True,original_Liro_formatter_executed=True,
         physical_full_RAW_to_RawInfo_verified=False)
@@ -204,6 +225,13 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
             raw_handle_not_read_by_this_copy=True,
             descriptor_processing_producer_executed=False,
             runtime_unique_backing_or_pixel_lease_still_required=True)
+    if native_raw_key:
+        result.update(native_RAW_handle_writer_executed=True,
+            raw_handle_to_AP_AreaInfo120_key_matches=True,
+            same_ordinary_metadata_different_handles_distinguished=True,
+            native_pixel_processing_producer_executed=False,
+            need_runtime_witness='Actual retained ownership/epoch of RawInfo120 key;native5-bit generation alone is insufficient',
+            raw_key_source='Frame5adc -> native39e9a6/a05410 -> Frame5c58+b4 -> AP RawInfo+120')
     return result
 
 
@@ -211,7 +239,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('cp','liro','ap','libc','output'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--native-descriptor-copy',action='store_true')
-    a=p.parse_args();d=audit(a.cp,a.liro,a.ap,a.libc,native_descriptor_copy=a.native_descriptor_copy)
+    p.add_argument('--native-raw-key',action='store_true')
+    a=p.parse_args();d=audit(a.cp,a.liro,a.ap,a.libc,native_descriptor_copy=a.native_descriptor_copy,
+                           native_raw_key=a.native_raw_key)
     with a.output.open('x',encoding='utf-8') as f:json.dump(d,f,indent=2)
     print(len(d['cases']),'original CP/Liro/AP RAW identity compositions;no camera or pixel processing')
 

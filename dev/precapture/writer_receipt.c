@@ -6,7 +6,7 @@ static wf_tick pointer(const u8 *p) {return (wf_tick)word(p)|((wf_tick)word(p+4)
 static int valid(const struct pc_writer *s) {
     return s&&s->magic==PC_WRITER_MAGIC&&s->phase<=PC_WRITER_UNKNOWN&&
         s->key_count<=4&&s->history_count<=PC_WRITER_HISTORY&&
-        s->early_count<=PC_WRITER_EARLY&&!s->reserved;
+        s->early_count<=PC_WRITER_EARLY&&(!s->raw_key||s->raw_key==s->handle);
 }
 static int same(struct pc_writer_key a,struct pc_writer_key b) {
     return a.media==b.media&&a.record==b.record;
@@ -45,8 +45,21 @@ int precapture_writer_reserve(struct pc_writer *s,const struct wf_action *a,cons
      */
     if(s->history_count>PC_WRITER_HISTORY-4)return -28;
     s->generation=a->generation;s->ticket=a->ticket;s->lease=a->lease;s->handle=a->handle;
-    s->raw_slot=raw1?1:0;s->raw_info=raw0?raw0:raw1;s->key_count=0;s->ack_mask=0;s->early_count=0;
+    s->raw_slot=raw1?1:0;s->raw_info=raw0?raw0:raw1;s->key_count=0;s->ack_mask=0;s->early_count=0;s->raw_key=0;
     s->phase=PC_WRITER_RESERVED;return 1;
+}
+int precapture_writer_reserve_native(struct pc_writer *s,const struct wf_action *a,
+    const struct pc_writer_native_input *p,u32 n) {
+    if(!s||!a||!p||n!=sizeof(*p))return -22;
+    wf_tick raw0=pointer(p->request+0x18),raw1=pointer(p->request+0x20);
+    if((!raw0&&!raw1)||(raw0&&raw1))return -95;
+    if(p->raw_info!=(raw0?raw0:raw1))return -116;
+    u32 key=word(p->raw+0x120);
+    if((key&0xffff0000u)||!(key&0x8000u)||(key&1023u)==1023u)return -22;
+    if(key!=a->handle)return -116;
+    int r=precapture_writer_reserve(s,a,p->request,sizeof(p->request));
+    if(r==1)s->raw_key=key;
+    return r;
 }
 int precapture_writer_bind(struct pc_writer *s,const struct pc_writer_binding *b) {
     if(!valid(s)||!b||b->reserved)return -22;
