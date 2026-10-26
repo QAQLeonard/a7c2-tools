@@ -1,4 +1,5 @@
 #include "precapture_module.h"
+#include "menu_event_queue.h"
 extern int precapture_native_menu_callback(u32,const u8 *,void (*)(u32,const u8 *));
 
 /* These symbols are local/hidden and owned by this module's RW PT_LOAD.
@@ -8,8 +9,40 @@ static struct {
     u32 lock,reserved;
     struct pc_session session;
     struct pc_writer writer;
+    struct pc_menu_queue menus;
 } storage;
+_Static_assert(sizeof(storage)==5616,"module owned storage ABI");
 #define session storage.session
+
+int precapture_module_menu_reserve(const u8 *p,u32 *ticket) {
+    return pc_menu_queue_reserve(&storage.menus,p,ticket);
+}
+int precapture_module_menu_publish(u32 ticket) {
+    return pc_menu_queue_publish(&storage.menus,ticket);
+}
+static int pump_menus(void) {
+    u8 payload[8];
+    for(u32 i=0;i<PC_MENU_CAPACITY;i++) {
+        int r=pc_menu_queue_peek(&storage.menus,payload);
+        if(r<=0) {
+            if(!r&&__atomic_load_n(&storage.menus.enqueue,__ATOMIC_ACQUIRE)!=
+                       __atomic_load_n(&storage.menus.dequeue,__ATOMIC_ACQUIRE))return -11;
+            return r;
+        }
+        r=precapture_session_native_menu_packet(&session,payload,8);
+        if(r==-16) {
+            /* A changed setting waits for release/drain;OFF must not be
+             * trapped behind that setting. Keep the front event until idle.
+             */
+            int off=precapture_session_switch(&session,0);
+            return off<0?off:-16;
+        }
+        if(r==-5)return r; /* Existing UNKNOWN is never reset or bypassed. */
+        if(r<0)return pc_menu_queue_fault(&storage.menus,5);
+        pc_menu_queue_pop(&storage.menus);
+    }
+    return 0;
+}
 
 static int writer_result(int r) {
     if(r==-5&&session.active&&session.workflow.issued&&
@@ -23,6 +56,28 @@ static int writer_result(int r) {
 }
 
 static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
+    if(op==PC_MODULE_MENU_QUEUE_VIEW) {
+        if(in||n||!out||m!=sizeof(struct pc_menu_queue_view))return -22;
+        struct pc_menu_queue *q=&storage.menus;
+        struct pc_menu_queue_view *v=out;
+        v->ready=__atomic_load_n(&q->ready,__ATOMIC_ACQUIRE);
+        v->enqueue=__atomic_load_n(&q->enqueue,__ATOMIC_ACQUIRE);
+        v->dequeue=__atomic_load_n(&q->dequeue,__ATOMIC_ACQUIRE);
+        v->fault=__atomic_load_n(&q->fault,__ATOMIC_ACQUIRE);return 1;
+    }
+    if(__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)&&
+        op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK)return -5;
+    if(op==PC_MODULE_MENU_PUMP) {
+        if(in||n||out||m)return -22;
+        return pump_menus();
+    }
+    if(op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK&&
+        op!=PC_MODULE_BEGIN) {
+        int r=pump_menus();
+        if(r==-11)return -16; /* Original call has not returned:keep actions pending. */
+        if(r<0&&r!=-16)return r;
+        if(r==-16&&(op==PC_MODULE_MENU||op==PC_MODULE_NATIVE_MENU_EVENT))return r;
+    }
     switch(op) {
     case PC_MODULE_MENU_CALLBACK: {
         if(in||n||!out||m!=sizeof(struct pc_module_menu_callback))return -22;
@@ -41,8 +96,9 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         if(!in||n!=sizeof(struct pc_module_begin)||out||m)return -22;
         const struct pc_module_begin *p=in;
         if(p->reserved)return -22;
-        return precapture_session_begin(&session,p->generation,p->duration_ms,
+        int r=precapture_session_begin(&session,p->generation,p->duration_ms,
             p->capacity,p->policy,p->limit,p->epoch,p->flag);
+        return r==1?pc_menu_queue_begin(&storage.menus):r;
     }
     case PC_MODULE_MENU: {
         if(!in||n!=sizeof(struct pc_module_menu)||out||m)return -22;
@@ -83,9 +139,13 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         const struct pc_module_frame *p=in;
         return precapture_session_frame(&session,p->generation,p->serial,&p->frame,out);
     }
-    case PC_MODULE_VIEW:
+    case PC_MODULE_VIEW: {
         if(in||n||!out||m!=sizeof(struct pc_session_view))return -22;
-        return precapture_session_view(&session,out);
+        int r=precapture_session_view(&session,out);
+        if(r==1&&__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE))
+            ((struct pc_session_view *)out)->status=PC_SESSION_FAULT;
+        return r;
+    }
     case PC_MODULE_WRITER_RESERVE:
         if(!in||n!=0x150||out||m)return -22;
         if(!session.active||!session.workflow.issued||session.workflow.phase==WF_UNCERTAIN)return -16;

@@ -55,16 +55,88 @@ static struct pc_session_native_buttons prepare_virtual_frame(void) {
 static void virtual_original_sender(u32 command,const u8 *payload) {
     check(command==0x6c&&payload!=0,"virtual original sender arguments");
 }
-static int native_menu(const u8 *payload) {
+typedef int (*callback_t)(u32,const u8 *,void(*)(u32,const u8 *));
+static callback_t menu_callback(void) {
     struct pc_module_menu_callback c;
     check(invoke(1,PC_MODULE_MENU_CALLBACK,0,0,&c,sizeof(c))==1&&c.abi==1&&!c.reserved&&c.code,
         "loaded callback descriptor");
-    typedef int (*callback_t)(u32,const u8 *,void(*)(u32,const u8 *));
-    callback_t callback=(callback_t)(__UINTPTR_TYPE__)c.code;
-    return callback(0x6c,payload,virtual_original_sender);
+    return (callback_t)(__UINTPTR_TYPE__)c.code;
+}
+static int native_menu(const u8 *payload) {
+    return menu_callback()(0x6c,payload,virtual_original_sender);
+}
+struct queue_view {u32 ready,enqueue,dequeue,fault;};
+static struct queue_view menu_queue(void) {
+    struct queue_view v;
+    check(invoke(1,PC_MODULE_MENU_QUEUE_VIEW,0,0,&v,sizeof(v))==1,"menu queue view");
+    return v;
+}
+static callback_t test_callback;
+static void nested_original(u32 command,const u8 *payload) {
+    virtual_original_sender(command,payload);
+    unsigned char off[8]={0};
+    check(test_callback(0x6c,off,virtual_original_sender)==1,"nested OFF retained");
+    check(view().requested_on==1,"nested return cannot pass unpublished parent");
+    struct wf_action a;
+    check(invoke(1,PC_MODULE_NEXT,0,0,&a,sizeof(a))==-16,"unpublished parent blocks actions");
+}
+static void menu_queue_case(unsigned char *owned) {
+    test_callback=menu_callback();
+    unsigned char off[8]={0},on[8]={0xf4,1,1,0,0,0,0,0};
+    unsigned char frozen[960];memcpy(frozen,owned+8,sizeof(frozen));
+    *(volatile u32 *)owned=1; /* Explicit lock-held test input only. */
+    check(test_callback(0x6c,off,virtual_original_sender)==1,"busy OFF retained");
+    check(test_callback(0x6c,on,virtual_original_sender)==1,"busy ON retained");
+    check(!memcmp(frozen,owned+8,sizeof(frozen)),"busy controller untouched");
+    *(volatile u32 *)owned=0;
+    check(invoke(1,PC_MODULE_MENU_PUMP,0,0,0,0)==0,"ordered pending delivery");
+    check(view().requested_on==1&&view().trigger==1,"busy events applied in order");
+    struct queue_view q=menu_queue();check(q.enqueue==q.dequeue&&!q.fault,"busy journal drained");
+    on[2]=3;
+    check(test_callback(0x6c,on,nested_original)==1,"parent publishes after nested return");
+    check(view().requested_on==0,"nested OFF follows parent ON");
+    q=menu_queue();check(q.enqueue==q.dequeue&&!q.fault,"nested journal drained");
+    puts("MODULE_MENU_QUEUE_PASS busy_retained=1 nested_original_order=1");fflush(stdout);
+}
+static void *menu_producer(void *unused) {
+    (void)unused;
+    unsigned char on[8]={0xf4,1,3,0,0,0,0,0};
+    for(unsigned i=0;i<4;i++)check(test_callback(0x6c,on,virtual_original_sender)==1,"concurrent menu retained");
+    return 0;
+}
+static void concurrent_menu_case(unsigned char *owned) {
+    test_callback=menu_callback();struct queue_view before=menu_queue();
+    *(volatile u32 *)owned=1;
+    pthread_t threads[4];
+    for(unsigned i=0;i<4;i++)check(!pthread_create(&threads[i],0,menu_producer,0),"menu producer start");
+    for(unsigned i=0;i<4;i++)check(!pthread_join(threads[i],0),"menu producer join");
+    *(volatile u32 *)owned=0;
+    struct queue_view pending=menu_queue();
+    check(pending.enqueue==before.enqueue+16&&pending.dequeue==before.dequeue&&!pending.fault,"all16 concurrent events retained");
+    check(invoke(1,PC_MODULE_MENU_PUMP,0,0,0,0)==0,"concurrent queue pump");
+    pending=menu_queue();check(pending.dequeue==pending.enqueue&&!pending.fault,"all concurrent events applied");
+    puts("MODULE_MENU_CONCURRENT_PASS producers=4 retained_events=16");fflush(stdout);
+}
+static void menu_overflow_case(unsigned char *owned) {
+    test_callback=menu_callback();unsigned char off[8]={0};
+    *(volatile u32 *)owned=1;
+    for(unsigned i=0;i<16;i++)check(test_callback(0x6c,off,virtual_original_sender)==1,"bounded event retained");
+    check(test_callback(0x6c,off,virtual_original_sender)==-28,"overflow is explicit");
+    *(volatile u32 *)owned=0;
+    struct queue_view q=menu_queue();
+    check(q.enqueue-q.dequeue==16&&q.fault,"overflow preserves pending journal");
+    check(view().status==PC_SESSION_FAULT,"overflow exposed in view");
+    struct wf_action a;
+    check(invoke(1,PC_MODULE_NEXT,0,0,&a,sizeof(a))==-5,"overflow blocks new actions");
+    unsigned char frozen[MODULE_STATE_BYTES];memcpy(frozen,owned,sizeof(frozen));
+    check(test_callback(0x6c,off,virtual_original_sender)==-5,"unknown event not replayed");
+    check(!memcmp(frozen,owned,sizeof(frozen)),"unknown journal retained unchanged");
+    puts("MODULE_MENU_OVERFLOW_PASS pending16_retained=1 unknown_preserved=1");fflush(stdout);
 }
 static void cancel_case(void) {
     prepare_virtual_frame();
+    unsigned char changed[8]={0xe8,3,3,0,0,0,0,0};
+    check(native_menu(changed)==1,"changed setting retained until drain");
     unsigned char off[8]={0};
     check(native_menu(off)==1,"native OFF callback");
     check(!view().requested_on&&view().active&&view().held==1,"OFF awaits drain");
@@ -75,6 +147,11 @@ static void cancel_case(void) {
     a=next();check(a.kind==WF_REFRESH_BASELINE&&complete(a,a.auxiliary+2,0)==1,"cancel baseline");
     struct pc_session_view v=view();
     check(!v.active&&!v.held&&!v.saved&&!v.requested_on&&v.result==WF_CANCELLED,"cancel terminal");
+    struct pc_session_native_buttons released={0,0,0,0,0};
+    check(invoke(1,PC_MODULE_BUTTONS,&released,sizeof(released),0,0)==0,"release held menu trigger");
+    check(invoke(1,PC_MODULE_MENU_PUMP,0,0,0,0)==0,"deferred config followed by OFF");
+    struct queue_view q=menu_queue();
+    check(q.enqueue==q.dequeue&&!q.fault&&!view().requested_on&&view().duration_ms==1000,"no OFF trapped behind changed config");
     puts("MODULE_CANCEL_PASS native_menu_callback=1 virtual_stop_fence_release_restore=1");
     fflush(stdout);
 }
@@ -145,6 +222,12 @@ int main(void) {
     child=fork();check(child>=0,"fork isolated virtual cancel case");
     if(!child){cancel_case();_exit(0);}
     check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"cancel child completed");
+    void (*menu_cases[])(unsigned char *)={menu_queue_case,concurrent_menu_case,menu_overflow_case};
+    for(unsigned i=0;i<3;i++) {
+        child=fork();check(child>=0,"fork isolated menu journal case");
+        if(!child){menu_cases[i](owned);_exit(0);}
+        check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"menu journal child completed");
+    }
     check(dlclose(h)==0,"close first loader reference");
     void *again=dlopen(path,RTLD_NOW|RTLD_LOCAL);check(again!=0,"reopen");
     check((call_t)dlsym(again,"precapture_module_call")==invoke,"NODELETE code identity");

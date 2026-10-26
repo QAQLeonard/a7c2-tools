@@ -11,7 +11,8 @@
 enum pc_module_op {PC_MODULE_BEGIN=1,PC_MODULE_MENU,PC_MODULE_BUTTONS,
     PC_MODULE_NEXT,PC_MODULE_COMPLETE,PC_MODULE_FRAME,PC_MODULE_VIEW,
     PC_MODULE_WRITER_RESERVE,PC_MODULE_WRITER_BIND,PC_MODULE_WRITER_NOTIFY,
-    PC_MODULE_WRITER_VIEW,PC_MODULE_NATIVE_MENU_EVENT,PC_MODULE_MENU_CALLBACK};
+    PC_MODULE_WRITER_VIEW,PC_MODULE_NATIVE_MENU_EVENT,PC_MODULE_MENU_CALLBACK,
+    PC_MODULE_MENU_PUMP,PC_MODULE_MENU_QUEUE_VIEW};
 struct pc_module_begin {u32 generation,duration_ms,capacity,policy,limit,epoch,flag,reserved;};
 struct pc_module_menu {u32 native_switch,native_time,native_trigger;};
 struct pc_module_native_menu_event {u32 command,reserved;u8 payload[8];};
@@ -19,7 +20,9 @@ _Static_assert(sizeof(struct pc_module_native_menu_event)==16,"native menu event
 /* Fixed-width descriptor returned to the loader. code is the ACTUAL relocated
  * callback address in this loaded instance;keep NODELETE and hook lifetime.
  * Callback ABI:int(u32 command,const u8 *payload,void(*original)(u32,const u8*)).
- * It preserves original delivery;its result only describes module observation.
+ * It preserves original delivery;1 means queued,not configuration applied.
+ * Main-lock contention retains the copied event. PUMP returns-11 while an
+ * earlier original call has not returned,-16 during deferred config/drain.
  */
 struct pc_module_menu_callback {u32 abi,reserved;wf_tick code;};
 _Static_assert(sizeof(struct pc_module_menu_callback)==16,"menu callback descriptor ABI");

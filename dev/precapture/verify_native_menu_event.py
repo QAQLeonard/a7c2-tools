@@ -16,9 +16,14 @@ from support.native_menu import TIMES
 from support.memory import STACK, STOP
 from unicorn import UC_HOOK_CODE
 from unicorn import arm64_const as R
+from elftools.elf.elffile import ELFFile
 
 
 def verify(module, ap, state_rva):
+    with module.open('rb') as stream:
+        elf=ELFFile(stream)
+        state_bytes=next(s['st_size'] for s in elf.get_section_by_name('.symtab').iter_symbols()
+                         if s.name=='storage')
     original = audit(ap)
     cases = []
     for row in original['menu_cases']:
@@ -54,21 +59,21 @@ def verify(module, ap, state_rva):
 
     # Same last module instance is ready. ABI errors never mutate its storage;
     # contention returns to the event owner,which must retain/re-deliver it.
-    preserved = bytes(u.mem_read(state_rva, 5344))
+    preserved = bytes(u.mem_read(state_rva, state_bytes))
     for body, size, wanted in (
         (struct.pack('<2I', 0x6d, 0) + bytes(8), 16, -95),
         (struct.pack('<2I', 0x6c, 1) + bytes(8), 16, -22),
         (event, 15, -22),
         (struct.pack('<2I', 0x6c, 0) + struct.pack('<HBBI', 501, 3, 0, 0), 16, -22)):
         assert call(12, body, size) == wanted
-        assert bytes(u.mem_read(state_rva, 5344)) == preserved
+        assert bytes(u.mem_read(state_rva, state_bytes)) == preserved
     u.mem_write(state_rva, struct.pack('<I', 1))
-    locked = bytes(u.mem_read(state_rva, 5344))
+    locked = bytes(u.mem_read(state_rva, state_bytes))
     assert call(12, event) == -16
-    assert bytes(u.mem_read(state_rva, 5344)) == locked
+    assert bytes(u.mem_read(state_rva, state_bytes)) == locked
     u.mem_write(state_rva, bytes(4))
     assert call_component(u, entry, (1, 12, state_rva, 16, 0, 0)) == 0xffffffea
-    assert bytes(u.mem_read(state_rva, 5344)) == preserved
+    assert bytes(u.mem_read(state_rva, state_bytes)) == preserved
     assert call(13, output=MEM+0x600, output_size=16) == 1
     abi, reserved, callback = struct.unpack('<IIQ', u.mem_read(MEM+0x600, 16))
     assert abi == 1 and reserved == 0 and callback
@@ -124,6 +129,7 @@ def verify(module, ap, state_rva):
         original_payload_cases=cases, malformed_cases=4, contention_preserves_event_owner=True,
         module_storage_alias_refused=True, no_implicit_initialization=True,
         callback_descriptor_is_loaded_PC_relative=True,callback_cases=5,
+        module_owned_bytes=state_bytes,
         original_sender_arguments_preserved=True,copy_precedes_original_sender=True,
         post_sender_slice_uses_explicit_return_context=True,native_sender_executed=False,
         original_dispatch_or_camera_hook_executed=False, physical_precapture_proven=False)

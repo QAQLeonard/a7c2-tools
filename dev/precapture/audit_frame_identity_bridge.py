@@ -29,10 +29,18 @@ def load_elf(u,path,base=0):
         return {s.name:dict(s.entry) for s in e.get_section_by_name('.dynsym').iter_symbols()}
 
 
-def audit(cp_path,liro_path,ap_path,libc_path):
+def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False):
     cp,liro,ap=(p.read_bytes() for p in (cp_path,liro_path,ap_path))
     assert struct.unpack_from('<Q',liro)[0]==LIRO+0x58 and liro[8:12]==b'ORIL'
     n=NativeCapture(cp);c=n.u
+    descriptor_reads=set()
+    if native_descriptor_copy:
+        from unicorn import UC_HOOK_MEM_READ
+        c.mem_map(0x1ac5000,4096)
+        def cp_read(cpu,kind,at,size,value,_):
+            if CP_FRAME<=at<CP_FRAME+0x6800:
+                descriptor_reads.update(range(at,at+size))
+        c.hook_add(UC_HOOK_MEM_READ,cp_read)
     u=Uc(UC_ARCH_ARM64,UC_MODE_ARM)
     load_elf(u,ap_path);symbols=load_elf(u,libc_path,LIBC)
     memcpy=symbols['memcpy'];assert memcpy['st_info']['type']=='STT_FUNC'
@@ -85,6 +93,21 @@ def audit(cp_path,liro_path,ap_path,libc_path):
         regs=((A.UC_ARM_REG_R4,CP_FRAME),(A.UC_ARM_REG_R6,CP_INPUT))
         n.run(0x38f9ac,(0x38f9bc,),regs)
         n.run(0x38fa4c,(0x38fa62,),regs)
+        if native_descriptor_copy:
+            metadata=bytearray(0x23c)
+            for off in range(0,len(metadata),4):struct.pack_into('<I',metadata,off,0x500001e8+off)
+            c.mem_write(CP_FRAME+0x5c58,bytes(metadata))
+            descriptor_reads.clear()
+            got=n.run(0x38fa88,(0x38facc,),(
+                *regs,(A.UC_ARM_REG_R9,CP_FRAME+0x5c58),
+                (A.UC_ARM_REG_SP,0x40008000)),instruction_budget=50000)
+            assert got['address']==BASE+0x38facc
+            assert bytes(c.mem_read(CP_INPUT+0x1e8,0x23c))==metadata
+            assert not any(CP_FRAME+0x5adc<=at<CP_FRAME+0x5ae0 for at in descriptor_reads)
+            # These are explicit already-produced processing metadata inputs.
+            # Original ARM memcpy and the CP message stores execute;the
+            # upstream pixel-processing producer is NOT made successful.
+            frame[0x5c58:0x5c58+0x23c]=metadata
         transferred=bytes(c.mem_read(CP_INPUT,0x448))
         assert struct.unpack_from('<2I',transferred,0x18)==(frame_count,7)
         assert struct.unpack_from('<I',transferred,0x1c8)[0]==identity
@@ -96,7 +119,8 @@ def audit(cp_path,liro_path,ap_path,libc_path):
             put(INPUT+0x1b0+12*slot,formats[slot])
         # The RAW descriptor metadata is synthetic. No pointer in it is ever
         # interpreted as a physical pixel address or dereferenced as pixels.
-        for at in range(0x1e8,0x42c,4):put(INPUT+at,0x50000000+at)
+        if not native_descriptor_copy:
+            for at in range(0x1e8,0x42c,4):put(INPUT+at,0x50000000+at)
         # Native context ID constructor's pure leaves,then its own field copy.
         call_liro(0x1f2294,(CONTEXT+0x80,INPUT))
         call_liro(0x1f22c8,(CONTEXT+0x98,INPUT+0x18))
@@ -164,7 +188,7 @@ def audit(cp_path,liro_path,ap_path,libc_path):
     call_liro(0x1f3844,(CONTEXT+0x440,INPUT),LIRO+0x20b32c)
     assert not native_writes,'Original Liro image must remain unchanged'
     assert LIBC+memcpy['st_value'] in executed
-    return dict(schema='OFFLINE_ORIGINAL_CP_LIRO_AP_RAW_IDENTITY/1',camera_IO=False,cases=cases,
+    result=dict(schema='OFFLINE_ORIGINAL_CP_LIRO_AP_RAW_IDENTITY/1',camera_IO=False,cases=cases,
         sources={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (cp_path,liro_path,ap_path,libc_path)},
         original_pixel_processing_or_transport_executed=False,
         runtime_identity_uniqueness_or_owned_RAW_lifetime_proven=False,
@@ -174,12 +198,20 @@ def audit(cp_path,liro_path,ap_path,libc_path):
         need_runtime_witness='CP Frame+208 and Liro context+98 in addition to transmitted5bec/20c',
         original_libc_memcpy_executed=True,original_Liro_formatter_executed=True,
         physical_full_RAW_to_RawInfo_verified=False)
+    if native_descriptor_copy:
+        result.update(native_CP_descriptor_copy_executed=True,
+            descriptor_source_frame_offset=0x5c58,descriptor_bytes=0x23c,
+            raw_handle_not_read_by_this_copy=True,
+            descriptor_processing_producer_executed=False,
+            runtime_unique_backing_or_pixel_lease_still_required=True)
+    return result
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('cp','liro','ap','libc','output'):p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();d=audit(a.cp,a.liro,a.ap,a.libc)
+    p.add_argument('--native-descriptor-copy',action='store_true')
+    a=p.parse_args();d=audit(a.cp,a.liro,a.ap,a.libc,native_descriptor_copy=a.native_descriptor_copy)
     with a.output.open('x',encoding='utf-8') as f:json.dump(d,f,indent=2)
     print(len(d['cases']),'original CP/Liro/AP RAW identity compositions;no camera or pixel processing')
 

@@ -2,22 +2,27 @@
  * The loader obtains this code address through PC_MODULE_MENU_CALLBACK and
  * supplies the independently qualified ORIGINAL sender as the third argument.
  * The original two-argument sender always receives its original arguments.
- * Observer status is separate;the owner must retain/reconcile refused events.
+ * Observer status is separate;queued acceptance never claims application.
  */
 #include "precapture_module.h"
+#include "menu_event_queue.h"
 
 int precapture_native_menu_callback(u32 command,const u8 *payload,
     void (*original)(u32,const u8 *)) {
     if(!original)return -22;
-    struct pc_module_native_menu_event event;
+    u32 ticket=0;
     int observe=command==0x6c&&payload;
-    if(observe) {
-        event.command=command;event.reserved=0;
-        for(u32 i=0;i<8;i++)event.payload[i]=payload[i];
-    }
+    int reserved=observe?precapture_module_menu_reserve(payload,&ticket):-22;
     original(command,payload);
     if(command!=0x6c)return 0;
     if(!observe)return -22;
-    return precapture_module_call(PC_MODULE_ABI,PC_MODULE_NATIVE_MENU_EVENT,
-        &event,sizeof(event),0,0);
+    if(reserved!=1)return reserved;
+    int r=precapture_module_menu_publish(ticket);
+    if(r<0)return r;
+    r=precapture_module_call(PC_MODULE_ABI,PC_MODULE_MENU_PUMP,0,0,0,0);
+    /* Contention leaves the published event in loader-owned storage. The
+     * next serialized action pumps it;the original void callsite may ignore
+     * this return without dropping the event. Reentry cannot pass its parent.
+     */
+    return r==-16||r==-11||r==0?1:r;
 }

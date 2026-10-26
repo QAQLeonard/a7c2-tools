@@ -1,5 +1,39 @@
 # A7C II pre-capture research
 
+369-378 QUEUED NATIVE MENU AND RAW RELEASE ROUTE (2026-10-26).
+Native callback now RESERVES a bounded16-entry module-owned journal BEFORE
+original delivery,and publishes AFTER original return. A nested child cannot
+pass its unpublished parent. Main-lock contention retains the published event;
+serialized actions pump it later. Changed settings request OFF/drain and wait
+for held-trigger release;an OFF behind them cannot leave capture requested ON.
+Overflow/sequence exhaustion/invalid publication latch UNKNOWN,retain storage
+and block automatic actions. No replay or reset. This is not hardware rollback.
+Original sender args/delivery remain intact. Callback1 means QUEUED,not applied.
+An unpublished original call makes the pump wait(-11),not issue new actions.
+
+FINAL original Sony-kernel/libc guest passes busy,nested,parent-wait,four real
+producer threads/16 events,overflow/UNKNOWN,changed-setting+OFF,virtual save/
+cancel/release,20000 readers and NODELETE. Guest0,host0,final module/hash/log
+binding verified. BSS grows5344->5616 bytes,all loader-owned;no guessed RAM.
+No actual Sony sender,CP request,physical pixel or camera hook is executed.
+
+RAW identity audit now optionally executes the ORIGINAL CP0x23c descriptor
+copy from Frame5c58 to message1e8,instead of overwriting the input afterwards.
+Five CP/Liro/AP cases pass,old five reports stay identical. That copy does not
+read Frame5adc RAW handle;the upstream pixel/descriptor producer is unexecuted.
+A descriptor transfer does not supply a unique retained-lease identity.
+
+Original MPR release audit identifies SIX RawInfo AreaInfo keys at offsets
+0/90/110/130/a0/120. Zero/duplicate keys do not request release. New keys enter
+the original23/sub2 release wrapper,which selects0061003c/9061003c by key bit15.
+Two native request routes and four reply-status gates reach real OSAL service
+boundaries without fabricated return. AP release request/free-message cleanup
+is NOT the retained CP Frame's terminal drop or physical resource release.
+The exact RAW-key->CP retained-lease link,actual native send/reply lifetime,
+AP hook installation and CP live storage/cache/MMU qualification remain open.
+Three requested integration sections are NOT complete;no ready-to-install
+full-pre-capture candidate or physical validation is claimed. No camera IO.
+
 358-367 OFFLINE ORIGINAL MENU CALLBACK + MODULE LIFECYCLE (2026-10-26).
 The AP module now accepts the actual command6c eight-byte menu payload through
 appended op12;the old ABI/operations remain compatible. OFF invokes cancel/
