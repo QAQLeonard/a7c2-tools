@@ -1,6 +1,47 @@
 # Pre-capture research
 
 
+270-275 CURRENT CHECKPOINT:259 paired diagnostic EXACT INVERSE COMPLETED.
+Owner reported ONE shot/reconnected.270 e3/status64 completed on qualified boot
+ a0f63375-f43f-4029-88a3-342f6d637f50,AP519. Same child1037 observed terminal
+(not respawned);392 records,one request/release,own-state inverse,exact cleanup,
+unchanged sources,USB_FINISHED. CP result=[3,0,ffffffff];handle INVALID.271
+fresh exact AP log collector returned two complete samples on SAME boot,cleaned
+all owned mapping/FD/files,full AP/CP/Liro/ulogio sources unchanged,USB_FINISHED.
+Each selected Liro ring has44 records,including ONE PCID F=0/P=0/N=0. Matching
+samples are one record twice,not two frames;invalid CP handle REJECTS RAW join.
+Actual LLC logs show73400320-byte input/40154432-byte output. AP131/group2 has
+mpr_RecordStill with R0 RawInfo194c72c and J0194c968,then native60/group0 has
+four bounded DSC05593.ARW filename events. These are actual submission/name
+observations,NOT durable-write receipts,CP lease association or pixel proof.
+259 inverse mode2 completed phase9/writes13/status0/rollback0;complete AP/CP/
+Liro readback matched baseline,own files cleaned,vendor drop/mode0 prepared,
+USB_FINISHED.259 modes0/1/2 and269/270 sends are permanently CONSUMED.
+Post-inverse cold reload/normal preview is NOT explicitly confirmed by latest
+reply '好的，请继续';do not invent a physical confirmation. Runtime baseline
+loading remains unqualified. No next candidate installed or CP send admitted.
+
+274/275 OFFLINE NEXT CANDIDATE:move identity witness from late38fbe6 to actual
+original getter return392eb2. ORIGINAL movR0,R4 and getter execute;bridge gets
+same caller Frame from savedR4.24-byte journal records Frame208/getter handle/
+bounded metadata kind after generation/owner/full-sequence checks. New status65
+requires dedicated frame-ingress-identity decoding. RAW eligibility needs phase3,
+valid handle and kind5056e;this does NOT add ownership,retention,save or release.
+18 controls include real caller/getter/ABI,zero first frame,wrong metadata and
+invalid post-getter input;all256 modes,mapper/bootstrap pass. A cached -1 goes
+to original allocator and is NOT faked:its observer-only post-getter fixture is
+explicit. Rejected273 test fixture is retained.19 paired transaction models
+pass;fresh275 native mode0 PASSED phase9/status0/writes0,full AP/CP/Liro reads,
+3 verified body-bound backups,exact cleanup,USB_FINISHED. Modes1/2 NOT run.
+New combined candidate13 windows553 bytes,worker30176 bytes,exact inverse.
+Both status65 arm/result templates209 controls pass;epoch data SYNTHETIC ONLY.
+Next write requires concrete candidate approval/current adequate power,then
+fresh cold boot/runtime qualification before ONE grouped RAW identity trial.
+Owner wants at most one more diagnostic round before real pre-capture;this is
+a target,NOT a validated promise. True rolling retention/pre-S2 exposure/
+original save/cancel/terminal release/native event integration remain incomplete.
+
+
 260-269 PHYSICAL POST-RELOAD + IDENTITY ARM COMPLETE. Owner cold reload and
 normal viewfinder/playback confirmed;new boot a0f63375-f43f-4029-88a3-342f6d637f50,
 AP519 independently observed.261-268 readers completed in ONE service session;

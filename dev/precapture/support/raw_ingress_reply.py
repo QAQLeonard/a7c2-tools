@@ -6,8 +6,24 @@ def decode(raw,nonce,expected_call_word,*,expected_mode,profile='selector'):
     if not isinstance(raw,bytes) or len(raw)!=24 or not 0<nonce<=0xffffffff:
         raise ValueError('Exact reply and nonzero nonce required')
     mode,status,pad,phase,selector,loaded,echo=struct.unpack('<BB6s4I',raw)
-    if profile not in ('selector','buffer-type','roundtrip','roundtrip-init','frame-identity'):raise ValueError('Unknown trace reply profile')
+    if profile not in ('selector','buffer-type','roundtrip','roundtrip-init','frame-identity','frame-ingress-identity'):raise ValueError('Unknown trace reply profile')
     packed_phase=phase
+    if profile=='frame-ingress-identity':
+        if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=0x65 or any(pad) or echo!=nonce:
+            raise ValueError('Foreign or incomplete ingress identity reply')
+        if mode==0xe2:
+            if (phase,selector,loaded)!=(1,expected_call_word,0):raise ValueError('Ingress arm/code mismatch')
+            return dict(phase=1,loaded_call_matches=True,RAW_identity_eligible=False)
+        if phase==1:
+            if selector!=expected_call_word or loaded:raise ValueError('Changed unobserved ingress state')
+            return dict(phase=1,RAW_identity_eligible=False)
+        stage,kind=phase&255,phase>>8
+        if stage not in (3,4):raise ValueError('Incomplete ingress identity observation')
+        valid=loaded&0xffff0000==0 and bool(loaded&0x8000) and loaded&1023!=1023
+        return dict(phase=stage,frame_counter=selector,native_handle=loaded,metadata_kind=kind,
+            handle_shape_valid=valid,RAW_identity_eligible=stage==3 and valid and kind==0x5056e,
+            coherent_or_ABA_safe_metadata_snapshot=False,RAW_ownership_proven=False,
+            complete_precapture=False)
     if profile=='frame-identity':
         if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=0x64 or any(pad) or echo!=nonce:
             raise ValueError('Foreign or incomplete frame identity reply')

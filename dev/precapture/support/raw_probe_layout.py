@@ -53,6 +53,13 @@ def build(original,current,component,*,profile='retired-lease'):
         # the entry and actual immediate metadata writer call on this source.
         if current[0x38f814:0x38f82a]!=original[0x38f814:0x38f82a] or current[0x38fbd8:0x38fbf8]!=original[0x38fbd8:0x38fbf8]:
             raise ValueError('Original CP-Liro handoff caller differs')
+    elif profile=='frame-ingress-identity':
+        call_site,callee=0x392eb2,0xa04e24
+        entry_name,prepare_name='precapture_identity_record','precapture_identity_prepare'
+        magic,status=0x37545250,0x65
+        # R0=Frame,R4=the same Frame at the original selector0 getter call.
+        if current[0x392e70:0x392eba]!=original[0x392e70:0x392eba]:
+            raise ValueError('Original ingress Frame/getter caller differs')
     else:raise ValueError('Unknown bounded offline layout profile')
     if (hashlib.sha256(original).hexdigest()!=SPECS['a7c2-2.01']['sha256'] or
         hashlib.sha256(current).hexdigest()!='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'):
