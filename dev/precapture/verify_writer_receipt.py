@@ -37,8 +37,8 @@ class VM:
         r=u.reg_read(regs[0])&0xffffffff
         return r if r<0x80000000 else r-(1<<32)
     def reserve(self):return self.call('reserve',STATE,ACTION,INPUT,0x150)
-    def bind(self,pairs=((7,101),),*,status=0,raw=0x1234567800001000):
-        body=bytearray(40);struct.pack_into('<2I',body,0,0,len(pairs))
+    def bind(self,pairs=((7,101),),*,status=0,raw=0x1234567800001000,tag=0x1d):
+        body=bytearray(40);struct.pack_into('<2I',body,0,tag,len(pairs))
         for i,pair in enumerate(pairs):struct.pack_into('<2I',body,8+8*i,*pair)
         self.u.mem_write(BINDING,struct.pack('<iIQ',status,0,raw)+body)
         return self.call('bind',STATE,BINDING)
@@ -77,6 +77,7 @@ def exercise(path,arch):
     assert v.notify()==-5 and v.view()[0]==4
     results.append('early-queue-overflow-is-unknown')
     for name,kwargs in (('native-error',dict(status=1)),('RAW-object-changed',dict(raw=0x1000)),
+                        ('untyped-result',dict(tag=0)),('foreign-result-tag',dict(tag=0x19)),
                         ('empty-output',dict(pairs=())),('duplicate-output',dict(pairs=((7,101),(7,101))))):
         v=new();assert v.reserve()==1 and v.bind(**kwargs)==-5 and v.view()[0]==4
         frozen=bytes(v.u.mem_read(STATE,4376))

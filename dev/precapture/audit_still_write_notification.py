@@ -164,11 +164,22 @@ def audit(path):
     # original notification producer -> matching loop in ONE synthetic memory
     # composition. The command/service that produced the result is a boundary;
     # its explicit result words are inputs,not a successful invented IO call.
+    # The real AP constructs the MPR object tag0x1d BEFORE RecordStill. It is
+    # not an API error/status;the later AP wrapper normalizes its own output.
+    reset()
+    result=STACK+0x90
+    got=run(0x357cbd0,(0x357cbec,),(
+        (R.UC_ARM64_REG_X29,STACK),(R.UC_ARM64_REG_X20,result),
+        (R.UC_ARM64_REG_X25,SOURCE)))
+    assert bytes(u.mem_read(result,40))==struct.pack('<I',0x1d)+bytes(36)
+    assert got['args'][:2]==[SOURCE,result]
+    cases.append(dict(case='original_RecordStill_output_tag_initialization',
+        native_type_tag=0x1d,original_API_not_executed=True))
     for count in (1,2,3,4):
         reset()
         result=STACK+0x90;output=RAM+0xc00;native_group=STACK+0xc8
         pairs=[(7+i,0xabc001+i) for i in range(count)]
-        words=[0,count]
+        words=[0x1d,count]
         for media,key in pairs:words.extend((media,key))
         u.mem_write(result,struct.pack('<'+'I'*len(words),*words))
         u.mem_write(output,b'\xa5'*40)
@@ -230,7 +241,7 @@ def audit(path):
         native_submission_API='mpr::RecordStill',native_pair_query_API='sidb::Select',
         source_spans={hex(at):dict(bytes=n,sha256=hashlib.sha256(raw[at:at+n]).hexdigest())
             for at,n in ((START,0xd8),(0x34ac274,0x14),(0x34ac324,0x9c),
-                         (0x357cbf0,0x3c),(0x34acef0,0x100),
+                         (0x357cbd0,0x1c),(0x357cbf0,0x3c),(0x34acef0,0x100),
                          (0x34a2df8,0x468),(0x4c5fd00,len(signature)))},
         native_frame_lease_or_generation_identity_proven=False,
         matched_precapture_save_or_SD_durability_proven=False,

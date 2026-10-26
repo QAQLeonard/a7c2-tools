@@ -1,6 +1,52 @@
 # Pre-capture research
 
 
+275-290 CURRENT PHYSICAL STATE: BOTH275 INSTALL AND EXACT INVERSE COMPLETE.
+Owner explicitly approved new13 windows553 bytes with '开始，78.';power is
+owner-reported,not telemetry. Install phase9/status0/writes13/rollback0,complete
+AP/CP/Liro reads match exact candidates;AP unchanged,own cleanup,vendor reload
+prep,USB_FINISHED. Owner full cold reload/normal preview+playback confirmed.
+276-284 ONE-session readers qualified NEW boot45543aa3-778b-43d3-b672-ceef43791c18,
+AP518.285 one e2/status65 returned1/4036490133/0,matching actual loaded49aeb2.
+Old initial UNKNOWN was pre-exec;only same child observed,terminal/clean/USB end.
+Owner ONE ordinary RAW and normal playback/reconnect confirmed.286 one e3
+returned84241923/0/41599:phase3,kind5056e,Frame208=0,VALID handlea27f.287 exact
+read-only AP collector completed SAME boot;Liro PCID F=0/P=0/N=0 agrees in two
+samples (one record twice). Actual AP RecordStill logs RawInfo1804b0c;one40-byte
+native return object and one88-byte100d/subtype1 completion have SAME media1000/
+record4502083b,error0. Four ARW filename events also collected. Ordinary RAW
+metadata/processing/submission/receipt observations are now physically present.
+This does NOT prove a retained CP lease's AP provenance,pre-S2 timing,durable
+SD synchronization or native reference/backing release. No real pre-capture.
+275 inverse mode2 then completed phase9/status0/writes13/rollback0,full baseline
+CP/Liro readback,AP unchanged,exact cleanup,vendor drop/mode0,USB_FINISHED.
+Owner has reconnected in response to the final cold reload request. No further
+photo requested;independent post-inverse boot/loaded baseline NOT resampled.
+275 modes0/1/2 and285/286 sends CONSUMED;never replay/reinstall/rearm them.
+
+288-290 OFFLINE INTEGRATION FIX grounded in actual physical packets: ORIGINAL
+MPR recordStillOutParam first word is object tag1d,NOT status0. Exact original
+AP357cbd0..357cbec initializes1d before calling RecordStill;API status is a
+SEPARATE return. Old writer_receipt incorrectly rejected real tag1d. Fixed
+bind now requires1d,while preserving API-status,RAW pointer,key/history/error/
+early-event checks.21 controls per Thumb/AArch64 ISA,24 original AP slices pass.
+Actual40-byte return and88-byte receipt replays cover late/early/wrong-key/error
+in each ISA. API status0 and lease/generation are EXPLICIT replay inputs;no
+SAVE_APPLIED or durability inferred. Modified process-lifetime module builds
+with5344 bytes owned BSS. SAME new module passes original Sony-kernel/libc VM,
+writer composition,20000 reads,NODELETE and UNKNOWN retention;guest status0.
+Host monitor hit known DrvFS read Errno61 AFTER guest success. Preserve failed
+host report;independent console and no remaining exact private VM process
+qualify separate post-harness verdict. NO VM or camera transaction replay.
+User requests at most one further diagnostic before real feature testing;that
+one grouped trial is now consumed. Continue native integration offline;do not
+promise a working feature or schedule another single-item diagnostic by default.
+Required remaining bindings: native event/module entry,clock-qualified pre-S2
+rolling RAW retention,retained-lease->RawInfo provenance,save/release fences and
+native default-OFF switch/whole-camera regression. Do not relabel virtual
+controller fixtures or this ordinary-RAW metadata trial as those bindings.
+
+
 270-275 CURRENT CHECKPOINT:259 paired diagnostic EXACT INVERSE COMPLETED.
 Owner reported ONE shot/reconnected.270 e3/status64 completed on qualified boot
  a0f63375-f43f-4029-88a3-342f6d637f50,AP519. Same child1037 observed terminal

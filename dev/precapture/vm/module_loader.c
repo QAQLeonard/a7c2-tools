@@ -62,6 +62,7 @@ static void writer_case(void) {
     put(notification+8,7);put(notification+12,101);
     check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==1,"early original-event fixture");
     struct pc_writer_binding binding={0,0,0x50000000,{0}};
+    put(binding.result,PC_WRITER_RECORDSTILL_OUT_TAG);
     put(binding.result+4,2);put(binding.result+8,7);put(binding.result+12,101);
     put(binding.result+16,8);put(binding.result+20,202);
     check(invoke(1,PC_MODULE_WRITER_BIND,&binding,sizeof(binding),0,0)==1,"bind actual-result fixture");

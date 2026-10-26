@@ -55,7 +55,7 @@ int precapture_writer_bind(struct pc_writer *s,const struct pc_writer_binding *b
     /* This call observes a completed original submission. Any unmatchable
      * result keeps its binding UNKNOWN;it never permits a retry or free.
      */
-    if(b->api_status||word(b->result)||b->raw_info!=s->raw_info)return unknown(s);
+    if(b->api_status||word(b->result)!=PC_WRITER_RECORDSTILL_OUT_TAG||b->raw_info!=s->raw_info)return unknown(s);
     u32 count=word(b->result+4);
     if(!count||count>4)return unknown(s);
     struct pc_writer_key keys[4];

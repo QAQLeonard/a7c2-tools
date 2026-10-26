@@ -9,10 +9,14 @@
 #define PC_WRITER_HISTORY 512u
 #define PC_WRITER_MAGIC 0x31525750u
 #define PC_WRITER_EARLY 16u
+#define PC_WRITER_RECORDSTILL_OUT_TAG 0x1du
 enum pc_writer_phase {PC_WRITER_IDLE,PC_WRITER_RESERVED,PC_WRITER_BOUND,
     PC_WRITER_ACKED,PC_WRITER_UNKNOWN};
 struct pc_writer_key {u32 media,record;};
 struct pc_writer_event {struct pc_writer_key key;u32 error;};
+/* result is the ORIGINAL MPR recordStillOutParam,not AP's normalized result.
+ * Its first word is the native object tag0x1d;api_status is separate.
+ */
 struct pc_writer_binding {int api_status;u32 reserved;wf_tick raw_info;u8 result[40];};
 struct pc_writer_view {u32 phase,generation,ticket,lease,handle,keys,ack_mask,history_count;};
 struct pc_writer {
