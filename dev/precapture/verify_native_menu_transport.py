@@ -15,26 +15,18 @@ from unicorn import arm_const as A, arm64_const as B
 from support.build import compile_shared
 from support.elf import image_loader
 from support.memory import MEM, STACK, STOP
+from support.native_menu import AP_SHA, TIMES, native_rows
 
 
-AP_SHA = '2ea02f7ecbc5bb917316fe8ef4ce5ffd87eb66efaae78ba2ce11420552df539b'
 SEND = 0x21000000
-TIMES = (5,10,20,30,40,50,60,70,80,90,100,200,300,400,500,600,700,800,900,1000)
-
-
-def native_rows(ap, descriptor):
-    # Original AP writable segment's VA/file bias is0x10000.
-    at = descriptor - 0x10000
-    count = struct.unpack_from('<I', ap, at + 0x54)[0]
-    pointer = struct.unpack_from('<Q', ap, at + 0x58)[0] - 0x10000
-    return [struct.unpack_from('<I', ap, pointer + i * 0xb8 + 0x60)[0]
-            for i in range(count)]
 
 
 def verify(zig, ap, output):
     times = native_rows(ap, 0x5a31160)
     triggers = native_rows(ap, 0x59fa790)
     assert times == list(range(20)) and triggers == [1,2,0]
+    from audit_native_menu_update import audit
+    original = audit(ap)
     result = {}
     for arch in ('thumb', 'aarch64'):
         sources = ('ap_transport.c', 'offline_codec.c', 'cp_control_state.c',
@@ -44,7 +36,8 @@ def verify(zig, ap, output):
             [Path(__file__).with_name(name) for name in sources])
         names = ('encode_setting', 'encode_native_menu_setting',
                  'precapture_cp_setting', 'precapture_target_s1_active',
-                 'precapture_ap_native_menu_setting')
+                 'precapture_ap_native_menu_setting',
+                 'encode_native_menu_snapshot', 'precapture_ap_native_menu_snapshot')
         u, symbols = image_loader(elf, arch, names)
         regs = ((A.UC_ARM_REG_R0,A.UC_ARM_REG_R1,A.UC_ARM_REG_R2,A.UC_ARM_REG_R3,
                  A.UC_ARM_REG_R4,A.UC_ARM_REG_R5) if arch == 'thumb' else
@@ -96,6 +89,35 @@ def verify(zig, ap, output):
         result[arch]=dict(native_menu_CP_button_compositions=cases,
             invalid_menus_leave_packet_unchanged=refusals,
             native_Both_is_distinct_from_donor_enum_zero=True)
+        # Compare complete On/Off snapshots against the actual original target
+        # command6c output, then apply the translated packet to compiled CP code.
+        for row in original['menu_cases']:
+            switch,duration,trigger = (row[k] for k in ('switch','time','trigger'))
+            native = bytes.fromhex(row['packet_hex'])
+            u.mem_write(MEM,struct.pack('<4I',switch,duration,trigger,0x12345678))
+            assert call(names[5],MEM,MEM+0x100,16)==16
+            packet=bytes(u.mem_read(MEM+0x100,16))
+            group,zero,command,ctx,bits,ms=struct.unpack('<BBH3I',packet)
+            assert (group,zero,command,ctx)==(5,0,0x4172,0x12345678)
+            assert (ms,bits)==(int.from_bytes(native[:2],'little'),native[2])
+            assert call(names[2],MEM+0x200,MEM+0x100,16)==1
+            assert struct.unpack('<2I',u.mem_read(MEM+0x204,8))==(bits,ms)
+            for button,native_option in ((2,1),(0x40000,2)):
+                assert call(names[3],1,bits,MEM+0x400,button,0,0)==int(
+                    switch==0 and trigger in (0,native_option))
+        snapshot_refusals=0
+        for switch,duration,trigger in ((2,14,0),(0,20,0),(0,14,3),(1,20,0),(1,14,3)):
+            u.mem_write(MEM,struct.pack('<4I',switch,duration,trigger,1))
+            u.mem_write(MEM+0x100,before)
+            assert call(names[5],MEM,MEM+0x100,16)==-22
+            assert bytes(u.mem_read(MEM+0x100,16))==before
+            snapshot_refusals+=1
+        u.mem_write(MEM,struct.pack('<4I',1,14,0,1))
+        for src,dst,capacity in ((0,MEM+0x100,16),(MEM,0,16),(MEM,MEM+0x100,15)):
+            assert call(names[5],src,dst,capacity)==-22
+            snapshot_refusals+=1
+        result[arch].update(native_complete_snapshot_original_CP_cases=len(original['menu_cases']),
+                            snapshot_refusals=snapshot_refusals)
         if arch=='aarch64':
             u.mem_map(SEND,4096)
             captured=[]
@@ -117,6 +139,29 @@ def verify(zig, ap, output):
                 assert packet==struct.pack('<BBH3I',5,0,0x4172,0x12345678,
                                             trigger if trigger else 3,500)
             result[arch]['actual_AP_marshaller_sender_boundaries']=len(captured)
+            for switch in (0,1):
+                for trigger in triggers:
+                    u.mem_write(MEM,struct.pack('<4I',0x12345678,switch,14,trigger))
+                    u.mem_write(MEM+0x200,b'\xa5'*4)
+                    for reg,value in zip(regs,(MEM,MEM+0x200,SEND)):u.reg_write(reg,value)
+                    u.reg_write(sp,STACK+0x3000);u.reg_write(lr,STOP)
+                    u.emu_start(symbols[names[6]],STOP,count=2000)
+                    assert u.reg_read(pc)==SEND
+                    assert bytes(u.mem_read(MEM+0x200,4))==b'\xa5'*4
+                    args,packet=captured[-1]
+                    assert args[0]==0x90030001 and args[2:]==[16,0,0,0]
+                    assert packet==struct.pack('<BBH3I',5,0,0x4172,0x12345678,
+                        0 if switch else (trigger or 3),0 if switch else 500)
+            result[arch]['snapshot_sender_boundaries']=6
+            for args in ((0,MEM+0x200,SEND),(MEM,0,SEND),(MEM,MEM+0x200,0)):
+                n=len(captured)
+                assert call(names[6],*args)==-22 and len(captured)==n
+            for switch,duration,trigger in ((2,14,0),(0,20,0),(0,14,3),(1,20,0)):
+                n=len(captured)
+                u.mem_write(MEM,struct.pack('<4I',1,switch,duration,trigger))
+                assert call(names[6],MEM,MEM+0x200,SEND)==-22
+                assert len(captured)==n and bytes(u.mem_read(MEM+0x200,4))==struct.pack('<I',1)
+            result[arch]['snapshot_invalid_requests_never_send']=7
     return result
 
 
@@ -130,7 +175,7 @@ def main():
         cases=verify(a.zig,ap,a.output),native_menu_visibility_or_callback_installed=False,
         actual_native_sender_executed=False,CP_applied_reply_or_physical_capture=False)
     (a.output/'report.private.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
-    print('120 target menu/CP/button compositions;3 AP sender boundaries;no camera I/O')
+    print('120 legacy +240 original-target On/Off CP cases;9 AP sender boundaries;no camera I/O')
 
 
 if __name__=='__main__':main()

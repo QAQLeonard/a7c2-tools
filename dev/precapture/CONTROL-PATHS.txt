@@ -5333,3 +5333,23 @@ Main782785641ca9f8b984940c7274b48706219e0da4 refreshed and remains an ancestor;
 product files outside this directory remain identical. Keep all consumed jobs
 and old failures retired. Current AP voice-disable baseline remains2e949786;
 never restore historicala396 over it. No release,merge or camera action.
+
+
+352-356 OFFLINE COMPLETE TARGET MENU SNAPSHOT (2026-10-26).
+The new encode_native_menu_snapshot and AP marshaller consume the complete
+native On0/Off1,time,trigger snapshot. Off clears both CP trigger and duration;
+old time/trigger-only and donor-domain APIs retain their exact22-case report.
+120 complete snapshots per ISA match ORIGINAL target command6c's time/trigger
+conversion and compiled CP/button predicates.16 invalid codec and7 AP-request
+refusals do not send. Nine AP sender boundaries STOP before the native call.
+
+Original target conversion2dfd624 reads SIX properties,not only precapture:
+120 menu cases,126 additional-field cases,6 logger-boundary refusals and24
+property notifier cases pass. Native property5c8/5c9/5ca notifier tails dispatch
+only when changed and preserve original optional mirror copy. Command6c maps
+to AP event08834001;its native sender/receiver are NOT the experimental4172
+route by assumption. Do not replace the other three fields or conflate them.
+Acquisition/release services and notification/sender APIs remain boundaries.
+Coherent snapshot acquisition,visible menu/callback wiring,CP delivery and
+active-capture cancellation/release are still unbound. Configuration OFF is
+NOT a terminal completion. No camera IO,firmware install or physical claim.

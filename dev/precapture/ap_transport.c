@@ -15,6 +15,30 @@ typedef void (*ap_sender)(u32 route, const void *request, u64 request_size,
 extern int encode_setting(const u32 *values, u8 *output, u32 capacity);
 extern int encode_shooting(const u32 *values, u8 *output, u32 capacity);
 extern int encode_native_menu_setting(const u32 *values, u8 *output, u32 capacity);
+extern int encode_native_menu_snapshot(const u32 *values, u8 *output, u32 capacity);
+
+/* Complete target request:context,native switch,time,trigger. Caller owns
+ * serialization/snapshot acquisition and loaded sender lifetime. This does
+ * not stop an active capture or acknowledge native cancellation/completion.
+ */
+int precapture_ap_native_menu_snapshot(const u32 *request, u32 *result,
+                                       ap_sender sender) {
+    u32 values[4];
+    u8 packet[16];
+    if (!request || !result || !sender)
+        return -22;
+    values[0] = request[1];
+    values[1] = request[2];
+    values[2] = request[3];
+    values[3] = request[0];
+    if (encode_native_menu_snapshot(values, packet, sizeof(packet)) != sizeof(packet)) {
+        *result = 1;
+        return -22;
+    }
+    sender(0x90030001u, packet, sizeof(packet), 0, (void *)0, 0);
+    *result = 0; /* Submission only; no CP-applied or release receipt. */
+    return 0;
+}
 
 /* Target menu values, with no donor-domain selector. Caller still owns the
  * actual loaded sender, serialized menu callback and completion lifetime.

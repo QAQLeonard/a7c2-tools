@@ -32,6 +32,20 @@ int encode_native_menu_setting(const u32 *input,u8 *out,u32 capacity) {
     word(out+12,milliseconds[input[0]]);
     return 16;
 }
+/* Complete serialized target snapshot: On(0)/Off(1),time,trigger,context.
+ * A caller must acquire a coherent native snapshot; separate property-change
+ * notifications are not three independent setting requests. Off clears BOTH
+ * CP fields,matching the original target command6c conversion. This is only
+ * configuration:it does not assert that an active capture drained/released.
+ */
+int encode_native_menu_snapshot(const u32 *input,u8 *out,u32 capacity) {
+    if(!input||!out||capacity<16||input[0]>1||input[1]>=20||input[2]>2)return -22;
+    u32 off=input[0],duration=input[1],trigger=input[2],context=input[3];
+    header(out,0x4172,context);
+    word(out+8,off?0:(trigger?trigger:3u));
+    word(out+12,off?0:milliseconds[duration]);
+    return 16;
+}
 /* input: native ON(0)/OFF(1) enum, prohibited(0/1), context. */
 int encode_shooting(const u32 *input,u8 *out,u32 capacity) {
     if(!input||!out||capacity<12||input[0]>=2||input[1]>=2)return -22;

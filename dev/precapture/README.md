@@ -1,5 +1,24 @@
 # A7C II pre-capture research
 
+352-356 OFFLINE COMPLETE TARGET MENU SNAPSHOT (2026-10-26).
+The new encode_native_menu_snapshot and AP marshaller consume the complete
+native On0/Off1,time,trigger snapshot. Off clears both CP trigger and duration;
+old time/trigger-only and donor-domain APIs retain their exact22-case report.
+120 complete snapshots per ISA match ORIGINAL target command6c's time/trigger
+conversion and compiled CP/button predicates.16 invalid codec and7 AP-request
+refusals do not send. Nine AP sender boundaries STOP before the native call.
+
+Original target conversion2dfd624 reads SIX properties,not only precapture:
+120 menu cases,126 additional-field cases,6 logger-boundary refusals and24
+property notifier cases pass. Native property5c8/5c9/5ca notifier tails dispatch
+only when changed and preserve original optional mirror copy. Command6c maps
+to AP event08834001;its native sender/receiver are NOT the experimental4172
+route by assumption. Do not replace the other three fields or conflate them.
+Acquisition/release services and notification/sender APIs remain boundaries.
+Coherent snapshot acquisition,visible menu/callback wiring,CP delivery and
+active-capture cancellation/release are still unbound. Configuration OFF is
+NOT a terminal completion. No camera IO,firmware install or physical claim.
+
 319-349 OFFLINE INTEGRATION CHECKPOINT (2026-10-26).
 The original retention owner now receives20 actual MBF56 callback jobs across
 three rolling/full/cancel/restore/rearm scenarios. Native S2 reference update,
