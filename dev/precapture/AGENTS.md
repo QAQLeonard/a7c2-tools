@@ -4,6 +4,23 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+CURRENT PHYSICAL STATE:259 PAIRED DIAGNOSTIC INSTALLED. Owner explicitly said
+'开始，85%' for13 windows421 bytes,its exact inverse and vendor reload prep.
+Fresh current sources and3 body-bound backups passed. Native mode1 completed
+phase9/status0/writes13/rollback0,CP inode47 and Liro inode59,sizes unchanged.
+Complete AP/CP/Liro host reads match exact target,AP unchanged;owned files
+cleaned. Original WBI inspect sawmode2;one drop/mode0 preparation succeeded.
+USB_FINISHED. Mode1 intent is CONSUMED;NEVER reinstall/replay it.
+CP file target18c87240a6787f9df935a1b6f588d5f4a18f2e41b835fae07711d057704b81fa.
+Liro file targetbf9972e542338d1bef7624994e23c3771ac50351ebf6ff2e664d81a57a97f28a.
+APa396246e... unchanged. No CP arm/result or shot occurred during install.
+The owner NOW reports complete cold reload,normal viewfinder/playback and USB
+reconnected;confirmation is in at260. This is not yet independent new-boot or
+loaded-code verification. NEXT:fresh260 epoch/readers,then ONE status64 arm,
+then owner ONE RAW and same-boot result+AP logs. Do not execute old synthetic
+templates or request a shot before loaded-call admission. Default OFF.
+Paired inverse mode2 remains authorized but unexecuted;retain baseline backups.
+
 Latest253-259 checkpoint: the AP binary log collection path is PHYSICALLY
 working. NEW255 collector read ONLY405000000..405777fff with PROT_READ after
 fresh model16,/proc/osal/ulogio bounds,/proc/iomem System RAM and devmem1:1

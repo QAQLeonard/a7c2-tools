@@ -4,11 +4,11 @@ This branch does **not** implement working camera pre-capture. This audit
 identifies original code that can inform an implementation; it generates
 private evidence and never connects to or modifies a camera.
 
-Latest physical milestone:241 task134 reference roundtrip passed;230 inverse
-restored the accepted baseline and the owner confirmed normal cold-reload use.
-Phase245 then read only AP menu/slot state:Off/500ms/Both,writer delegate occupied.
-Its exact remaining-stage cleanup completed without replay;USB_FINISHED and
-AP/CP/drivers unchanged. No integrated pre-capture candidate has been installed.
+Latest physical milestone:paired259 identity diagnostic installed,13 writes,
+phase9/status0/full CP+Liro readback,AP unchanged. Original WBI drop/mode0,
+exact cleanup and USB exit passed. Owner reports cold reload and normal
+viewfinder/playback,then reconnected. Fresh epoch/loaded qualification next;
+no arm/result or shot yet. This remains a diagnostic,not working pre-capture.
 The public audit command below remains offline;later checkpoints preserve the
 earlier original-default and fixed-pointer/count physical experiments.
 
@@ -5128,3 +5128,20 @@ not run these templates on the camera. After approved paired write/cold reload,
 refresh actual source/epoch/loaded-call evidence before one arm,then one shot/
 same-boot result plus AP log collection;finally paired inverse and reload check.
 No new shot/restart instruction issued before installation completes.
+
+259 PHYSICAL INSTALLATION COMPLETE:owner explicitly approved '开始，85%' for
+this exact13-window421-byte CP/Liro diagnostic,its inverse and vendor reload
+preparation. Current power is OWNER-REPORTED85percent,not a measured telemetry
+sample. Approval/source/artifact pins mirrored3 copies. One new mode1 intent
+completed phase9/status0/writes13/rollback0. CP inode47/Liro inode59 and complete
+sizes unchanged. Full AP/CP/Liro reads match exact targets;AP unchanged.
+CP target18c87240a6787f9df935a1b6f588d5f4a18f2e41b835fae07711d057704b81fa;
+Liro targetbf9972e542338d1bef7624994e23c3771ac50351ebf6ff2e664d81a57a97f28a.
+Original WBI inspect sawimage_mode2,*wbi4;after program readback,ONE vendor
+drop/mode0 preparation returned verifiedmode0/fresh drop marker. Exact own-file
+cleanup and USB_FINISHED passed. Mode1 is CONSUMED;never reinstall/replay it.
+No arm/result/shot occurred during installation. Default OFF on fresh load.
+Owner now confirms complete cold reload,normal viewfinder/playback and USB
+reconnected. at260 records this;actual fresh boot/loaded qualification is next,
+before any arm or shot. Do not execute earlier synthetic clients. Paired inverse
+is authorized for after this diagnostic,but has NOT run. Preserve baseline.

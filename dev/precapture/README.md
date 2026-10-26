@@ -10,6 +10,14 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The paired259 identity diagnostic is installed and fully read back.** After
+the owner's85percent power/write approval,all13 windows completed,status0.
+CP/Liro inodes and sizes are preserved,AP is unchanged,and vendor retained-image
+drop/mode0 preparation,temporary cleanup and USB exit completed. The owner
+reports complete cold reload and normal viewfinder/playback,then USB reconnected.
+Fresh boot/loaded-source qualification is next;no arm or trial shot has run.
+The diagnostic defaults OFF. It does not implement working pre-capture.
+
 **The actual AP binary log reader passed on the camera.** It collected two
 7.47MiB samples from the fixed native log RAM range without CP sends,filter
 changes,freezing or firmware writes. Mapping/FDs and temporary files are cleaned;
@@ -22,8 +30,7 @@ Liro frame-counter/parameter/index in one proposed ordinary-RAW trial. Twelve
 new CP/ABI cases,256 modes,native mapper/bootstrap,13 ring-parser cases and19
 paired transaction models pass. Actual paired mode0 also passed with **zero
 program writes**,full file readback and three body-bound source backups.
-No candidate has been installed and no shot/restart is requested yet. Current
-power and approval for this exact candidate are still needed before writing.
+That preparation checkpoint is now superseded by the installed state above.
 Status64 arm/result clients have209 model controls each,but retain synthetic
 epoch facts;fresh post-reload qualification is required before a real send.
 This diagnostic does not enable pre-capture or establish delayed RAW ownership.
