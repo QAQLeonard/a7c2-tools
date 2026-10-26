@@ -5249,3 +5249,49 @@ Required remaining bindings: native event/module entry,clock-qualified pre-S2
 rolling RAW retention,retained-lease->RawInfo provenance,save/release fences and
 native default-OFF switch/whole-camera regression. Do not relabel virtual
 controller fixtures or this ordinary-RAW metadata trial as those bindings.
+
+291-302 CURRENT BODY BASELINE HAS CHANGED: VOICE CLEANUP COMPLETE.
+User explicitly reiterated removal. Existing desktop voice workflow from
+P:/a7c2-fl23/publication/screenreader-space-work was reused. Twenty actual
+voice resources300564856 bytes were backed up and verified in3 copies before
+writes.292 disable-r2 applied9 AP windows150 bytes(83 changed),voice OFF settings
+and gray menus;complete AP/CP/name readback,loaded original/direct checks,
+vendor reload prep and USB finish passed. Owner cold reload/reconnect reported.
+Later292 mode0 inventory returned-22 on first file,NO audio deletion occurred.
+295 exact readonly fstat discovered ORIGINAL file uid57285/gid1000,nlink1,
+regular mode100644. Old resourceworker incorrectly required root ownership.
+Also fixed x86 flags:target NOFOLLOW8000,CLOEXEC80000,DIRECTORY4000;10000 is
+O_DIRECT. Preserve type/link/size/whole digest/fixed paths/loaded guards.
+Existing known complete mode0 refusal/temporary files accounted+cleaned;no
+old write replay. Intermediate recovery parser KeyError'euid' occurred BEFORE
+new native intent;its fresh successor used parsed root_verified+raw PID.
+297 fresh resource-only job deleted all10 audio BINs,kept10 indexes,verified
+loaded9 guards on every operation,returned/usr RO after each mutation,cleaned
+all owned files and USB_FINISHED. No AF/shutter audio removal,no CP edits.
+299 readonly statfs:available319870976 bytes(305.052734375MiB),freed296870912
+bytes(283.1181640625MiB),English audio open-2,index fstat0.Original voice archives
+retained;do NOT automatically restore speech or consume space without inventory.
+NEW AP exact target2e949786388a6b89d00b581fad19ef7d55240053b0bd2cb6c3348542f36d12e3,
+CP583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97.
+Olda396...AP evidence is historical;old operator fingerprints must not be used
+to overwrite voice-disable edits. All292/295/297/299 intents CONSUMED.
+Desktop fix committed72d5dee,only3 owned code/test files;other session edits
+preserved.23 native-resource/workflow tests and55 cleanup/probe tests passed.
+Bilingual voice additions remain in pre-existing modified docs,not packaged.
+
+CP native integration OFFLINE:accepted58389855 source tag and first-setting
+initialization now run in serialized S1 queue ONLY after valid config+owner
+layout.Queries/enable-only/normal traffic cannot initialize;fresh96-byte state
+stays OFF.13 original-accessor/first-config cases pass;legacy ABI4 linked5796-
+byte module135 boundary cases pass. This still has NO admitted code placement.
+Full module exceeds1148-byte rodata tail;voice DISK does not automatically map
+CP executable RAM. Retiredbootstrap6 remains prohibited.
+Original full-Frame addref36bd50 now executes BEFORE the retained-queue handoff,
+then same holder/Frame/RAW ID pass native parameter generation,MBF57/task137,
+processing job and MBF58/task138. Actual virtual Frame drop36bdf4 from366dd8
+changes2->1,leaving retained Frame alive and native locks/IRQ restored.Four
+compositions plus2 negatives pass.No successful ref increment/OS return is
+supplied. Initial Frame count1/task contexts/logger mask/mode13 are explicit
+fixtures;RAW ownership/pixels/exposure/processing service/writer are unproven.
+Do NOT interpret the old holder-recycle callback as actual queued image work.
+Current feature is STILL INCOMPLETE;do not request more one-item photo trials.
