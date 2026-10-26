@@ -1,5 +1,25 @@
 # Pre-capture research
 
+
+260-269 PHYSICAL POST-RELOAD + IDENTITY ARM COMPLETE. Owner cold reload and
+normal viewfinder/playback confirmed;new boot a0f63375-f43f-4029-88a3-342f6d637f50,
+AP519 independently observed.261-268 readers completed in ONE service session;
+actual kernel roots/module sections/sender/state qualified,AP sampled at both
+ends,CP/drivers unchanged,exact cleanup and USB_FINISHED. Unchanged reader
+controls retained by source equality. Offline overflow nonce/compiler and
+source-binding fixes were preserved before device execution;no failed sends.
+Fresh269 child passed209 cases,unchanged kernel/launcher proof source-matched.
+ONE e2/status64 arm completed. Initial pre-exec observation was UNKNOWN;only
+same child914 observed again,NEVER respawned/rearmed. Child now ABSENT;392
+journal records show one completed request/release and native own-state inverse.
+ARM words=[1,4059952024,0],actual loaded call=f1fdf398 exactly matches candidate.
+Dedicated frame-identity decoder passed. All owned files cleaned,source rereads
+unchanged,USB_FINISHED.269 budget CONSUMED. Candidate remains installed,armed
+for ONE ordinary RAW. No shot/result/log collection yet;no working pre-capture.
+NEXT owner unplug USB,ONE normal single RAW,wait card lamp off,playback check,
+reconnect SAME boot without power cycle.Then fresh270 result + AP log capture;
+paired259 exact inverse remains authorized and unexecuted.
+
 Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
