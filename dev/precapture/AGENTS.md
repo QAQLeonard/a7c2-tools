@@ -1,5 +1,44 @@
 # Pre-capture research
 
+319-349 OFFLINE INTEGRATION CHECKPOINT (2026-10-26).
+The original retention owner now receives20 actual MBF56 callback jobs across
+three rolling/full/cancel/restore/rearm scenarios. Native S2 reference update,
+lock/getter,frame stores and three-entry reference-history copy/clear execute;
+physical buttons,clock samples,frames and RTOS actors remain explicit inputs.
+No processing/writer completion or pixel release is supplied. Queue idle and
+policy restoration do NOT prove no old frame can arrive or all RAW is freed.
+
+Target-menu AP marshalling has its OWN encoder:Both0->CP bits3,Half1->1,AF2->2.
+Keep donor-domain encode_setting unchanged.120 target-menu/CP/button cases and
+three AP sender boundaries pass;legacy22 sender cases pass. No actual sender,
+visible-menu callback or camera setting application has been installed.
+
+Native queue unsigned timestamp comparison has conditional early-clock/wrap
+counterexamples. The offline single-instruction modular candidate passes12
+original queue cases on two engines. Continuous shared clock and ages<2^31
+are prerequisites;this is NOT a reproduced physical fault or clock-reset fix.
+
+A5652-byte full ABI4 CP module now has six near entry gates;direct branches to
+high code were out of range and were rejected. Gate absence/bad publication
+returns to original displaced paths,retaining registers,SP,LR and APSR in12
+cases. The SAME private17-window7122-byte integration candidate runs original
+bootstrap copying,whole BSS clear,whole runtime MMU construction,then135 entry
+cases. Four boot variants and23 guard refusals pass. No hardware poll/cache/
+MMU control,file-tail transfer,live high-region ownership or camera boot is
+proved. Candidate starts OFF;it is NOT installed,not full pre-capture and not
+permission for another old diagnostic. AP menu wiring,actual exposure/RAW
+lifetimes,matched save/cancel terminal evidence and full physical regression
+remain required. No USB/query/upload/firmware/settings/capture occurred here.
+
+Shared native_handoff/high_runtime_model/arm_page_tables models retain old
+CLI compatibility exports;exact reports and135 legacy cases match. Inherited
+identity_pair_worker one/two-program edits are preserved,not newly qualified.
+Main782785641ca9f8b984940c7274b48706219e0da4 refreshed and remains an ancestor;
+product files outside this directory remain identical. Keep all consumed jobs
+and old failures retired. Current AP voice-disable baseline remains2e949786;
+never restore historicala396 over it. No release,merge or camera action.
+
+
 
 291-302 CURRENT BODY BASELINE HAS CHANGED: VOICE CLEANUP COMPLETE.
 User explicitly reiterated removal. Existing desktop voice workflow from

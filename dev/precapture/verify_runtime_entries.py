@@ -15,14 +15,19 @@ from elftools.elf.elffile import ELFFile
 from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
-    UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R8,
-    UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R12, UC_ARM_REG_SP,
+    UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8,
+    UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11, UC_ARM_REG_R12, UC_ARM_REG_SP,
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR)
 from support.cp_owner import original_owner_fixture
 from verify_entry_hooks import BASE, ROOT, MASTER, CONTROLLER, SEND, POST, REPLY, FREE, DISPATCH
 from support.elf import image_loader, codegen_flags
 from support.memory import MEM, STACK, STOP
+from support.runtime_entry_veneers import guarded_veneers
 from verify_runtime_state import TAGS, BYTES
+
+ENTRY_TAGS = {**TAGS,
+    '583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97':
+        (0x58389855,0x1209fa0)}
 
 PAGE, MESSAGE, PARAMS = 0x10a000, MEM + 0x600, MEM + 0x1000
 DEBUG, REFERENCE_END, ENQUEUE = 0x1a533a4, BASE + 0x3ad576, BASE + 0x407f1c
@@ -38,14 +43,24 @@ def main():
     p.add_argument('--cp', type=Path, required=True)
     p.add_argument('--zig', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--payload-address', type=lambda value:int(value,0),
+        choices=(PAGE,0x1b86000),default=PAGE,
+        help='Offline link/execute address only; neither address grants camera storage')
+    p.add_argument('--boot-candidate',type=Path,
+        help='Use the SAME privately built image through native boot/copy/clear/MMU before entry cases')
     p.add_argument('--include-release-observer', action='store_true',
         help='Two-page ABI4 offline build with matched CAP observation handshake')
     a = p.parse_args()
+    payload_base=a.payload_address
+    if payload_base!=PAGE and not a.include_release_observer:
+        raise ValueError('High integration uses the complete ABI4 release-observer module')
+    if a.boot_candidate and (payload_base!=0x1b86000 or not a.include_release_observer):
+        raise ValueError('Boot composition requires the complete high ABI4 module')
     cp = a.cp.read_bytes()
     digest = hashlib.sha256(cp).hexdigest()
-    if digest not in TAGS:
+    if digest not in ENTRY_TAGS:
         raise ValueError('Unsupported complete CP source')
-    tag, runtime = TAGS[digest]
+    tag, runtime = ENTRY_TAGS[digest]
     state = runtime + 16
     # The tagged status reply makes the base ABI3 payload exceed one page.
     # Both builds need two explicit pages; CAP observation is independent.
@@ -59,7 +74,7 @@ def main():
     script.write_text('SECTIONS { . = 0x10000; .dynsym : { *(.dynsym) } '
         '.gnu.hash : { *(.gnu.hash) } .hash : { *(.hash) } .dynstr : { *(.dynstr) } '
         '.ARM.exidx : { *(.ARM.exidx*) } .dynamic : { *(.dynamic) } '
-        '. = 0x10a000; .text : { *(.text*) } '
+        f'. = {payload_base:#x}; .text : {{ *(.text*) }} '
         '.rodata : { *(.rodata*) } precapture_payload_end = .; '
         f'precapture_code_pages = {pages}; precapture_keep_look_prefix = {keep_looks}; '
         '}\n', encoding='ascii')
@@ -72,6 +87,9 @@ def main():
         'precapture_hook_queue', 'precapture_hook_replay', 'precapture_hook_button',
         'precapture_hook_frame', 'precapture_hook_reference', 'precapture_runtime_retention')
     roots = (*names, 'precapture_target_low_unmap')
+    if payload_base!=PAGE:
+        source_names.remove('cp_bootstrap_mapping_guard.c')
+        roots=names
     if a.include_release_observer:
         source_names += ['cp_release_observer.c', 'cp_release_binding.c', 'cp_release_hook.S']
         names += ('precapture_hook_release', 'precapture_release_query_build')
@@ -97,21 +115,34 @@ def main():
         image = ELFFile(stream)
         payload_end = next(s['st_value'] for s in image.get_section_by_name('.symtab').iter_symbols()
                            if s.name == 'precapture_payload_end')
-        assert payload_end <= PAGE + pages * 4096, f'Full linked payload does not fit: {payload_end - PAGE} bytes'
+        assert payload_end <= payload_base + pages * 4096, f'Full linked payload does not fit: {payload_end - payload_base} bytes'
         assert not any(s['sh_size'] for s in image.iter_sections() if s.name in ('.data', '.bss', '.got', '.got.plt'))
         sections = {s.name: s['sh_size'] for s in image.iter_sections() if s.name in ('.text', '.rodata')}
     u, symbols = image_loader(elf, 'thumb', names)
+    boot_composition=None
+    if a.boot_candidate:
+        from support.high_runtime_model import boot
+        d=json.loads((a.boot_candidate/'candidate.private.json').read_text())
+        raw=(a.boot_candidate/'candidate-cp.private.bin').read_bytes()
+        payload=(a.boot_candidate/'payload.private.bin').read_bytes()
+        assert d['source_sha256']==digest and hashlib.sha256(raw).hexdigest()==d['target_sha256']
+        assert payload==bytes(u.mem_read(payload_base,payload_end-payload_base))
+        u,boot_composition=boot(raw,payload,d)
+        for at,size in ((MEM,4096),(STACK,0x4000)):
+            u.mem_map(at,size)
     # Do not overwrite the ELF's low page with the original CP prefix zeros.
     end = (BASE + len(cp) + 4095) & ~4095
-    for start, stop in ((BASE, PAGE), (PAGE + pages * 4096, end)):
-        u.mem_map(start, stop - start)
-        u.mem_write(start, cp[start - BASE:min(stop - BASE, len(cp))])
-    u.mem_map(ROOT & ~4095, 0x2000)
-    u.mem_map(MASTER & ~4095, 0x2000)
-    u.mem_map(PARAMS, 0x2000)
-    u.mem_map(0x1a44000, 0x2000)
-    u.mem_map(0x1a3a000, 0x1000)
-    u.mem_map(0x1733000, 0x2000)  # Native a25e34 core metadata, synthetic only.
+    source_regions=((BASE,payload_base),(payload_base+pages*4096,end)) if payload_base<end else ((BASE,end),)
+    if not a.boot_candidate:
+        for start, stop in source_regions:
+            u.mem_map(start, stop - start)
+            u.mem_write(start, cp[start - BASE:min(stop - BASE, len(cp))])
+    def reserve(at,size):
+        if not any(begin<=at and at+size-1<=end for begin,end,_ in u.mem_regions()):
+            u.mem_map(at,size)
+    for at,size in ((ROOT&~4095,0x2000),(MASTER&~4095,0x2000),
+            (PARAMS,0x2000),(0x1a44000,0x2000),(0x1a3a000,0x1000),(0x1733000,0x2000)):
+        reserve(at,size) # Native a25e34 core metadata remains synthetic.
     fixture = original_owner_fixture(cp, ROOT)
     ks = Ks(KS_ARCH_ARM, KS_MODE_THUMB)
     patch_sites = [(0x3ae6f4, 'bl', 'precapture_hook_queue', f'bl {DISPATCH:#x}'),
@@ -119,18 +150,40 @@ def main():
         (0x3ad304, 'b.w', 'precapture_hook_button', 'ldrb.w r2,[r10,#0xf1]'),
         (0xa0612a, 'bl', 'precapture_hook_frame', f'bl {BASE + 0xa2f0fa:#x}'),
         (0x3ad55a, 'b.w', 'precapture_hook_reference', 'ldrb.w r0,[r0,#0xf1]')]
+    veneer_rows=[]
+    high_ready,high_digest=0x10c6ffc,0
+    if payload_base!=PAGE:
+        from support.high_runtime_layout import digest as code_digest
+        high_digest=code_digest(bytes(u.mem_read(payload_base,payload_end-payload_base)))
+        targets={name:symbols['precapture_hook_'+name] for name in
+            ('queue','replay','button','frame','reference','release')}
+        gate_base=high_ready-0x140
+        gates,veneer_rows=guarded_veneers(gate_base,targets,high_ready,high_digest)
+        assert gate_base+len(gates)<=high_ready
+        assert not any(cp[gate_base-BASE:gate_base-BASE+len(gates)])
+        if a.boot_candidate:assert bytes(u.mem_read(gate_base,len(gates)))==gates
+        else:u.mem_write(gate_base,gates)
+        (a.output/'entry-gates.private.bin').write_bytes(gates)
+        if a.boot_candidate:assert bytes(u.mem_read(high_ready,4))==words(high_digest)
+        else:u.mem_write(high_ready,words(high_digest)) # Explicit publication fixture.
+    def hook_target(symbol):
+        destination=symbols[symbol]
+        if payload_base==PAGE:return destination&~1
+        return int(next(row['address'] for row in veneer_rows if row['symbol']==symbol),16)
     for offset, opcode, symbol, original in patch_sites:
         at = BASE + offset
         assert cp[offset:offset + 4] == bytes(ks.asm(original, addr=at)[0])
-        patch = bytes(ks.asm(f'{opcode} {symbols[symbol] & ~1:#x}', addr=at)[0])
+        patch = bytes(ks.asm(f'{opcode} {hook_target(symbol):#x}', addr=at)[0])
         assert len(patch) == 4
-        u.mem_write(at, patch)
+        if a.boot_candidate:assert bytes(u.mem_read(at,len(patch)))==patch
+        else:u.mem_write(at, patch)
     if a.include_release_observer:
         at = BASE + 0x35113a
         assert cp[0x35113a:0x35113e] == bytes(ks.asm('bl 0xbec02a', addr=at)[0])
-        patch = bytes(ks.asm(f"bl {symbols['precapture_hook_release'] & ~1:#x}", addr=at)[0])
+        patch = bytes(ks.asm(f"bl {hook_target('precapture_hook_release'):#x}", addr=at)[0])
         assert len(patch) == 4
-        u.mem_write(at, patch)
+        if a.boot_candidate:assert bytes(u.mem_read(at,len(patch)))==patch
+        else:u.mem_write(at, patch)
     boundaries, stops = [], set()
     def trace(cpu, at, size, user):
         if at in stops:
@@ -160,6 +213,36 @@ def main():
             result = run(symbols[names[0]], (STOP,), [(UC_ARM_REG_R0, runtime),
                 (UC_ARM_REG_R1, tag), (UC_ARM_REG_SP, STACK + 0x3000), (UC_ARM_REG_LR, STOP | 1)])
             assert result['args'][0] == 0
+    gate_cases=[]
+    if payload_base!=PAGE:
+        fallbacks=(DISPATCH,BASE+0xa18126,BASE+0x3ad308,BASE+0xa2f0fa,
+                   BASE+0x3ad55e,BASE+0xae402a)
+        originals=(UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
+            UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,
+            UC_ARM_REG_R8,UC_ARM_REG_R9,UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12)
+        for publication in (0,high_digest^1):
+            for row,expected in zip(veneer_rows,fallbacks):
+                u.mem_write(high_ready,words(publication));u.mem_write(MEM,words(0x12345678))
+                u.mem_write(DEBUG+0xf1,b'\x41')
+                before=[0xc1000000+i for i in range(13)]
+                before[0]=DEBUG;before[8]=MEM;before[10]=DEBUG
+                for reg,value in zip(originals,before):u.reg_write(reg,value)
+                result=run(int(row['address'],16)|1,
+                    (expected,symbols[row['symbol']]&~1),
+                    ((UC_ARM_REG_SP,STACK+0x3000),(UC_ARM_REG_LR,STOP|1),
+                     (UC_ARM_REG_CPSR,0xa80f0013)))
+                assert result['at']==expected
+                after=list(before)
+                if row['symbol'].endswith('replay'):after[0]=0x12345678
+                if row['symbol'].endswith('button'):after[2]=0x41
+                if row['symbol'].endswith('reference'):after[0]=0x41
+                assert [u.reg_read(reg) for reg in originals]==after
+                assert u.reg_read(UC_ARM_REG_SP)==STACK+0x3000
+                assert u.reg_read(UC_ARM_REG_LR)==STOP|1
+                assert u.reg_read(UC_ARM_REG_CPSR)&0xf8000000==0xa8000000
+                gate_cases.append(dict(symbol=row['symbol'],publication=publication,
+                    native_fallback_without_high_execution=True,registers_SP_LR_APSR_preserved=True))
+        u.mem_write(high_ready,words(high_digest))
     # Original pure constructors supply the callback owner and actual queue
     # layout. They do not create an RTOS task or an image buffer in this test.
     run((BASE + 0xa05d8e) | 1, (), [(UC_ARM_REG_SP, STACK + 0x3000),
@@ -743,7 +826,7 @@ def main():
         # Every OS query/post/enqueue remains a boundary; the encoded outputs
         # are independent subsequent inputs, never successful OS stubs.
         from verify_release_observer import native_objects
-        u.mem_map(0x1a23000,4096)
+        reserve(0x1a23000,4096)
         root_bytes=bytearray(native_objects(cp));struct.pack_into('<I',root_bytes,0x2a0,4)
         u.mem_write(0x1a2332c,bytes(root_bytes))
         waiting_release()
@@ -761,8 +844,11 @@ def main():
         cases.append(dict(kind='encoded-CAP-observation-through-S1-to-retention-job',OS_delivery_executed=False))
     report = dict(schema='OFFLINE_LINKED_RUNTIME_ENTRIES/1', cp_sha256=digest,
         camera_io=False, firmware_candidate_written=False, runtime=hex(runtime), state=hex(state),
-        payload_page=hex(PAGE), payload_bytes=payload_end - PAGE, payload_sections=sections,
+        payload_page=hex(payload_base), payload_bytes=payload_end - payload_base, payload_sections=sections,
         code_pages=pages, preserves_existing_look_prefix=bool(keep_looks),
+        entry_veneers=veneer_rows,
+        loader_publication_gate_cases=gate_cases,high_code_digest=high_digest,
+        same_candidate_native_boot_composition=boot_composition,
         release_observer_included=a.include_release_observer, S1_phase5_consumer_integrated=a.include_release_observer,
         runtime_ABI=4 if a.include_release_observer else 3,
         LTO=True, explicit_retained_roots=roots,
@@ -773,7 +859,7 @@ def main():
             'Settings are accepted only while fully disabled; enable requires an active configured trigger',
             'Live RAM, sensor acquisition, bounded RAW retention, saving and restoration remain untested'])
     (a.output / 'runtime-entries.private.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    print(f'All target entry modules linked: {payload_end - PAGE} bytes; {len(cases)} native boundary cases passed.')
+    print(f'All target entry modules linked: {payload_end - payload_base} bytes; {len(cases)} native boundary cases passed.')
 
 
 if __name__ == '__main__':
