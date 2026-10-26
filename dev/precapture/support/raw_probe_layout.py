@@ -44,6 +44,15 @@ def build(original,current,component,*,profile='retired-lease'):
         row=0xdab5bc
         if current[row:row+40]!=original[row:row+40] or struct.unpack_from('<10I',original,row)!=(0,0,0xb435a3,14,0x2000,0x2c12000,0,0,3,4):
             raise ValueError('Task134 source descriptor differs')
+    elif profile=='frame-identity':
+        call_site,callee=0x38fbe6,0xa12082
+        entry_name,prepare_name='precapture_identity_record','precapture_identity_prepare'
+        magic,status=0x36545250,0x64
+        # Original caller keeps the full Frame in R4 here;the bridge reads
+        # that R4 from the existing wrapper's outer save slot. Qualify both
+        # the entry and actual immediate metadata writer call on this source.
+        if current[0x38f814:0x38f82a]!=original[0x38f814:0x38f82a] or current[0x38fbd8:0x38fbf8]!=original[0x38fbd8:0x38fbf8]:
+            raise ValueError('Original CP-Liro handoff caller differs')
     else:raise ValueError('Unknown bounded offline layout profile')
     if (hashlib.sha256(original).hexdigest()!=SPECS['a7c2-2.01']['sha256'] or
         hashlib.sha256(current).hexdigest()!='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'):

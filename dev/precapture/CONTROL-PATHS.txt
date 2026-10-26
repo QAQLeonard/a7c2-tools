@@ -5037,3 +5037,94 @@ No change to the prior VM-tested module,capture controller or source-equal
 Before any future shooting trial qualify actual binary-recorder state/export
 and combined CP/Liro/AP observation,then prepare the full candidate/inverse.
 No camera write,shot or restart requested in252.
+
+Phases253-255: AP binary log reader implemented and physically completed.
+ap_log_snapshot.c uses only fixed Linux syscalls. Model16 is read from a
+readable mapped AP cell;current /proc/osal/ulogio must match base405000000,
+size778000,and /proc/iomem must cover the whole span as System RAM. /dev/mem
+must stat as char1:1;map is shared/PROT_READ only. Two copies into OWN BSS,
+unmap/close,second status/boot check,result fsync/close and separate receipt.
+No Sony API,CP,DMA,ioctl,thread,signal,logger freeze/filter or original RAM write.
+Physical253/254 refused-84 at model parsing BEFORE opening/mapping devmem.
+254 retained actual AP maps,showing a native ---p file-mapping gap. The reader
+incorrectly rejected that unreadable mapping.255 skips unreadable entries,
+retains exact readable model-cell coverage and original ELF path suffix logic.
+All prior outcomes/files retained;no intent replay.26 final models pass.
+Model setup initially mapped4,000 BSS pages one by one;test process ONLY was
+stopped and its loader coalesced the SAME page union/bytes/relocations. No
+native/device operation was involved in that host-test optimization.
+
+Physical255 status0/phase4,AP518,bootac6b9ed4-b49e-4176-91a6-dd0dcb13f6cf.
+Both7,831,552-byte samples obtained;they differ856 bytes and are NOT globally
+coherent. The16,220,296-byte result and48-byte close receipt match exactly.
+Mapping/FD ownership resolved,owned files cleaned,AP/CP/ulogio source rereads
+unchanged,USB_FINISHED;3 output/source mirrors verified. Liro/PCID patch is
+NOT installed,so zero PCID records is expected and not a failed RAW trial.
+Actual ULOG4.0 header88 subsystems,276 areas. Original Liro subsystem3 groups1
+and3 each have one MP Liro Start record;group2 is valid/empty at this baseline.
+Selected group2 span131156 bytes,including48-byte RBUF header. Native ring
+control and text record sizes match original source. native_log_ring.py decodes
+selected counters/record chains,including wrapped headers/payloads;13 tests
+cover wraps,wrong cursors/count/extent and invalid identity fields. Different
+unrelated rings are allowed changing metadata;that is not proof of selected
+coherence. Matching two samples is never a native completion or lease fence.
+
+Phases257/258: actual persistent mount metadata,READ ONLY.
+First257 open /proc/mounts returned known-40 under NOFOLLOW because this is a
+symlink. No mount or setting change. Separate258 uses canonical /proc/self/
+mounts and passes. /system is nflasha3 VFAT RW; /cp is nflasha8 VFAT RW;both
+sync/noatime/nodiratime. /usr is nflasha15 ext2 RO. This confirms ordinary
+in-place file transactions for the proposed pair need no /usr remount or raw
+partition writer. Both readers12 controls,close receipts,cleanup,unchanged
+three sources and USB_FINISHED. Old intents remain consumed.
+
+Phase256 +259: concrete combined identity witness/candidate/inverse,UNINSTALLED.
+CP38fbe6 originally callsa12082 with R4=Frame,R0=Liro-input+42f,R1=6. New
+wrapper ALWAYS executes that original metadata writer first. Existing28-byte
+wrapper keeps all original registers/APSR;its owned-payload assembly bridge
+loads original R4 from SP+24 and tail-calls the observer.166-byte payload uses
+only the admitted tail/page geometry;24-byte journal stays before BSS. CAS
+consumes ARM once,then observesFrame208/5adc and rechecks208. No RAW owner,pin,
+free,allocation or pixel access. Source/native metadata helper and its own
+original bzero execute in tests;no successful Sony-service return is supplied.
+Twelve state/ABI cases,all256 callback modes,original mapper/bootstrap pass.
+Early model fixes retained:raw callback word order is phase/F/H,not phase/H/F;
+native bzero's byte tail required its actual bounded100-byte FILE span.
+Status64 ARM reply1/loaded-call-word/0;RESULT phase/F/H. Dedicated decoder
+distinguishes stale/unobserved/changed-count and invalid handle shape. Same-
+boot prior ARM code qualification remains required;metadata is not ownership.
+
+Combined candidate is13 fixed windows,421 total bytes:CP10/372 plus Liro3/49.
+Exact inverses recover each COMPLETE source. Liro reuses original log call
+with F/P/N;CP reports F/H for that original full Frame. Existing native source
+construction carries F into Liro and the actual RawInfo pointer into RecordStill.
+A single ordinary RAW is proposed to observe that runtime join;no delayed
+retention,pre-S2 exposure,writer durability,release or working pre-capture is
+claimed. Original looks/AP/settings stay outside paired write scope.
+
+New identity_pair_worker.c fixes paths/sizes/windows at compile time,requires
+current native mount identities and preserves inodes. Mode0 checks only,mode1
+applies,mode2 inverses. Full host file identity/readback and body-bound backups
+remain mandatory.19 models cover normal0/1/2,short writes,sync/readback faults,
+known rollback,foreign windows,mounts,inodes/sizes and unrelated-byte retention.
+Its initial743856-byte build pulled oversized compiler memcpy/RT via a struct
+copy and was rejected BEFORE USB/native intent. Explicit integer byte copy
+removes that dependency;final artifact29928 bytes. Model inputs/results remain
+synthetic and the discarded build remains retained.
+
+Actual259 mode0 PASSED phase9/status0/writes0,CP inode47/Liro inode59 and exact
+sizes. Fresh AP/CP/Liro reads,3 body-bound source archives,full unchanged file
+readback,own file cleanup and USB_FINISHED passed. No actual program write.
+Paired install/inverse operator is complete and reuses exact reviewed WBI
+inspect/drop-mode0 artifact+decoder after an approved write. Skip duplicate drop
+when already mode0. No new WBI operation has run yet. Current battery unknown;
+old90percent is historical. Concrete permission/power is the next install gate.
+
+Arm/result status64 client templates each pass209 controls in new namespaces.
+Their boot/worker/loaded evidence is explicitly SYNTHETIC,not physical send
+admission. The first result template retained an e2 worker guard despite e3
+request and was rejected;fresh result-r2 binds BOTH guard/fixture to e3. Do
+not run these templates on the camera. After approved paired write/cold reload,
+refresh actual source/epoch/loaded-call evidence before one arm,then one shot/
+same-boot result plus AP log collection;finally paired inverse and reload check.
+No new shot/restart instruction issued before installation completes.

@@ -6,8 +6,23 @@ def decode(raw,nonce,expected_call_word,*,expected_mode,profile='selector'):
     if not isinstance(raw,bytes) or len(raw)!=24 or not 0<nonce<=0xffffffff:
         raise ValueError('Exact reply and nonzero nonce required')
     mode,status,pad,phase,selector,loaded,echo=struct.unpack('<BB6s4I',raw)
-    if profile not in ('selector','buffer-type','roundtrip','roundtrip-init'):raise ValueError('Unknown trace reply profile')
+    if profile not in ('selector','buffer-type','roundtrip','roundtrip-init','frame-identity'):raise ValueError('Unknown trace reply profile')
     packed_phase=phase
+    if profile=='frame-identity':
+        if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=0x64 or any(pad) or echo!=nonce:
+            raise ValueError('Foreign or incomplete frame identity reply')
+        if mode==0xe2:
+            if (phase,selector,loaded)!=(1,expected_call_word,0):raise ValueError('Identity arm/code mismatch')
+            return dict(phase=1,loaded_call_matches=True,frame_identity_observed=False)
+        if phase==1:
+            if loaded or selector!=expected_call_word:raise ValueError('Changed unobserved identity state')
+            return dict(phase=1,frame_identity_observed=False)
+        if phase not in (3,4):raise ValueError('Incomplete identity observation')
+        valid=loaded&0xffff0000==0 and bool(loaded&0x8000) and loaded&1023!=1023
+        return dict(phase=phase,native_handle=loaded,frame_counter=selector,
+            frame_identity_observed=phase==3,handle_shape_valid=valid,
+            coherent_or_ABA_safe_metadata_snapshot=False,RAW_ownership_proven=False,
+            complete_precapture=False)
     if profile in ('roundtrip','roundtrip-init'):
         wanted,expected_task=(0x62,136) if profile=='roundtrip' else (0x63,134)
         if expected_mode not in (0xe2,0xe3) or mode!=expected_mode or status!=wanted or any(pad) or echo!=nonce:

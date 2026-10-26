@@ -4,6 +4,65 @@ Read README.md for current state and CONTROL-PATHS.txt for detailed evidence.
 This directory is not a camera installer. Keep main/releases untouched when
 working on the pre-capture feature branch.
 
+Latest253-259 checkpoint: the AP binary log collection path is PHYSICALLY
+working. NEW255 collector read ONLY405000000..405777fff with PROT_READ after
+fresh model16,/proc/osal/ulogio bounds,/proc/iomem System RAM and devmem1:1
+checks. Actual two7,831,552-byte samples differ856 bytes;this is NOT coherence
+or a terminal fence. Mapping/FDs released,result fsync/close receipt verified,
+owned files cleaned,AP/CP/ulogio unchanged,USB_FINISHED. Source/body/output have
+three verified host copies. No CP send,filter/freeze,firmware/setting write,
+capture or restart. Old253/254 attempts stopped BEFORE opening/mapping log RAM
+at model identification;all owned files cleaned and intents consumed. Their
+bug was rejecting the native ELF ---p gap;255 skips only unreadable mappings
+and still requires readable coverage of its exact model cell.26 controls pass.
+
+Native ULOG4.0 has88 subsystems/276 areas in the captured file. Selected Liro
+subsystem3 groups1/3 contain original MP Liro Start records. Group2 has a valid
+131,156-byte RBUF area but zero records in this baseline. Both group2 samples
+agree;that does not prove future recorder state or frame identity. New parser
+validates selected-area counters and reconstructs wrapped headers/payloads;
+13 wrap/refusal tests pass. Unrelated mutable rings are not required coherent
+before parsing the selected ring. Do not interpret every other changing bank
+as a malformed selected ring,or use textual matches outside native headers.
+
+NEW258 mount metadata passed: /dev/nflasha3 /system vfat RW and nflasha8 /cp
+vfat RW,sync,noatime,nodiratime. /usr remains ext2 RO. No remount occurred.
+257 received known-40 because /proc/mounts is a symlink with NOFOLLOW;its fresh
+successor uses canonical /proc/self/mounts. Both jobs cleaned;USB_FINISHED.
+
+Combined259 DIAGNOSTIC candidate/inverse is now concrete:13 windows421 bytes,
+CP10 windows372 bytes plus Liro3 windows49 bytes. CP profile frame-identity
+uses the previously tested80-byte mapper/wrapper tail,166-byte payload and
+24-byte journal. It wraps ORIGINAL38fbe6->a12082 metadata writer,then records
+original Frame208 and Frame5adc from saved R4 via an owned payload bridge.
+Original R0-R12/SP/APSR/native metadata output all agree in12 new cases;all256
+callback modes and original mapper/bootstrap pass. CAS consumes ARMED once;
+no owner/pin/allocation/pixel operation is added. Default OFF;no observation
+without one-use arm. Status64 ARM words are1/loaded-call-word/0;RESULT words
+are phase/frame-counter/RAW-handle. Use frame-identity decoder ONLY. Phase4
+or malformed handle does not qualify a join. Liro prints matching F/P/N through
+its original log call. This does NOT enable pre-capture or prove RAW ownership.
+
+Paired inode-preserving worker targets ONLY /cp/cpapp-b.bin and /system/
+av-cam.bin. It never writes /usr,raw flash,mounts,settings or unrelated bytes.
+Mode0 checks,1 installs,2 exact inverse;19 models cover both inverses and
+known short-write/sync/readback failures with rollback. Its final29,928-byte
+artifact avoids an accidental oversized compiler memcpy runtime;preserve the
+rejected743,856-byte build. Actual259 mode0 PASSED phase9/status0/writes0;
+full AP/CP/Liro readback and exact cleanup passed,USB_FINISHED. Source CP/Liro
+backups are body-bound and verified in3 places. Modes1/2 NOT executed.
+The original reviewed WBI inspect/drop-mode0 helper and decoder are reused
+by exact artifact/source equality,only after approved writes;no redundant drop
+when it is already mode0. No new reload preparation has occurred yet.
+
+Fresh arm/result client TEMPLATES for status64 each pass209 exact-worker
+controls;epoch facts are SYNTHETIC and NOT live admission. Result worker's own
+mode guard and expected fixture are BOTH e3,arm BOTH e2. Keep first rejected
+result template. After an approved install/cold reload,refresh actual epoch/
+loaded code before ONE arm and ONE result;never execute historical templates.
+Next permission/power question must describe this exact paired diagnostic and
+its inverse. Current battery has NOT been measured;old90percent is stale.
+
 Latest251 physical checkpoint:the owner confirmed USB reconnected. One fresh
 fixed-file READ-ONLY session completed NORMAL_BODY_MATCHED,two absent existing-
 execution checks,Liro/libc reads and USB_FINISHED. av-cam.bin13,797,088 bytes,

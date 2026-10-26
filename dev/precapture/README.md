@@ -10,6 +10,24 @@ and compare original-source/model reports before and after refactoring.
 
 ## Current evidence and remaining work
 
+**The actual AP binary log reader passed on the camera.** It collected two
+7.47MiB samples from the fixed native log RAM range without CP sends,filter
+changes,freezing or firmware writes. Mapping/FDs and temporary files are cleaned;
+USB ended normally. The samples differ,so no coherent or terminal snapshot is
+claimed. The native Liro ring and existing startup records decode correctly.
+
+A combined CP/Liro **identity diagnostic** and exact inverse are prepared:
+13 windows/421 bytes,default OFF. It observes CP frame-counter/RAW-handle and
+Liro frame-counter/parameter/index in one proposed ordinary-RAW trial. Twelve
+new CP/ABI cases,256 modes,native mapper/bootstrap,13 ring-parser cases and19
+paired transaction models pass. Actual paired mode0 also passed with **zero
+program writes**,full file readback and three body-bound source backups.
+No candidate has been installed and no shot/restart is requested yet. Current
+power and approval for this exact candidate are still needed before writing.
+Status64 arm/result clients have209 model controls each,but retain synthetic
+epoch facts;fresh post-reload qualification is required before a real send.
+This diagnostic does not enable pre-capture or establish delayed RAW ownership.
+
 **The phase251 physical read-only source check passed.** The actual Liro and
 libc files match the offline sources byte-for-byte,and USB ended normally.
 No code was uploaded or installed,no setting changed,and no photo/reload was
