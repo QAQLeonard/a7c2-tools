@@ -44,6 +44,12 @@ int precapture_session_switch(struct pc_session *,u32 requested_on);
  */
 int precapture_session_menu(struct pc_session *,u32 native_switch,u32 native_time,
     u32 native_trigger);
+/* Original AP command6c eight-byte payload. Caller preserves the original
+ * event and supplies a stable copied payload. Only bytes0..2 are interpreted;
+ * the other camera settings stay owned by their original consumers. OFF has
+ * zero duration/trigger and cancels/drains with the previous configuration.
+ */
+int precapture_session_native_menu_packet(struct pc_session *,const u8 *,u32);
 /* full_tick uses the SAME qualified normalized2MHz exposure clock as the
  * workflow's frames. Neither these inputs nor monotonicity prove a clock
  * domain or a physical S2 edge. Off still observes button levels,so enabling

@@ -40,7 +40,7 @@ static int complete(struct wf_action a,u32 value,u32 aux) {
     struct wf_completion c={a.kind,a.generation,a.ticket,WF_APPLIED,a.lease,value,aux,a.serial};
     return invoke(1,PC_MODULE_COMPLETE,&c,sizeof(c),0,0);
 }
-static void writer_case(void) {
+static struct pc_session_native_buttons prepare_virtual_frame(void) {
     struct pc_session_native_buttons b={1,0,0,0,0};
     check(invoke(1,PC_MODULE_BUTTONS,&b,sizeof(b),0,0)==1,"writer half press");
     struct wf_action a=next();check(a.kind==WF_SET_POLICY&&complete(a,0,500)==1,"configure");
@@ -50,9 +50,39 @@ static void writer_case(void) {
     unsigned char *metadata=calloc(1,0x6800);check(metadata!=0,"virtual metadata");
     put(metadata+0x66e8,2);put(metadata+0xbb4,4);
     check(invoke(1,PC_MODULE_FRAME,&f,sizeof(f),metadata,0x6800)==1,"virtual retained frame");
-    free(metadata);b.full=1;b.full_tick=10000000;
+    free(metadata);return b;
+}
+static void virtual_original_sender(u32 command,const u8 *payload) {
+    check(command==0x6c&&payload!=0,"virtual original sender arguments");
+}
+static int native_menu(const u8 *payload) {
+    struct pc_module_menu_callback c;
+    check(invoke(1,PC_MODULE_MENU_CALLBACK,0,0,&c,sizeof(c))==1&&c.abi==1&&!c.reserved&&c.code,
+        "loaded callback descriptor");
+    typedef int (*callback_t)(u32,const u8 *,void(*)(u32,const u8 *));
+    callback_t callback=(callback_t)(__UINTPTR_TYPE__)c.code;
+    return callback(0x6c,payload,virtual_original_sender);
+}
+static void cancel_case(void) {
+    prepare_virtual_frame();
+    unsigned char off[8]={0};
+    check(native_menu(off)==1,"native OFF callback");
+    check(!view().requested_on&&view().active&&view().held==1,"OFF awaits drain");
+    struct wf_action a=next();check(a.kind==WF_STOP_READOUT&&complete(a,0,0)==1,"cancel stop");
+    a=next();check(a.kind==WF_TERMINAL_FENCE&&complete(a,a.generation,0)==1,"cancel virtual fence");
+    a=next();check(a.kind==WF_RELEASE&&complete(a,0,0)==1,"cancel virtual release");
+    a=next();check(a.kind==WF_RESTORE_POLICY&&complete(a,a.value,a.auxiliary)==1,"cancel restore");
+    a=next();check(a.kind==WF_REFRESH_BASELINE&&complete(a,a.auxiliary+2,0)==1,"cancel baseline");
+    struct pc_session_view v=view();
+    check(!v.active&&!v.held&&!v.saved&&!v.requested_on&&v.result==WF_CANCELLED,"cancel terminal");
+    puts("MODULE_CANCEL_PASS native_menu_callback=1 virtual_stop_fence_release_restore=1");
+    fflush(stdout);
+}
+static void writer_case(void) {
+    struct pc_session_native_buttons b=prepare_virtual_frame();
+    b.full=1;b.full_tick=10000000;
     check(invoke(1,PC_MODULE_BUTTONS,&b,sizeof(b),0,0)==1,"S2");
-    a=next();check(a.kind==WF_STOP_READOUT&&complete(a,0,0)==1,"stop");
+    struct wf_action a=next();check(a.kind==WF_STOP_READOUT&&complete(a,0,0)==1,"stop");
     a=next();check(a.kind==WF_TERMINAL_FENCE&&complete(a,a.generation,0)==1,"virtual ingress fence");
     a=next();check(a.kind==WF_SAVE,"save action");
     check(complete(a,0,0)<0,"bare successful save refused");
@@ -98,14 +128,23 @@ int main(void) {
     check(invoke(1,PC_MODULE_BEGIN,&b,sizeof(b),0,0)==1,"fresh initialize");
     v=view();check(v.status==PC_SESSION_OFF&&v.duration_ms==500&&v.trigger==3,"default OFF");
     check(invoke(1,PC_MODULE_VIEW,0,0,owned,sizeof(v))==-22,"owned lock/state alias");
-    struct pc_module_menu m={0,14,0};
-    check(invoke(1,PC_MODULE_MENU,&m,sizeof(m),0,0)==1,"menu enable");
+    struct pc_module_native_menu_event m={0x6c,0,{0xf4,1,3,2,6,5,0,0}};
+    m.command=0x6d;
+    check(invoke(1,PC_MODULE_NATIVE_MENU_EVENT,&m,sizeof(m),0,0)==-95,"unrelated event refused");
+    m.command=0x6c;m.reserved=1;
+    check(invoke(1,PC_MODULE_NATIVE_MENU_EVENT,&m,sizeof(m),0,0)==-22,"event reserved field refused");
+    m.reserved=0;
+    check(invoke(1,PC_MODULE_NATIVE_MENU_EVENT,&m,sizeof(m)-1,0,0)==-22,"event extent refused");
+    check(native_menu(m.payload)==1,"native callback menu enable");
     pthread_t threads[4];
     for(unsigned i=0;i<4;i++)check(pthread_create(&threads[i],0,reader,0)==0,"start reader");
     for(unsigned i=0;i<4;i++)check(pthread_join(threads[i],0)==0,"join reader");
     pid_t child=fork();check(child>=0,"fork isolated virtual writer case");
     if(!child){writer_case();_exit(0);}
     int status;check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"writer child completed");
+    child=fork();check(child>=0,"fork isolated virtual cancel case");
+    if(!child){cancel_case();_exit(0);}
+    check(waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==0,"cancel child completed");
     check(dlclose(h)==0,"close first loader reference");
     void *again=dlopen(path,RTLD_NOW|RTLD_LOCAL);check(again!=0,"reopen");
     check((call_t)dlsym(again,"precapture_module_call")==invoke,"NODELETE code identity");

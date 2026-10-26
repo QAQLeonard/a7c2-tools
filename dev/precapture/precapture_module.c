@@ -1,4 +1,5 @@
 #include "precapture_module.h"
+extern int precapture_native_menu_callback(u32,const u8 *,void (*)(u32,const u8 *));
 
 /* These symbols are local/hidden and owned by this module's RW PT_LOAD.
  * No stale boot info,CP segment tail,heap slot or firmware BSS is overwritten.
@@ -23,6 +24,19 @@ static int writer_result(int r) {
 
 static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
     switch(op) {
+    case PC_MODULE_MENU_CALLBACK: {
+        if(in||n||!out||m!=sizeof(struct pc_module_menu_callback))return -22;
+        struct pc_module_menu_callback *p=out;
+        p->abi=1;p->reserved=0;
+        /* Native AP module is AArch64. ADR resolves inside this image at link
+         * time and returns its relocated PC-relative address without a GOT
+         * pointer or runtime relocation. Out-of-range layouts fail to link.
+         */
+        __UINTPTR_TYPE__ callback;
+        __asm__("adr %0, precapture_native_menu_callback":"=r"(callback));
+        p->code=callback;
+        return 1;
+    }
     case PC_MODULE_BEGIN: {
         if(!in||n!=sizeof(struct pc_module_begin)||out||m)return -22;
         const struct pc_module_begin *p=in;
@@ -34,6 +48,13 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         if(!in||n!=sizeof(struct pc_module_menu)||out||m)return -22;
         const struct pc_module_menu *p=in;
         return precapture_session_menu(&session,p->native_switch,p->native_time,p->native_trigger);
+    }
+    case PC_MODULE_NATIVE_MENU_EVENT: {
+        if(!in||n!=sizeof(struct pc_module_native_menu_event)||out||m)return -22;
+        const struct pc_module_native_menu_event *p=in;
+        if(p->reserved)return -22;
+        if(p->command!=0x6c)return -95;
+        return precapture_session_native_menu_packet(&session,p->payload,sizeof(p->payload));
     }
     case PC_MODULE_BUTTONS:
         if(!in||n!=sizeof(struct pc_session_native_buttons)||out||m)return -22;

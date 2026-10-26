@@ -48,6 +48,16 @@ int precapture_session_menu(struct pc_session *s,u32 native_switch,u32 native_ti
     s->workflow.duration_ms=duration;s->trigger=trigger;
     return changed?1:result;
 }
+int precapture_session_native_menu_packet(struct pc_session *s,const u8 *p,u32 n) {
+    static const u32 times[20]={5,10,20,30,40,50,60,70,80,90,100,200,300,400,500,600,700,800,900,1000};
+    if(!valid(s)||n!=8||!separate(s,sizeof(*s),p,n))return -22;
+    u32 ms=(u32)p[0]|((u32)p[1]<<8),trigger=p[2];
+    if(!ms&&!trigger)return precapture_session_switch(s,0);
+    if(!ms||!trigger||trigger>3)return -22;
+    for(u32 i=0;i<20;i++)if(times[i]==ms)
+        return precapture_session_menu(s,0,i,trigger==PC_SESSION_BOTH?0:trigger);
+    return -22;
+}
 int precapture_session_switch(struct pc_session *s,u32 on) {
     if(!valid(s)||on>1)return -22;
     if(faulted(s))return -5;

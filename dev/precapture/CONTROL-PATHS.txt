@@ -5353,3 +5353,31 @@ Acquisition/release services and notification/sender APIs remain boundaries.
 Coherent snapshot acquisition,visible menu/callback wiring,CP delivery and
 active-capture cancellation/release are still unbound. Configuration OFF is
 NOT a terminal completion. No camera IO,firmware install or physical claim.
+
+358-367 OFFLINE ORIGINAL MENU CALLBACK + MODULE LIFECYCLE (2026-10-26).
+The AP module now accepts the actual command6c eight-byte menu payload through
+appended op12;the old ABI/operations remain compatible. OFF invokes cancel/
+drain with existing settings;after S2 it finishes save then releases. Other
+payload fields remain original-camera settings,never rewritten by this path.
+23 session scenarios per ISA include four new event/held-button/cancel/save
+cases.120 ORIGINAL target payloads execute through the built module ABI.
+Uninitialized,invalid,aliasing and contended events refuse without takeover.
+
+Op13 returns the actual relocated native-menu callback address via AArch64
+ADR:no new export,GOT pointer or dynamic relocation. Its third argument is
+the independently qualified original sender;original command/pointer are
+preserved. The eight-byte snapshot is copied BEFORE original delivery,and
+observed AFTER. Five boundary/conditional-return slices pass;they never run
+a Sony sender or fabricate its result. The event owner MUST retain/reconcile
+busy/UNKNOWN events;do not blindly patch a void callsite that discards status.
+No AP hook registration,visibility change or transport admission is supplied.
+
+The FINAL module actually loads under the original Sony kernel/libc guest:
+native callback descriptor,default OFF,20000 concurrent reads,NODELETE close/
+reopen and UNKNOWN retention pass. Separate forked virtual writer and native-
+menu OFF/cancel cases pass stop/fence/save-or-release/restore,guest status0,
+host exit0. Guest services/RAW/clock/terminal receipts remain EXPLICIT virtual
+actors,not real camera pixels or durable SD completion. Owned BSS remains5344.
+CP candidate unchanged;physical loader/cache/MMU/8KiB ownership,AP installation,
+retained CP RAW->AP RawInfo identity and actual save/release remain unverified.
+No USB/device operation,main merge,release or public authorization document.

@@ -11,9 +11,18 @@
 enum pc_module_op {PC_MODULE_BEGIN=1,PC_MODULE_MENU,PC_MODULE_BUTTONS,
     PC_MODULE_NEXT,PC_MODULE_COMPLETE,PC_MODULE_FRAME,PC_MODULE_VIEW,
     PC_MODULE_WRITER_RESERVE,PC_MODULE_WRITER_BIND,PC_MODULE_WRITER_NOTIFY,
-    PC_MODULE_WRITER_VIEW};
+    PC_MODULE_WRITER_VIEW,PC_MODULE_NATIVE_MENU_EVENT,PC_MODULE_MENU_CALLBACK};
 struct pc_module_begin {u32 generation,duration_ms,capacity,policy,limit,epoch,flag,reserved;};
 struct pc_module_menu {u32 native_switch,native_time,native_trigger;};
+struct pc_module_native_menu_event {u32 command,reserved;u8 payload[8];};
+_Static_assert(sizeof(struct pc_module_native_menu_event)==16,"native menu event ABI");
+/* Fixed-width descriptor returned to the loader. code is the ACTUAL relocated
+ * callback address in this loaded instance;keep NODELETE and hook lifetime.
+ * Callback ABI:int(u32 command,const u8 *payload,void(*original)(u32,const u8*)).
+ * It preserves original delivery;its result only describes module observation.
+ */
+struct pc_module_menu_callback {u32 abi,reserved;wf_tick code;};
+_Static_assert(sizeof(struct pc_module_menu_callback)==16,"menu callback descriptor ABI");
 struct pc_module_frame {u32 generation,serial;struct wf_frame frame;};
 /* Synchronous,nonblocking serialized entry. -16 on contention:caller retains
  * the event/reference and must preserve ordering. This is NOT an ISR queue.

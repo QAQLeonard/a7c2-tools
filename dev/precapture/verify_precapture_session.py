@@ -21,11 +21,14 @@ VIEW_FIELDS='status requested_on active generation result saved held duration_ms
 class SessionVM(WorkflowVM):
     def __init__(self,*args,**kw):
         super().__init__(*args,**kw,component_prefix='precapture_session_',
-            component_entries=('begin','next','complete','frame','switch','buttons','view','menu','native_buttons'))
+            component_entries=('begin','next','complete','frame','switch','buttons','view','menu','native_buttons','native_menu_packet'))
     def view(self):
         assert self.call('view',STATE,VIEW)==1
         return dict(zip(VIEW_FIELDS,struct.unpack('<9I',self.cpu.mem_read(VIEW,36))))
     def switch(self,on):return self.call('switch',STATE,int(on))
+    def native_menu_packet(self,ms,trigger):
+        self.cpu.mem_write(BUTTONS,struct.pack('<HBB4B',ms,trigger,2,6,5,0,0))
+        return self.call('native_menu_packet',STATE,BUTTONS,8)
     def native_buttons(self,half,af_on,full,tick=0):
         before=self.view()
         self.cpu.mem_write(BUTTONS,struct.pack('<4IQ',half,af_on,full,0,tick))
@@ -198,6 +201,35 @@ def exercise(elf,arch,root):
         assert v.call('menu',STATE,1,14,native_trigger)==1
         assert v.drive()==0 and v.view()['status']==0
         record('native-menu-trigger-mapping-'+str(native_trigger),v,result=1,saved=(1,))
+    v=new('native-packet-off-drains')
+    assert v.native_menu_packet(500,3)==1
+    assert v.buttons(1,0)==1 and v.drive()==0
+    assert v.offer(1,9_900_000)==1
+    assert v.native_menu_packet(0,0)==1
+    assert v.view()['requested_on']==0 and v.view()['active']==1
+    assert v.drive()==0 and v.view()['status']==0
+    record('native-packet-off-cancels-and-releases-before-idle',v,result=2)
+    v=new('native-packet-off-after-S2').arm()
+    assert v.offer(1,9_900_000)==1 and v.trigger(10_000_000)==1
+    assert v.native_menu_packet(0,0)==1 and v.drive()==0
+    record('native-packet-off-after-S2-finishes-save-and-release',v,result=1,saved=(1,))
+    v=new('native-packet-held-enable')
+    assert v.buttons(1,0)==0 and v.native_menu_packet(500,1)==-16
+    assert v.native_menu_packet(500,3)==1
+    assert v.buttons(1,0)==0 and v.next()==0
+    assert v.cancel()==0 and v.buttons(1,0)==1 and v.drive()==0
+    assert v.native_menu_packet(0,0)==1 and v.drive()==0
+    record('native-packet-enable-while-held-needs-new-edge',v,result=2)
+    v=new('native-packet-invalid').arm()
+    frozen=bytes(v.cpu.mem_read(STATE,960))
+    for ms,bits in ((0,1),(500,0),(500,4),(501,3)):
+        assert v.native_menu_packet(ms,bits)==-22
+        assert bytes(v.cpu.mem_read(STATE,960))==frozen
+    assert v.call('native_menu_packet',STATE,STATE+928,8)==-22
+    assert v.call('native_menu_packet',STATE,BUTTONS,7)==-22
+    assert v.call('native_menu_packet',STATE,0,8)==-22
+    assert bytes(v.cpu.mem_read(STATE,960))==frozen
+    record('native-packet-invalid-or-aliased-input-preserves-session',v)
     v=new('corrupt-workflow')
     v.cpu.mem_write(STATE,bytes(4));frozen=bytes(v.cpu.mem_read(STATE,960))
     assert v.switch(True)==-22 and v.next()==-22
