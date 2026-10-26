@@ -8,7 +8,7 @@ typedef __UINTPTR_TYPE__ uptr;
 static uptr expected_address(u32 tag) {
     if (tag == PRECAPTURE_RUNTIME_STOCK_TAG)
         return 0x1208b80u;
-    if (tag == PRECAPTURE_RUNTIME_CURRENT_TAG)
+    if (tag == PRECAPTURE_RUNTIME_CURRENT_TAG || tag == PRECAPTURE_RUNTIME_ACCEPTED_TAG)
         return 0x1209fa0u;
     return 0;
 }

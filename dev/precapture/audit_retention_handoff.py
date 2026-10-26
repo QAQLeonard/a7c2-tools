@@ -2,8 +2,9 @@
 
 Executes original pool get/return,locks,conditional logging,parameter generation,
 MBF send/receive and worker dispatch into the processing queue. Frame/holder,
-task/queue inputs and logger mask are explicit synthetic state. Stop BEFORE
-recycling the input holder or executing the queued processing callback. Neither
+task/queue inputs and logger mask are explicit synthetic state. The original virtual Frame drop executes after the develop worker receives
+the holder,after the original add-reference leaf retained the Frame in the same state. Stop before holder-pool
+return or executing the queued processing callback. Neither
 enqueue nor dispatch is a successful writer,RAW lease or SD-card operation.
 """
 import argparse
@@ -118,6 +119,18 @@ def audit(cp):
     for count in (1,2):
         for discard in (0,1):
             nodes,before=reset(count)
+            # Start from an explicit one-reference full Frame and execute the
+            # ORIGINAL add-reference leaf before handing this holder onward.
+            put(FRAME,0xe75694);put(FRAME+4,1)
+            for offset in (8,12,16,20):put(FRAME+offset,0)
+            put(LOCK_TABLE+54*4,LOCK+0x80)
+            reference=n.run(0x36bd50,(),((R.UC_ARM_REG_R0,FRAME),
+                (R.UC_ARM_REG_SP,STACK+0x1f00),(R.UC_ARM_REG_LR,STOP|1)),
+                instruction_budget=50000)
+            assert reference['address']==STOP and get(FRAME+4)==2
+            assert get(LOCK+0x80)==get(CONTEXT+0x10)==0
+            assert not u.reg_read(R.UC_ARM_REG_CPSR)&0x80
+            before=bytes(u.mem_read(FRAME,0x6800))
             got=run(0x372418,(QUEUE,discard),(0x37dd28,0xa3aed0))
             assert got['address']==BASE+0x37dd28 and got['args'][0]==HOLDER
             assert get(QUEUE+12)==count-1 and get(POOL)==nodes[0]
@@ -226,6 +239,29 @@ def audit(cp):
             assert u.reg_read(R.UC_ARM_REG_R4)==HOLDER and get(HOLDER)==FRAME
             assert get(backend_box+0x24)==0 and get(FRAME+0x5adc)==0xce2a
             assert get(0x1b859dc)==0 and not u.reg_read(R.UC_ARM_REG_CPSR)&0x80
+            # Explicit extra retained FULL Frame reference survives recycling
+            # of the original pipeline's input holder. Execute real virtual
+            # drop and lock/query helpers; stop before holder-pool return.
+            # The actual native add-reference ran earlier in this same model;
+            # no reference is acquired on hardware by this offline audit.
+            frame_before=bytes(u.mem_read(FRAME,0x6800))
+            put(LOCK_TABLE+54*4,LOCK+0x80)
+            got=n.run(0x366dd8,(0xa018fe,0x4ed710,0x4dd528,0x4ed150),
+                instruction_budget=50000)
+            assert got['address']==BASE+0xa018fe
+            assert got['args'][:2]==[0x1a31f40,HOLDER]
+            expected=bytearray(frame_before);struct.pack_into('<I',expected,4,1)
+            assert bytes(u.mem_read(FRAME,0x6800))==bytes(expected)
+            assert get(HOLDER)==FRAME and get(FRAME+0x5adc)==0xce2a
+            assert get(LOCK+0x80)==get(CONTEXT+0x10)==0
+            assert not u.reg_read(R.UC_ARM_REG_CPSR)&0x80
+            pipeline[-1].update(original_virtual_Frame_drop_executed=True,
+                original_Frame_add_reference_executed_before_handoff=True,
+                extra_retained_Frame_reference_survives=True,
+                Frame_refs_before=2,Frame_refs_after=1,
+                original_RAW_handle_preserved_after_input_holder_drop=True,
+                original_Frame_destructor_not_entered=True,
+                stopped_before_holder_pool_return=True)
             pipeline[-1].update(develop_worker_receive_and_dispatch_executed=True,
                 delegated_holder_release_uses_same_holder=True,
                 delegated_jobs_remaining=0,stopped_before_deferred_frame_drop=True,
@@ -256,7 +292,8 @@ def audit(cp):
             'Frame mode13/optional NULL metadata and task contexts are explicit inputs,not camera observations',
             'Receiver dispatch starts a separate137 actor;no physical RTOS task switch is claimed',
             'The native worker queues a processing job BEFORE recycling its input holder',
-            'Holder recycle,queued processing callback,RAW ownership,SD writer and durability remain unexecuted'])
+            'Original Frame add/drop/locks execute;initial one-reference Frame and task actors are explicit fixtures',
+            'Holder-pool return,queued processing callback,RAW ownership,SD writer and durability remain unexecuted'])
 
 
 def main():

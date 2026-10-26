@@ -22,6 +22,7 @@ static int dispatch(struct precapture_runtime *r, int action) {
 
 int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
                              const u8 *root, const u8 *message) {
+    struct precapture_runtime *candidate=r;
     struct precapture_owner_view view;
     u32 bytes, command, origin;
     u32 (*native_size)(const void *) = (u32 (*)(const void *))(uptr)0xbec28fu;
@@ -40,11 +41,36 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
     /* Known private wire requests must never reach the stock command table. */
     if (message[1])
         return -22;
-    if (!r || (uptr)root != 0x1a52b38u)
+    if ((uptr)root != 0x1a52b38u)
+        return -95;
+    if (!r && tag != PRECAPTURE_RUNTIME_ACCEPTED_TAG)
         return -95;
     if (bytes != (command == 0x4172 ? 16u : 12u) &&
         !(command == 0x4172 && bytes == 12))
         return -22;
+    if (!r) {
+        /* The accepted source gets its own declared96-byte data extension.
+         * Initialize ONLY in the original serialized S1 queue,after a valid
+         * explicit configuration and native owner-layout checks. Read-only
+         * queries,enable-only requests and ordinary events never initialize.
+         * No startup task,unowned BSS slot or cross-task lazy writer is used.
+         */
+        if (command != 0x4172 || bytes != 16)
+            return -95;
+        /* setting validates its packet and writes only trigger/duration;
+         * it reads no existing state fields. Avoid a compiler-runtime clear.
+         */
+        struct precapture_control checked;
+        if (precapture_cp_setting(&checked,message,bytes)!=1)
+            return -22;
+        result=precapture_target_bind_owner(&view,root+0x98,
+            (const u8 *)(uptr)0x165a720u,(void *)(uptr)0x1a52b34u);
+        if (result<0)return result;
+        result=precapture_target_runtime_initialize(candidate,tag);
+        if (result<0)return result;
+        r=precapture_target_runtime_resolve(candidate,tag);
+        if (!r)return -95;
+    }
     result = precapture_target_bind_owner(&view, root + 0x98,
         (const u8 *)(uptr)0x165a720u, (void *)(uptr)0x1a52b34u);
     if (result < 0)
