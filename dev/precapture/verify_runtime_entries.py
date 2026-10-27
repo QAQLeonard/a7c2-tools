@@ -22,7 +22,7 @@ from support.cp_owner import original_owner_fixture
 from verify_entry_hooks import BASE, ROOT, MASTER, CONTROLLER, SEND, POST, REPLY, FREE, DISPATCH
 from support.elf import image_loader, codegen_flags
 from support.memory import MEM, STACK, STOP
-from support.runtime_entry_veneers import guarded_veneers
+from support.runtime_entry_veneers import guarded_veneers,veneer_bytes
 from verify_runtime_state import TAGS, BYTES
 
 ENTRY_TAGS = {**TAGS,
@@ -76,6 +76,7 @@ def main():
         '.ARM.exidx : { *(.ARM.exidx*) } .dynamic : { *(.dynamic) } '
         f'. = {payload_base:#x}; .text : {{ *(.text*) }} '
         '.rodata : { *(.rodata*) } precapture_payload_end = .; '
+        +('. = 0x1b87c00; .pc_lifetime (NOLOAD) : { *(.pc_lifetime) } ' if payload_base!=PAGE else '')+
         f'precapture_code_pages = {pages}; precapture_keep_look_prefix = {keep_looks}; '
         '}\n', encoding='ascii')
     elf = a.output / 'thumb-runtime-entries.elf'
@@ -90,6 +91,10 @@ def main():
     if payload_base!=PAGE:
         source_names.remove('cp_bootstrap_mapping_guard.c')
         roots=names
+        source_names+=['cp_high_probe.c','cp_lifetime_trace.c','cp_lifetime_hooks.S']
+        names+=('precapture_high_probe','precapture_hook_capture_lifetime','precapture_hook_drop_lifetime',
+            'precapture_lifetime_initialize','precapture_lifetime_capture','precapture_lifetime_drop','precapture_lifetime_query')
+        roots+=names[8:]
     if a.include_release_observer:
         source_names += ['cp_release_observer.c', 'cp_release_binding.c', 'cp_release_hook.S']
         names += ('precapture_hook_release', 'precapture_release_query_build')
@@ -107,6 +112,7 @@ def main():
         f'-DPRECAPTURE_RUNTIME_ADDRESS={runtime:#x}', f'-DPRECAPTURE_RUNTIME_SOURCE_TAG={tag:#x}',
         f'-DPRECAPTURE_CODE_PAGES={pages}', f'-DPRECAPTURE_KEEP_LOOK_PREFIX={keep_looks}',
         f'-DPRECAPTURE_RELEASE_OBSERVER={int(a.include_release_observer)}',
+        f'-DPRECAPTURE_HIGH_LIFETIME_TRACE={int(payload_base!=PAGE)}',
         '-o', str(elf), *[str(Path(__file__).with_name(name)) for name in source_names]]
     built = subprocess.run(command, capture_output=True, text=True, timeout=120)
     if built.returncode:
@@ -154,18 +160,33 @@ def main():
     high_ready,high_digest=0x10c6ffc,0
     if payload_base!=PAGE:
         from support.high_runtime_layout import digest as code_digest
-        high_digest=code_digest(bytes(u.mem_read(payload_base,payload_end-payload_base)))
+        copied_digest=code_digest(bytes(u.mem_read(payload_base,payload_end-payload_base)))
+        high_digest=copied_digest^0xa71c4e29
         targets={name:symbols['precapture_hook_'+name] for name in
-            ('queue','replay','button','frame','reference','release')}
-        gate_base=high_ready-0x140
+            ('queue','replay','button','frame','reference','release','capture_lifetime','drop_lifetime')}
+        gate_base=high_ready-veneer_bytes(len(targets))
         gates,veneer_rows=guarded_veneers(gate_base,targets,high_ready,high_digest)
         assert gate_base+len(gates)<=high_ready
         assert not any(cp[gate_base-BASE:gate_base-BASE+len(gates)])
         if a.boot_candidate:assert bytes(u.mem_read(gate_base,len(gates)))==gates
         else:u.mem_write(gate_base,gates)
         (a.output/'entry-gates.private.bin').write_bytes(gates)
-        if a.boot_candidate:assert bytes(u.mem_read(high_ready,4))==words(high_digest)
-        else:u.mem_write(high_ready,words(high_digest)) # Explicit publication fixture.
+        if a.boot_candidate:
+            assert bytes(u.mem_read(high_ready,4))==words(copied_digest)
+            # Execute the actual typed admission; boot copy alone does not
+            # open ordinary entry gates or initialize the control runtime.
+            u.mem_write(MEM,bytes([0xe4,0])+bytes(6)+words(0x344d4441,7,0))
+            u.reg_write(UC_ARM_REG_R0,MEM);u.reg_write(UC_ARM_REG_R1,high_ready)
+            u.reg_write(UC_ARM_REG_R2,copied_digest);u.reg_write(UC_ARM_REG_SP,STACK+0x3000)
+            u.reg_write(UC_ARM_REG_LR,STOP|1)
+            def admitted_stop(cpu,at,size,_):
+                if at==STOP:cpu.emu_stop()
+            hook=u.hook_add(UC_HOOK_CODE,admitted_stop)
+            u.emu_start(symbols['precapture_high_probe'],0xffffffff,count=10000);u.hook_del(hook)
+            assert u.reg_read(UC_ARM_REG_PC)==STOP
+            assert bytes(u.mem_read(high_ready,4))==words(high_digest)
+            assert not any(u.mem_read(runtime,BYTES))
+        else:u.mem_write(high_ready,words(high_digest)) # Explicit admission fixture.
     def hook_target(symbol):
         destination=symbols[symbol]
         if payload_base==PAGE:return destination&~1
@@ -216,11 +237,11 @@ def main():
     gate_cases=[]
     if payload_base!=PAGE:
         fallbacks=(DISPATCH,BASE+0xa18126,BASE+0x3ad308,BASE+0xa2f0fa,
-                   BASE+0x3ad55e,BASE+0xae402a)
+                   BASE+0x3ad55e,BASE+0xae402a,0xb0d410,0xc1ebda)
         originals=(UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
             UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,
             UC_ARM_REG_R8,UC_ARM_REG_R9,UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12)
-        for publication in (0,high_digest^1):
+        for publication in (0,copied_digest,high_digest^1):
             for row,expected in zip(veneer_rows,fallbacks):
                 u.mem_write(high_ready,words(publication));u.mem_write(MEM,words(0x12345678))
                 u.mem_write(DEBUG+0xf1,b'\x41')
@@ -236,8 +257,9 @@ def main():
                 if row['symbol'].endswith('replay'):after[0]=0x12345678
                 if row['symbol'].endswith('button'):after[2]=0x41
                 if row['symbol'].endswith('reference'):after[0]=0x41
+                if row['symbol'].endswith('drop_lifetime'):after[7]=STACK+0x3000-8
                 assert [u.reg_read(reg) for reg in originals]==after
-                assert u.reg_read(UC_ARM_REG_SP)==STACK+0x3000
+                assert u.reg_read(UC_ARM_REG_SP)==STACK+0x3000-(20 if row['symbol'].endswith('drop_lifetime') else 0)
                 assert u.reg_read(UC_ARM_REG_LR)==STOP|1
                 assert u.reg_read(UC_ARM_REG_CPSR)&0xf8000000==0xa8000000
                 gate_cases.append(dict(symbol=row['symbol'],publication=publication,
@@ -360,22 +382,23 @@ def main():
         packet(bytes([5,0,0x74,0x41])+words(0x12345678,1))
         assert queue()['at']==DISPATCH and bytes(u.mem_read(runtime,BYTES))==before
         cases.append(dict(kind='native4174-still-forwarded',ready=ready))
-    for stage,enabled,requested,cancel,fault in ((0,0,0,0,0),(1,0,1,1,0),
-            (3,1,1,1,1),(7,1,0,1,0)):
+    query_states=((0,0,0,0,0),(1,0,1,1,0),(3,1,1,1,1),(7,1,0,1,0))
+    for stage,enabled,requested,cancel,fault,query_origin in (
+            (*values,origin) for values in query_states for origin in (0x803f6111,0x80020002)):
         setup()
         u.mem_write(state,words(enabled,3,250,stage,1,0x4173,7,
             0x90030001,requested,9,cancel,fault))
         before=bytes(u.mem_read(runtime,BYTES))
-        packet(bytes([5,0,0x72,0x41])+words(0x12345678,0x31595251),0x803f6111)
+        packet(bytes([5,0,0x72,0x41])+words(0x12345678,0x31595251),query_origin)
         got=queue();assert got['at']==REPLY
         data,length,origin=got['args'][:3]
         flags=enabled|(requested<<1)|(cancel<<2)|(fault<<3)|(1<<4)|(3<<8)
-        assert length==32 and origin==0x803f6111
+        assert length==32 and origin==query_origin
         assert bytes(u.mem_read(data,length))==bytes([1,0,0x72,0x41])+words(
             0x12345678,0x31545350,tag,9,flags,stage,250)
         assert bytes(u.mem_read(runtime,BYTES))==before
         cases.append(dict(kind='tagged-query-native-reply-boundary',stage=stage,
-            requested=requested,fault=fault,state_unchanged=True,native_reply_executed=False))
+            origin=origin,requested=requested,fault=fault,state_unchanged=True,native_reply_executed=False))
     for label,nonce,marker,origin in (('query-zero-nonce',0,0x31595251,0x803f6111),
             ('query-bad-marker',1,0,0x803f6111),
             ('query-foreign-origin',1,0x31595251,0x90030001)):
@@ -513,8 +536,8 @@ def main():
         u.mem_write(state + 12, words(5))
         packet(words(0, 0x8240, 7, 3, 1, 0x50435231, status & 0xffffffff, 500))
         before = bytearray(u.mem_read(runtime, BYTES))
-        assert queue()['at'] == FREE
-        struct.pack_into('<I', before, 16 + 12, 3)
+        result=queue();assert result['at']==REPLY
+        assert bytes(u.mem_read(result['args'][0],12))==bytes([1,0,0x73,0x41])+words(0x12345678,0xf001)
         struct.pack_into('<I', before, 16 + 44, 1)
         assert bytes(u.mem_read(runtime, BYTES)) == bytes(before)
         cases.append(dict(kind='runtime-owner-error-retains-cancellation', status=status,
@@ -526,8 +549,11 @@ def main():
         waiting_owner_job()
         u.mem_write(address, words(0))
         before = bytearray(u.mem_read(runtime, BYTES))
-        assert queue()['at'] == FREE
-        struct.pack_into('<I', before, 16 + 12, 3)
+        # phase2 advances to WAIT_OWNER before enqueue is attempted; a failed
+        # enqueue retains that pending stage until the failure reply returns.
+        struct.pack_into('<I',before,16+12,5)
+        result=queue();assert result['at']==REPLY
+        assert bytes(u.mem_read(result['args'][0],12))==bytes([1,0,0x73,0x41])+words(0x12345678,0xf001)
         struct.pack_into('<I', before, 16 + 44, 1)
         assert bytes(u.mem_read(runtime, BYTES)) == bytes(before)
         cases.append(dict(kind='retention-enqueue-owner-guard-fault', guard=label,
@@ -537,9 +563,9 @@ def main():
     before = bytearray(u.mem_read(runtime, BYTES))
     # Explicit original failure-return epilogue. No OS send, logging or
     # successful result is manufactured; follow actual C failure cleanup.
-    result = run((BASE + 0x407faa) | 1, (FREE,))
-    assert result['at'] == FREE
-    struct.pack_into('<I', before, 16 + 12, 3)
+    result = run((BASE + 0x407faa) | 1, (REPLY,FREE))
+    assert result['at'] == REPLY
+    assert bytes(u.mem_read(result['args'][0],12))==bytes([1,0,0x73,0x41])+words(0x12345678,0xf001)
     struct.pack_into('<I', before, 16 + 44, 1)
     assert bytes(u.mem_read(runtime, BYTES)) == bytes(before)
     cases.append(dict(kind='retention-native-enqueue-failure-return-slice',
@@ -606,8 +632,8 @@ def main():
         packet(words(0, 0x8240, 7, 99, desired, 0x50435231, 0, 0))
         before = bytearray(u.mem_read(runtime, BYTES))
         result = queue()
-        assert result['at'] == FREE  # original free is a boundary, not executed
-        struct.pack_into('<I', before, 16 + 12, 3)
+        assert result['at'] == REPLY
+        assert bytes(u.mem_read(result['args'][0],12))==bytes([1,0,0x73,0x41])+words(0x12345678,0xf001)
         struct.pack_into('<I', before, 16 + 44, 1)
         assert bytes(u.mem_read(runtime, BYTES)) == bytes(before)
         cases.append(dict(kind='runtime-fault-retains-cancellation', requested=requested,
@@ -802,8 +828,9 @@ def main():
         for status,reason in ((-16,4),(-22,4),(-95,0),(-116,0),(0,0)):
             waiting_release()
             packet(words(0,0x8240,7,5,1,0x50435231,status&0xffffffff,reason))
-            assert queue()['at']==FREE
-            assert struct.unpack('<I',u.mem_read(state+12,4))[0]==3
+            result=queue();assert result['at']==REPLY
+            assert bytes(u.mem_read(result['args'][0],12))==bytes([1,0,0x73,0x41])+words(0x12345678,0xf001)
+            assert struct.unpack('<I',u.mem_read(state+12,4))[0]==7
             assert bytes(u.mem_read(state+40,8))==words(1,1)
             cases.append(dict(kind='CAP-observation-failure-retains-cancellation',status=status,reason=reason))
         for busy in (0,1):

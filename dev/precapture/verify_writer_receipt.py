@@ -11,7 +11,7 @@ from support.elf import image_loader
 from support.memory import MEM,STACK,STOP
 
 STATE,ACTION,INPUT,BINDING,PACKET,COMPLETION,VIEW=MEM,MEM+0x2000,MEM+0x2100,MEM+0x2300,MEM+0x2400,MEM+0x2500,MEM+0x2600
-ENTRIES=tuple('precapture_writer_'+n for n in ('reserve','reserve_native','bind','notify','check_completion','commit','view'))
+ENTRIES=tuple('precapture_writer_'+n for n in ('reserve','reserve_native','bind','notify','notify_event','check_completion','commit','view'))
 
 
 class VM:
@@ -42,10 +42,10 @@ class VM:
         for i,pair in enumerate(pairs):struct.pack_into('<2I',body,8+8*i,*pair)
         self.u.mem_write(BINDING,struct.pack('<iIQ',status,0,raw)+body)
         return self.call('bind',STATE,BINDING)
-    def notify(self,media=7,record=101,*,error=0,kind=1,event=0x100d):
+    def notify(self,media=7,record=101,*,error=0,kind=1,event=0x100c):
         body=bytearray(88)
-        for off,value in ((0,event),(4,kind),(8,media),(12,record),(84,error)):struct.pack_into('<I',body,off,value)
-        self.u.mem_write(PACKET,bytes(body));return self.call('notify',STATE,PACKET,88)
+        for off,value in ((0,0x100d),(4,kind),(8,media),(12,record),(84,error)):struct.pack_into('<I',body,off,value)
+        self.u.mem_write(PACKET,bytes(body));return self.call('notify_event',STATE,event,PACKET,88)
     def view(self):
         assert self.call('view',STATE,VIEW)==1
         return tuple(struct.unpack('<8I',self.u.mem_read(VIEW,32)))
@@ -84,12 +84,18 @@ def exercise(path,arch):
         assert v.reserve()==-5 and v.notify()==-5
         assert bytes(v.u.mem_read(STATE,4376))==frozen
         results.append(name+'-retains-entire-state')
-    for event,kind in ((0,1),(0x100d,0),(0x100d,2)):
+    for event,kind in ((0,1),(0x100c,0),(0x100c,2),(0x100d,1)):
         v=new();assert v.reserve()==1 and v.bind()==1
         frozen=bytes(v.u.mem_read(STATE,4376))
         assert v.notify(event=event,kind=kind)==0
         assert bytes(v.u.mem_read(STATE,4376))==frozen
         results.append('foreign-event-'+str(event)+'-'+str(kind))
+    v=new();assert v.reserve()==1 and v.bind()==1
+    v.notify(event=0x100d);frozen=bytes(v.u.mem_read(STATE,4376))
+    assert v.call('notify',STATE,PACKET,88)==-95
+    assert bytes(v.u.mem_read(STATE,4376))==frozen
+    assert v.call('check_completion',STATE,COMPLETION)==-16
+    results.append('bare-or-countdown-payload-never-acknowledges-save')
     v=new();assert v.reserve()==1 and v.bind()==1 and v.notify(error=1)==-5
     results.append('matched-write-error-never-completes')
     for offset in (4,8,16):

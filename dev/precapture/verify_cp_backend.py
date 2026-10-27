@@ -176,8 +176,10 @@ def main():
         setup(phase=5, cancel=1, busy=1)
         u.mem_write(EVENT + 8, words(3, 1, 0x50435231, status & 0xffffffff, 500))
         before = bytearray(u.mem_read(MEM, 48))
-        assert call('precapture_backend_event', [MEM, OPS, VIEW, EVENT]) == 0xfffffffb
-        struct.pack_into('<I', before, 12, 3)
+        item=call('precapture_backend_event', [MEM, OPS, VIEW, EVENT],REPLY)
+        assert struct.unpack_from('<I',bytes.fromhex(item['packet_hex']),8)[0]==0xf001
+        # Stop before the native reply service. The transaction is already
+        # faulted, and cancellation/reference ownership remains retained.
         struct.pack_into('<I', before, 44, 1)
         assert bytes(u.mem_read(MEM, 48)) == bytes(before)
         protocol_cases += 1
@@ -212,8 +214,8 @@ def main():
         setup(cancel=1, requested=requested, desired=desired)
         u.mem_write(EVENT + 8, words(99))
         before = bytearray(u.mem_read(MEM, 48))
-        assert call('precapture_backend_event', [MEM, OPS, VIEW, EVENT]) == 0xfffffffb
-        struct.pack_into('<I', before, 12, 3)
+        item=call('precapture_backend_event', [MEM, OPS, VIEW, EVENT],REPLY)
+        assert struct.unpack_from('<I',bytes.fromhex(item['packet_hex']),8)[0]==0xf001
         struct.pack_into('<I', before, 44, 1)
         assert bytes(u.mem_read(MEM, 48)) == bytes(before)
         fault_cases += 1
@@ -252,7 +254,7 @@ def main():
               'pending_button_reconciliation_boundaries': reconcile_cases,
               'matched_owner_protocol_cases': protocol_cases,
               'nonwrapping_generation_and_final_restore_cases': generation_cases,
-              'faults_retain_cancellation_without_send_or_ACK': fault_cases,
+              'faults_retain_cancellation_with_explicit_failure_reply_boundary': fault_cases,
               'successful_OS_or_sensor_stubs': False,
               'limits': ['Native send/post/reply are stopped before execution',
                          'No end-to-end ACK or physical pre-shutter image exists in these tests',

@@ -16,7 +16,8 @@ def build(zig,output):
     root=Path(__file__).parent
     sources=[root/n for n in ('precapture_module.c','precapture_session.c',
                               'capture_workflow.c','frame_route.c','writer_receipt.c',
-                              'native_menu_callback.c','menu_event_queue.c','native_record_callback.c')]
+                              'native_menu_callback.c','menu_event_queue.c','native_record_callback.c',
+                              'receipt_event_queue.c','native_finish_callback.c','native_pipeline_driver.c')]
     target=output/'a7c2-precapture.so'
     compile_shared(zig,'aarch64',target,sources,extra_flags=(
         '-fvisibility=hidden','-mno-outline-atomics','-Wl,-z,nodelete',
@@ -40,12 +41,13 @@ def build(zig,output):
         assert all(not s['p_flags']&1 for s in e.iter_segments() if s['p_type']=='PT_GNU_STACK')
         bss=e.get_section_by_name('.bss')
         storage=next(s for s in e.get_section_by_name('.symtab').iter_symbols() if s.name=='storage')
-        assert bss['sh_type']=='SHT_NOBITS' and storage['st_size']==5616
+        assert bss['sh_type']=='SHT_NOBITS' and storage['st_size']==7304
         assert bss['sh_addr']<=storage['st_value'] and storage['st_value']+storage['st_size']<=bss['sh_addr']+bss['sh_size']
         assert any(s['p_flags']==6 and s['p_vaddr']<=storage['st_value'] and
                    storage['st_value']+storage['st_size']<=s['p_vaddr']+s['p_memsz'] for s in loads)
         inputs=sources+[root/n for n in ('precapture_module.h','precapture_session.h',
-            'writer_receipt.h','capture_workflow.h','cp_control_state.h','menu_event_queue.h')]
+            'writer_receipt.h','capture_workflow.h','cp_control_state.h','menu_event_queue.h',
+            'receipt_event_queue.h','bounded_event_queue.inc','native_pipeline_driver.h','precapture_query_wire.h')]
         report=dict(schema='OFFLINE_PROCESS_LIFETIME_PRECAPTURE_MODULE/1',camera_IO=False,
             module_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),file_bytes=target.stat().st_size,
             state_bytes=storage['st_size'],state_RVA=hex(storage['st_value']),

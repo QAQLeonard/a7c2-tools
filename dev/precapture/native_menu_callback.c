@@ -6,6 +6,7 @@
  */
 #include "precapture_module.h"
 #include "menu_event_queue.h"
+extern int precapture_module_async_ingress(void);
 
 int precapture_native_menu_callback(u32 command,const u8 *payload,
     void (*original)(u32,const u8 *)) {
@@ -19,6 +20,7 @@ int precapture_native_menu_callback(u32 command,const u8 *payload,
     if(reserved!=1)return reserved;
     int r=precapture_module_menu_publish(ticket);
     if(r<0)return r;
+    if(precapture_module_async_ingress())return 1;
     r=precapture_module_call(PC_MODULE_ABI,PC_MODULE_MENU_PUMP,0,0,0,0);
     /* Contention leaves the published event in loader-owned storage. The
      * next serialized action pumps it;the original void callsite may ignore

@@ -40,7 +40,7 @@ def model(elf,arch,spec):
         if at!=REPLY:return
         args=[u.reg_read(r) for r in regs[:3]]
         pointer,length,origin=args
-        assert length==32 and origin==ORIGIN and not calls
+        assert length==32 and origin==spec.get('origin',ORIGIN) and not calls
         flags=values[0]|(values[8]<<1)|(values[10]<<2)|(values[11]<<3)|(values[4]<<4)|(values[1]<<8)
         nonce=struct.unpack_from('<I',request,4)[0]
         expected=bytes([1,0,0x72,0x41])+struct.pack('<7I',nonce,0x31545350,TAG,
@@ -81,6 +81,7 @@ def main():
         dict(name='nonce-all-ones',request={4:255,5:255,6:255,7:255},reply=True,**{'return':1})]
     for status in (-1,-5,1):
         specs.append(dict(name=f'reply-error-{status}',callback_return=status,reply=True,**{'return':-5}))
+    specs.append(dict(name='original-AP-origin',origin=0x80020002,reply=True,**{'return':1}))
     for name in ('null-state','null-ops','null-reply','null-request','zero-source-tag'):
         specs.append(dict(name=name,**{'return':-22}))
     for length in (0,4,11,13,16):specs.append(dict(name=f'bad-length-{length}',length=length,**{'return':-22}))
@@ -88,7 +89,7 @@ def main():
         fields={at:0 if at in (0,2,3,4,8) else 1}
         if at==4:fields.update({5:0,6:0,7:0})
         specs.append(dict(name=f'bad-request-field-{at}',request=fields,**{'return':-22}))
-    for origin in (0,0x803f0000,0x803f8001,0x90030001,0x80bf6111):
+    for origin in (0,0x803f0000,0x803f8001,0x90030001,0x80bf6111,0x80020001,0x80020003):
         specs.append(dict(name=f'bad-origin-{origin:x}',origin=origin,**{'return':-22}))
     for index,value in ((0,2),(1,4),(2,4),(2,1001),(3,8),(4,2),(8,2),(10,2),(11,2)):
         specs.append(dict(name=f'invalid-state-{index}-{value}',state={index:value},**{'return':-84}))

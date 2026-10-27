@@ -1,6 +1,10 @@
 #ifndef PRECAPTURE_CP_BACKEND_H
 #define PRECAPTURE_CP_BACKEND_H
 #include "cp_control_state.h"
+struct precapture_backend_state;
+struct precapture_native_operations;
+int precapture_backend_owner_failure(struct precapture_backend_state *,
+    const struct precapture_native_operations *);
 #include "precapture_query_wire.h"
 struct precapture_backend_state {
     struct precapture_control control;

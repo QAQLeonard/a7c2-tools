@@ -10,6 +10,8 @@
 #define PC_WRITER_MAGIC 0x31525750u
 #define PC_WRITER_EARLY 16u
 #define PC_WRITER_RECORDSTILL_OUT_TAG 0x1du
+#define PC_WRITER_FINISHED_EVENT 0x100cu
+#define PC_WRITER_COUNTDOWN_EVENT 0x100du
 enum pc_writer_phase {PC_WRITER_IDLE,PC_WRITER_RESERVED,PC_WRITER_BOUND,
     PC_WRITER_ACKED,PC_WRITER_UNKNOWN};
 struct pc_writer_key {u32 media,record;};
@@ -38,6 +40,10 @@ int precapture_writer_reserve_native(struct pc_writer *,const struct wf_action *
     const struct pc_writer_native_input *,u32);
 int precapture_writer_bind(struct pc_writer *,const struct pc_writer_binding *);
 int precapture_writer_notify(struct pc_writer *,const u8 *,u32);
+/* event is the ORIGINAL dispatcher/slot identity,not payload[0]. Only a
+ * qualified Finished source may acknowledge;Countdown never completes save.
+ */
+int precapture_writer_notify_event(struct pc_writer *,u32 event,const u8 *,u32);
 int precapture_writer_check_completion(struct pc_writer *,const struct wf_completion *);
 int precapture_writer_commit(struct pc_writer *,const struct wf_completion *);
 int precapture_writer_view(const struct pc_writer *,struct pc_writer_view *);

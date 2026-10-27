@@ -115,9 +115,10 @@ def loader_refusals(image,payload,resident_entry):
         'bad_runtime_ABI':BLOB_VA+16,'bad_size':BLOB_VA+20,'bad_code_capacity':BLOB_VA+24,
         'bad_state_capacity':BLOB_VA+28,'bad_export_count':BLOB_VA+32,
         'bad_digest':BLOB_VA+36,'bad_export_digest':BLOB_VA+40,'bad_flags':BLOB_VA+44,
-        'bad_reserved':BLOB_VA+48,'bad_entry_slot':BLOB_VA+64,
+        'bad_lifetime_base':BLOB_VA+48,'bad_lifetime_bytes':BLOB_VA+52,
+        'bad_lifetime_ABI':BLOB_VA+56,'bad_reserved':BLOB_VA+60,'bad_entry_slot':BLOB_VA+64,
         'bad_entry_Thumb':BLOB_VA+68,'bad_entry_range':BLOB_VA+68,
-        'bad_padding':BLOB_VA+136,'bad_payload':BLOB_VA+HEADER_BYTES}
+        'bad_last_entry':BLOB_VA+152,'bad_payload':BLOB_VA+HEADER_BYTES}
     for label,at in fields.items():
         u=Uc(UC_ARCH_ARM,UC_MODE_ARM);u.ctl_set_cpu_model(R.UC_CPU_ARM_CORTEX_A9)
         end=(BASE+len(image)+4095)&~4095;u.mem_map(BASE,end-BASE);u.mem_write(BASE,image)

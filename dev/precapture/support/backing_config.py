@@ -6,6 +6,7 @@ Configured roots describe resources, not acquired physical image buffers.
 """
 import hashlib
 import struct
+from elftools.elf.elffile import ELFFile
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_WRITE
 from unicorn import arm_const as R
@@ -35,7 +36,10 @@ def merged_spans(spans):
 
 
 def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None,
-          retained_lease_adapter=None,retained_clock_model=None,retained_release_builder=None):
+          retained_lease_adapter=None,retained_clock_model=None,retained_release_builder=None,
+          lifetime_observer=None,lifetime_candidate=None):
+    if (lifetime_observer is None)!=(lifetime_candidate is None) or lifetime_observer is not None and retained_lease_adapter is None:
+        raise ValueError('Lifetime composition requires the exact candidate and retained INIT adapter')
     if retained_release_builder is not None and retained_lease_adapter is None:
         raise ValueError('AP release composition requires the retained INIT lease')
     if retained_lease_adapter is not None and (notification is not None or lease_adapter is not None):
@@ -74,10 +78,13 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     source_end = BASE+len(cp)
     mutable = (*regions, (OWNER, 0x10000), (STACK, 0x10000))
     component_regions=()
+    lifetime_symbols={}
+    lifetime_region=(0x1b87c00,1024)
 
     def code(cpu, at, size, user):
         if any(flags&1 and start<=at<at+size<=start+length for start,length,flags in component_regions):
             return
+        if lifetime_symbols and at==0xc1ebd6:return # candidate-owned branch,not original instructions
         if at in {STOP, *(BASE+b for b in (*BOUNDARIES, 0xb1474c))}:
             return
         if at == BASE+0xae133a and primary_backup is None:
@@ -87,13 +94,18 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         source_spans.add((at-BASE, size))
 
     def access(cpu, kind, at, size, value, user):
+        if lifetime_symbols and any(start<=at<at+size<=start+length for start,length,_ in component_regions):
+            assert kind!=UC_MEM_WRITE or lifetime_region[0]<=at<at+size<=sum(lifetime_region),'Observer write outside owned state'
+            return
         if BASE <= at < at+size <= source_end:
             if kind == UC_MEM_WRITE:
                 # Exact original allocation-diagnostic halfword in initialized
                 # data. This is a guest RAM copy, never an instruction patch.
                 pc = cpu.reg_read(R.UC_ARM_REG_PC)
                 event = dict(address=hex(at), bytes=size, writer_file_offset=hex(pc-BASE), value=value)
-                if (notification is not None or retained_lease_adapter is not None) and at == 0x11f7330 and size == 4 and pc == BASE+0xb17488:
+                if lifetime_symbols and 0x1209fa0<=at<at+size<=0x120a000:
+                    assert any(flags&1 and start<=pc<start+length for start,length,flags in component_regions)
+                elif (notification is not None or retained_lease_adapter is not None) and at == 0x11f7330 and size == 4 and pc == BASE+0xb17488:
                     notification_state_writes.append(event)
                 else:
                     assert at == 0x120614c and size == 2 and pc in (
@@ -117,6 +129,27 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         lease_symbols,component_regions=raw_lease.load(n,lease_adapter)
     if retained_lease_adapter is not None:
         lease_symbols,component_regions=raw_lease.load(n,retained_lease_adapter,init_profile=True)
+    if lifetime_observer is not None:
+        with lifetime_observer.open('rb') as stream:
+            e=ELFFile(stream)
+            lifetime_symbols={s.name:s['st_value'] for s in e.get_section_by_name('.symtab').iter_symbols()}
+            for section in e.iter_sections():
+                if section['sh_flags']&2 and 0x1b86000<=section['sh_addr']<0x1b88000:
+                    first=section['sh_addr'];last=first+section['sh_size']
+                    for page in range(first&~4095,(last+4095)&~4095,4096):
+                        if not any(a<=page<=b for a,b,_ in u.mem_regions()):u.mem_map(page,4096)
+                    if section['sh_type']!='SHT_NOBITS':u.mem_write(first,section.data())
+            end=lifetime_symbols['precapture_payload_end']
+        import json
+        profile=json.loads((lifetime_candidate/'candidate.private.json').read_text())
+        candidate=(lifetime_candidate/'candidate-cp.private.bin').read_bytes()
+        assert hashlib.sha256(candidate).hexdigest()==profile['target_sha256']
+        assert (lifetime_candidate/'payload.private.bin').read_bytes()==bytes(u.mem_read(0x1b86000,end-0x1b86000))
+        resident=0x10c6b84;u.mem_write(resident,(lifetime_candidate/'resident.private.bin').read_bytes())
+        put(0x10c6ffc,profile['payload_digest']^0xa71c4e29)
+        control=next(w for w in profile['windows'] if w['offset']==0xb16bd6)
+        u.mem_write(BASE+control['offset'],bytes.fromhex(control['after']))
+        component_regions=(*component_regions,(0x1b86000,end-0x1b86000,5),(*lifetime_region,6),(resident,1144,5),(0x10c6ffc,4,6))
     got = n.run(0xb16314, BOUNDARIES, [(R.UC_ARM_REG_R0, 0),
         (R.UC_ARM_REG_R1, ARENA), (R.UC_ARM_REG_SP, STACK+0x8000),
         (R.UC_ARM_REG_LR, STOP | 1)], instruction_budget=500000)
@@ -206,6 +239,17 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     assert parent['address'] == STOP and u.reg_read(R.UC_ARM_REG_R0) == 0
     handle = get(out)
     assert handle == 0x8400 and get(0x22b4730) == 1022
+    if lifetime_symbols:
+        def observed_call(name,args=(),stops=()):
+            return n.run(lifetime_symbols[name]-BASE,stops,[*zip((R.UC_ARM_REG_R0,R.UC_ARM_REG_R1,R.UC_ARM_REG_R2,R.UC_ARM_REG_R3),args),
+                (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)],instruction_budget=500000)
+        observed_call('precapture_lifetime_initialize',(7,))
+        observed_call('precapture_target_runtime_initialize',(0x1209fa0,0x58389855))
+        put(0x1209fa0+16,1) # Explicit active-control fixture,not a successful sensor start.
+        frame=OWNER+0x8000;u.mem_write(frame,bytes(0x6800))
+        for offset,value in ((0x5adc,handle),(0x208,100),(0x5bec,9)):put(frame+offset,value)
+        observed_call('precapture_lifetime_capture',(frame,))
+        assert get(lifetime_region[0]+16)==1
     parent_result = dict(boundary=hex(parent['address']), args=parent['args'],
         handle_raw=hex(get(out)), metadata_remaining=get(0x22b4730))
     lease_roundtrip = raw_lease.roundtrip(n,lease_adapter,lease_symbols,handle) if lease_adapter is not None else None
@@ -291,4 +335,20 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
             report['optional_notifier_return']['CPU_model']=retained_clock_model
             report['limits'][-1]='Optional timer-capable model returns from notifier;hardware CPU,clock,pixels and terminal release remain unverified'
         report['source_spans']=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)]
+    if lifetime_symbols:
+        data=bytes(u.mem_read(*lifetime_region));row=struct.unpack_from('<10I',data,32)
+        expected_phase=3 if retained_clock_model else 2
+        assert row[1]==handle and row[9]==expected_phase and not get(lifetime_region[0]+12)
+        request=OWNER+0x6000;u.mem_write(request,bytes([5,0,0x72,0x41])+words(99,0x31544c51,7,0))
+        saved_context=u.context_save()
+        got=observed_call('precapture_lifetime_query',(request,20,0x80020002),(0x7d2a14,))
+        assert got['address']==BASE+0x7d2a14 and got['args'][1:3]==[72,0x80020002]
+        reply=bytes(u.mem_read(got['args'][0],72))
+        assert reply[32:]==data[32:72]
+        u.context_restore(saved_context)
+        report['CP_lifetime_observation']=dict(record_words=list(row),source_nonce=7,
+            final_reference_returned=expected_phase==3,reply_hex=reply.hex(),native_reply_executed=False,
+            Frame_and_control_are_explicit_fixtures=True,backing_allocator_and_notifier_are_original_instructions=True,
+            candidate_global_drop_branch_executed=True,physical_release_verified=False)
+        report['CP_lifetime_observation']['reply_is_independent_snapshot_slice']=True
     return report

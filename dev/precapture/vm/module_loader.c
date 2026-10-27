@@ -2,6 +2,7 @@
  * synthetic controller inputs;no camera services,CP requests or frame pixels.
  */
 #define _GNU_SOURCE
+#include <stdint.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -156,12 +157,31 @@ static void cancel_case(void) {
     fflush(stdout);
 }
 static unsigned native_submissions;
+static unsigned original_finishes,original_countdowns;
+static void original_finish(void *p) {check(p!=0,"original finish payload");original_finishes++;}
+static void original_countdown(void *p) {check(p!=0,"original countdown payload");original_countdowns++;}
+static void (*finish_slot)(void *)=original_finish;
+static void (*countdown_slot)(void *)=original_countdown;
+static void bind_finish(void) {
+    struct pc_module_finish_binding b={(uintptr_t)original_finish,0x12345678,PC_FINISH_SOURCE_TAG,0};
+    check(invoke(1,PC_MODULE_FINISH_BIND,&b,sizeof(b),0,0)==1,"bind qualified finish origin");
+    struct pc_module_menu_callback c;
+    check(invoke(1,PC_MODULE_FINISH_CALLBACK,0,0,&c,sizeof(c))==1,"finish callback descriptor");
+    void (*expected)(void *)=original_finish;
+    check(__atomic_compare_exchange_n(&finish_slot,&expected,(void *)(uintptr_t)c.code,0,
+        __ATOMIC_SEQ_CST,__ATOMIC_ACQUIRE),"atomic finish slot chain");
+}
 static int virtual_record_still(const u8 *request,u8 *output) {
     (void)request;native_submissions++;
     check(output[0]==PC_WRITER_RECORDSTILL_OUT_TAG,"native output constructed before submit");
     unsigned char notification[88]={0};put(notification,0x100d);put(notification+4,1);
     put(notification+8,7);put(notification+12,101);
-    check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==1,"early receipt during submit");
+    countdown_slot(notification);
+    struct pc_writer_view before;
+    check(invoke(1,PC_MODULE_WRITER_VIEW,0,0,&before,sizeof(before))==1&&before.phase==PC_WRITER_RESERVED&&
+        !before.ack_mask,"countdown cannot acknowledge save");
+    finish_slot(notification);
+    check(original_finishes==1&&original_countdowns==1,"original slots forwarded once");
     put(output+4,2);put(output+8,7);put(output+12,101);put(output+16,8);put(output+20,202);
     return 0; /* Explicit virtual writer,NOT the original camera MPR API. */
 }
@@ -222,9 +242,11 @@ static void writer_case(void) {
     check(receipt.phase==PC_WRITER_BOUND&&receipt.ack_mask==1&&receipt.lease==1,"early receipt identity");
     check(complete(a,0,0)==-16,"partial media coverage cannot complete");
     put(notification+8,8);put(notification+12,999);
-    check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==0,"wrong record ignored");
+    finish_slot(notification);
+    check(invoke(1,PC_MODULE_WRITER_VIEW,0,0,&receipt,sizeof(receipt))==1&&receipt.ack_mask==1,"wrong record ignored");
     put(notification+12,202);
-    check(invoke(1,PC_MODULE_WRITER_NOTIFY,notification,88,0,0)==1,"remaining media matches");
+    finish_slot(notification);
+    check(invoke(1,PC_MODULE_WRITER_VIEW,0,0,&receipt,sizeof(receipt))==1&&receipt.phase==PC_WRITER_ACKED,"remaining media matches");
     check(view().saved==0,"native receipt alone does not complete save");
     check(complete(a,WF_REFERENCE_RETAINED,0)==1,"separate virtual terminal save receipt");
     a=next();check(a.kind==WF_RELEASE&&complete(a,0,0)==1,"separate virtual release");
@@ -242,6 +264,7 @@ int main(void) {
     Dl_info info;check(dladdr((void *)invoke,&info)!=0,"dladdr");
     unsigned char *owned=(unsigned char *)info.dli_fbase+MODULE_STATE_RVA;
     for(unsigned i=0;i<MODULE_STATE_BYTES;i++)check(owned[i]==0,"loader BSS zero initialization");
+    bind_finish();
     struct pc_session_view v;
     check(invoke(2,PC_MODULE_VIEW,0,0,&v,sizeof(v))==-95,"wrong ABI");
     check(invoke(1,PC_MODULE_VIEW,0,0,&v,sizeof(v))==-22,"not initialized");

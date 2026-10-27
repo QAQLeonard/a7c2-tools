@@ -13,7 +13,15 @@ enum pc_module_op {PC_MODULE_BEGIN=1,PC_MODULE_MENU,PC_MODULE_BUTTONS,
     PC_MODULE_WRITER_RESERVE,PC_MODULE_WRITER_BIND,PC_MODULE_WRITER_NOTIFY,
     PC_MODULE_WRITER_VIEW,PC_MODULE_NATIVE_MENU_EVENT,PC_MODULE_MENU_CALLBACK,
     PC_MODULE_MENU_PUMP,PC_MODULE_MENU_QUEUE_VIEW,PC_MODULE_WRITER_RESERVE_NATIVE,
-    PC_MODULE_RECORD_CALLBACK};
+    PC_MODULE_RECORD_CALLBACK,PC_MODULE_FINISH_BIND,PC_MODULE_FINISH_CALLBACK,
+    PC_MODULE_FINISH_PUMP,PC_MODULE_FINISH_QUEUE_VIEW,PC_MODULE_NATIVE_PREPARE,
+    PC_MODULE_NATIVE_CONFIRM,PC_MODULE_NATIVE_VIEW};
+/* Qualified loader input;these are process-local addresses,never wire fields. */
+#define PC_FINISH_SOURCE_TAG 0x2010100cu
+struct pc_module_finish_binding {wf_tick original,nonce;u32 source_tag,reserved;};
+struct pc_module_finish_view {u32 ready,enqueue,dequeue,fault,bound,reserved;};
+_Static_assert(sizeof(struct pc_module_finish_binding)==24,"finish binding ABI");
+_Static_assert(sizeof(struct pc_module_finish_view)==24,"finish journal view ABI");
 struct pc_module_begin {u32 generation,duration_ms,capacity,policy,limit,epoch,flag,reserved;};
 struct pc_module_menu {u32 native_switch,native_time,native_trigger;};
 struct pc_module_native_menu_event {u32 command,reserved;u8 payload[8];};
@@ -35,7 +43,10 @@ _Static_assert(sizeof(struct pc_module_menu_callback)==16,"menu callback descrip
 struct pc_module_record_result {u32 attempted;int api_status,observe_status;u32 reserved;};
 _Static_assert(sizeof(struct pc_module_record_result)==16,"native submit result ABI");
 struct pc_module_frame {u32 generation,serial;struct wf_frame frame;};
-/* Synchronous,nonblocking serialized entry. -16 on contention:caller retains
+/* Synchronous serialized entry,with no wait for the serialization lock.
+ * Native pipeline operations may block in the qualified original sender;
+ * native ingress only queues them for the retained worker.
+ * -16 on contention:caller retains
  * the event/reference and must preserve ordering. This is NOT an ISR queue.
  * For FRAME,output is the full native metadata input of exactly0x6800 bytes;
  * no pointer or reference is retained unless the controller returns1.

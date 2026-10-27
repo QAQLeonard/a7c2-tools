@@ -33,7 +33,8 @@ int precapture_backend_query(const struct precapture_backend_state *s,
     if (!s || !ops || !ops->reply || !source_tag || !packet || length != PRECAPTURE_QUERY_REQUEST_BYTES ||
         packet[0] != 5 || packet[1] || packet[2] != 0x72 || packet[3] != 0x41 ||
         !read_word(packet+4) || read_word(packet+8) != PRECAPTURE_QUERY_REQUEST_MAGIC ||
-        (origin & 0xffff8000u) != 0x803f0000u || !(origin & 0x7fffu))
+        (origin != 0x80020002u &&
+         ((origin & 0xffff8000u) != 0x803f0000u || !(origin & 0x7fffu))))
         return -22;
     if (s->control.enabled > 1 || s->requested > 1 || s->cancel_sent > 1 ||
         s->fault > 1 || s->control.pending_enabled > 1 || s->control.stage > 7 ||
@@ -127,11 +128,14 @@ static int fail(struct precapture_backend_state *s, const struct precapture_nati
      * This prototype has no such recovery transport and is not installable.
      */
     s->fault = 1;
-    if (s->cancel_sent) {
-        s->control.stage = FAULT_PHASE;
-        return -5;
-    }
+    /* Tell the synchronous AP waiter that the operation failed. This receipt
+     * does not clear cancel_sent, release references, or claim rollback. */
     return complete(s, ops, 0xf001);
+}
+int precapture_backend_owner_failure(struct precapture_backend_state *s,
+    const struct precapture_native_operations *ops) {
+    if(!s||!ops||!ops->reply||s->fault)return -22;
+    return fail(s,ops);
 }
 
 int precapture_backend_begin(struct precapture_backend_state *s, const struct precapture_native_operations *ops,

@@ -33,8 +33,8 @@ void precapture_high_load(void) {
        m->code_capacity!=PC_HIGH_CODE_CAPACITY||m->state_bytes!=PC_HIGH_STATE_CAPACITY||
        m->export_count!=PC_HIGH_EXPORTS||m->code_digest!=HIGH_DIGEST||
        m->export_digest!=HIGH_EXPORT_DIGEST||m->flags!=PC_HIGH_LOAD_ONLY_OFF)return;
-    for(u32 i=0;i<4;i++)if(m->reserved[i])return;
-    for(u32 i=0;i<6;i++)if(m->padding[i])return;
+    if(m->reserved[0]!=PC_HIGH_LIFETIME_BASE||m->reserved[1]!=PC_HIGH_LIFETIME_BYTES||
+       m->reserved[2]!=1u||m->reserved[3]||HIGH_BYTES>PC_HIGH_LIFETIME_BASE-HIGH_BEGIN)return;
     for(u32 i=0;i<PC_HIGH_EXPORTS;i++)
         if(m->exports[i].slot!=i+1u||!(m->exports[i].offset&1u)||
            (m->exports[i].offset&~1u)>=HIGH_BYTES)return;
@@ -56,11 +56,24 @@ void precapture_high_load(void) {
 void precapture_high_status(volatile u8 *message) {
     const volatile u32 *ready=(void*)(ptr)HIGH_READY;
     u32 published=*ready,actual=0;
-    if(published==HIGH_DIGEST)
+    if(published==HIGH_DIGEST||published==(HIGH_DIGEST^PC_HIGH_ADMISSION_MARKER))
         actual=digest((void*)(ptr)HIGH_BEGIN,HIGH_BYTES);
+    if(message[0]!=0xe2u) {
+        /* Only after exact publication+digest qualification,execute the
+         * existing pure immutable resolver. This separately tests executable
+         * reachability and runtime initialization;it never arms or writes.
+         */
+        void (*probe)(volatile u8 *,volatile u32 *,u32)=(void *)(ptr)HIGH_PROBE;
+        if(actual==HIGH_DIGEST)probe(message,(void *)(ptr)HIGH_READY,HIGH_DIGEST);
+        else {
+            volatile u32 *words=(void *)(message+8);message[1]=message[0]==0xe3u?0x67:0x68;
+            words[0]=0;words[1]=0;words[2]=0;
+        }
+        return;
+    }
     volatile u32 *words=(void*)(message+8);
     message[1]=0x66;
-    words[0]=(published==HIGH_DIGEST&&actual==HIGH_DIGEST)?1u:0u;
+    words[0]=actual==HIGH_DIGEST?1u:0u;
     words[1]=HIGH_BYTES;words[2]=actual;
 }
 
@@ -75,7 +88,8 @@ int precapture_high_unmap(const volatile u32 *manager,u32 address,u32 bytes,
     if(manager&&address==HIGH_BEGIN&&bytes==8192u&&!flags&&selector==-1&&
        manager[0]==0x1b88000u&&manager[1]==0x1b8c000u&&manager[2]==32u&&
        manager[0x20c/4]==0x1b88000u&&manager[0x210/4]==0x1b8c000u&&
-       *ready==HIGH_DIGEST&&digest((void*)(ptr)HIGH_BEGIN,HIGH_BYTES)==HIGH_DIGEST)
+       (*ready==HIGH_DIGEST||*ready==(HIGH_DIGEST^PC_HIGH_ADMISSION_MARKER))&&
+       digest((void*)(ptr)HIGH_BEGIN,HIGH_BYTES)==HIGH_DIGEST)
         return 0;
     if(address==HIGH_BEGIN&&bytes==8192u&&!flags&&selector==-1)
         *ready=0; /* Never advertise bytes about to lose their mapping. */

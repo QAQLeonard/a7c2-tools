@@ -1,6 +1,6 @@
 """Build an offline default-OFF CP integration candidate and exact inverse.
 
-Uses supplied original/current firmware and a linked module with nine exports.
+Uses supplied original/current firmware and a version3 module with12 exports.
 No USB, installer or automatic enable. Real loader transfer, RAM ownership,
 native completion ordering and full camera regression remain unqualified.
 """
@@ -16,7 +16,7 @@ from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 from support.elf import check_integer_isa, codegen_flags
 from support.high_runtime_layout import (BASE,HIGH_BEGIN,HIGH_END,READY,
     digest,build as load_layout)
-from support.runtime_entry_veneers import guarded_veneers
+from support.runtime_entry_veneers import guarded_veneers,veneer_bytes
 from support.native_queue_window import window as clock_window
 from support.reference import SPECS
 
@@ -24,13 +24,15 @@ from support.reference import SPECS
 EXPORTS=('precapture_target_runtime_initialize','precapture_target_runtime_resolve',
     'precapture_hook_queue','precapture_hook_replay','precapture_hook_button',
     'precapture_hook_frame','precapture_hook_reference','precapture_runtime_retention',
-    'precapture_hook_release')
+    'precapture_hook_release','precapture_high_probe','precapture_hook_capture_lifetime','precapture_hook_drop_lifetime')
 HOOKS=((0x3ae6f4,'bl','queue','bl 0x4b3e90'),
     (0xa18122,'b.w','replay','ldr.w r0,[r8]'),
     (0x3ad304,'b.w','button','ldrb.w r2,[r10,#0xf1]'),
     (0xa0612a,'bl','frame','bl 0xb370fa'),
     (0x3ad55a,'b.w','reference','ldrb.w r0,[r0,#0xf1]'),
-    (0x35113a,'bl','release','bl 0xbec02a'))
+    (0x35113a,'bl','release','bl 0xbec02a'),
+    (0x39e9de,'bl','capture_lifetime','bl 0xb0d410'),
+    (0xb16bd6,'b.w','drop_lifetime','push {r4,r5,r6,r7,lr};add r7,sp,#12'))
 
 
 def extract_module(path):
@@ -44,10 +46,13 @@ def extract_module(path):
         tags=list(e.get_section_by_name('.dynamic').iter_tags())
         assert not any(t.entry.d_tag in ('DT_INIT','DT_INIT_ARRAY','DT_NEEDED') for t in tags)
         symbols={s.name:s['st_value'] for s in e.get_section_by_name('.symtab').iter_symbols()}
-        end=symbols['precapture_payload_end'];assert HIGH_BEGIN<end<=HIGH_END
+        end=symbols['precapture_payload_end'];assert HIGH_BEGIN<end<=0x1b87c00
+        trace=e.get_section_by_name('.pc_lifetime')
+        assert trace['sh_addr']==0x1b87c00 and trace['sh_size']==1024 and trace['sh_type']=='SHT_NOBITS'
         payload=bytearray(end-HIGH_BEGIN)
         for s in e.iter_sections():
             if not s['sh_flags']&2 or not s['sh_size'] or s['sh_addr']<HIGH_BEGIN:continue
+            if s.name=='.pc_lifetime':continue
             begin=s['sh_addr']-HIGH_BEGIN
             assert begin+s['sh_size']<=len(payload) and s['sh_type']!='SHT_NOBITS'
             payload[begin:begin+s['sh_size']]=s.data()
@@ -65,6 +70,8 @@ def construct(cp,current,elf,zig,out):
     (out/'high_loader_inputs.private.h').write_text(
         '#define HIGH_BEGIN 0x1b86000u\n#define HIGH_SOURCE 0x1246000u\n'
         '#define HIGH_READY 0x10c6ffcu\n'+f'#define HIGH_BYTES {len(payload)}u\n'
+        f'#define HIGH_RESOLVE 0x{exports[1]:x}u\n'
+        f'#define HIGH_PROBE 0x{exports[9]:x}u\n'
         f'#define HIGH_DIGEST 0x{h:08x}u\n#define HIGH_EXPORT_DIGEST 0x{digest(table):08x}u\n')
     script=out/'resident.private.ld'
     script.write_text('SECTIONS { . = 0x10000; .dynsym : { *(.dynsym) } '
@@ -90,10 +97,10 @@ def construct(cp,current,elf,zig,out):
         assert not any(s['sh_size'] for s in e.iter_sections() if s.name in ('.data','.bss','.got','.got.plt'))
         assert not any(s.num_relocations() for s in e.iter_sections()
             if s['sh_type'] in ('SHT_REL','SHT_RELA') and s['sh_flags']&2)
-    gate_base=READY-0x140
+    gate_bytes=veneer_bytes(8);gate_base=READY-gate_bytes
     targets={name:exports[EXPORTS.index('precapture_hook_'+name)]
-        for name in ('queue','replay','button','frame','reference','release')}
-    gates,rows=guarded_veneers(gate_base,targets,READY,h)
+        for name in ('queue','replay','button','frame','reference','release','capture_lifetime','drop_lifetime')}
+    gates,rows=guarded_veneers(gate_base,targets,READY,h^0xa71c4e29)
     assert 0x10c6b84+len(resident)<=gate_base and gate_base+len(gates)<=READY
     resident+=bytes(gate_base-0x10c6b84-len(resident))+gates
     config=dict(exports=exports,high_digest=h,resident_entry=syms[roots[0]],
@@ -119,6 +126,8 @@ def construct(cp,current,elf,zig,out):
     (out/'resident-build.private.json').write_text(json.dumps(config,indent=2))
     report=dict(schema='OFFLINE_DEFAULT_OFF_CP_INTEGRATION_CANDIDATE/1',camera_IO=False,
         **info,entry_veneers=rows,native_frame_button_queue_hooks_installed_in_candidate=True,
+        boot_copy_does_not_admit_hooks=True,explicit_admission_mode='e4',
+        explicit_admission_request='344d4441+nonzero_nonce',high_image_version=3,
         loaded_or_installed_on_camera=False,AP_menu_callback_and_visibility_installed=False,
         complete_camera_precapture=False,windows=[dict(offset=a,bytes=len(d),
             before=current[a:a+len(d)].hex(),after=d.hex()) for a,d in windows],

@@ -87,8 +87,12 @@ int precapture_writer_bind(struct pc_writer *s,const struct pc_writer_binding *b
 }
 int precapture_writer_notify(struct pc_writer *s,const u8 *p,u32 n) {
     if(!valid(s)||!p||n!=88)return -22;
+    return -95; /* A bare payload carries no proven Finished-slot origin. */
+}
+int precapture_writer_notify_event(struct pc_writer *s,u32 event,const u8 *p,u32 n) {
+    if(!valid(s)||!p||n!=88)return -22;
     if(s->phase==PC_WRITER_UNKNOWN)return -5;
-    if(word(p)!=0x100d||word(p+4)!=1)return 0;
+    if(event!=PC_WRITER_FINISHED_EVENT||word(p+4)!=1)return 0;
     struct pc_writer_key key={word(p+8),word(p+12)};
     if(s->phase==PC_WRITER_RESERVED) {
         /* Native completion can precede the observer of RecordStill's return.

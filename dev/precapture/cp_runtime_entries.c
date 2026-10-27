@@ -4,6 +4,7 @@
  * events and rejects private commands/events without native unsupported dispatch.
  */
 #include "cp_runtime.h"
+#include "cp_lifetime_trace.h"
 typedef __UINTPTR_TYPE__ uptr;
 
 static int dispatch(struct precapture_runtime *r, int action) {
@@ -13,9 +14,7 @@ static int dispatch(struct precapture_runtime *r, int action) {
         return -95;
     if (precapture_target_retention_enqueue(r->state.generation,
             r->state.control.pending_enabled ? r->state.control.duration_ms : 0)) {
-        r->state.fault = 1;
-        r->state.control.stage = PRECAPTURE_FAULT;
-        return -5; /* cancellation stays held; no success or rollback claim */
+        return precapture_backend_owner_failure(&r->state,&r->operations);
     }
     return 1;
 }
@@ -45,6 +44,10 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
         return -95;
     if (!r && tag != PRECAPTURE_RUNTIME_ACCEPTED_TAG)
         return -95;
+#if PRECAPTURE_HIGH_LIFETIME_TRACE
+    if(command==0x4172&&bytes==20)
+        return precapture_lifetime_query(message,bytes,native_origin(message));
+#endif
     if (bytes != (command == 0x4172 ? 16u : 12u) &&
         !(command == 0x4172 && bytes == 12))
         return -22;
