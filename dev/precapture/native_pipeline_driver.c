@@ -6,7 +6,7 @@ static void put(u8 *p,u32 v) {for(u32 i=0;i<4;i++)p[i]=(u8)(v>>(8*i));}
 static int fault(struct pc_native_driver *s,int error) {s->error=error;s->phase=PC_NATIVE_UNCERTAIN;return -5;}
 static int valid(const struct pc_native_driver *s) {
     return s&&s->magic==PC_NATIVE_DRIVER_MAGIC&&s->sender&&s->nonce&&
-        s->phase<=PC_NATIVE_UNCERTAIN&&!s->reserved0&&!s->reserved1;
+        s->phase<=PC_NATIVE_DRAINING&&!s->reserved0&&!s->reserved1;
 }
 static int header(struct pc_native_driver *s,u32 command) {
     if(s->context>=0xfffffffeu)return fault(s,-75);
@@ -79,7 +79,7 @@ int pc_native_menu(struct pc_native_driver *s,const u8 *p,u32 n) {
     }
     if(s->phase==PC_NATIVE_ON) {
         if(shooting(s,0)||snapshot(s,0,s->trigger,s->duration))return -5;
-        s->phase=PC_NATIVE_OFF;
+        s->phase=PC_NATIVE_DRAINING;s->stage=0;return -16;
     }
     if(configuration(s,bits,ms)||snapshot(s,0,bits,ms))return -5;
     if(bits) {
@@ -87,6 +87,14 @@ int pc_native_menu(struct pc_native_driver *s,const u8 *p,u32 n) {
         s->phase=PC_NATIVE_ON;
     }
     s->stage=0;return 1;
+}
+int pc_native_terminal(struct pc_native_driver *s,const struct pc_native_terminal *p){
+    if(!valid(s)||!p||p->nonce!=s->nonce||p->generation!=s->generation||p->source_tag!=PC_NATIVE_SOURCE_TAG)return -22;
+    if(s->phase!=PC_NATIVE_DRAINING)return -16;
+    int ended=(p->end_serial==0xffffffffu&&!p->total)||
+        ((p->end_serial&0x80000000u)&&(p->end_serial&0x7fffffffu)==p->total);
+    if(!ended||p->unresolved||p->ap_outstanding)return -16;
+    s->phase=PC_NATIVE_OFF;return 1;
 }
 int pc_native_view(const struct pc_native_driver *s,struct pc_native_view *v) {
     if(!valid(s)||!v)return -22;

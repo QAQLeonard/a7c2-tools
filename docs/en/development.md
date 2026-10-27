@@ -12,6 +12,8 @@ One overview for maintainers and AI agents. Read [AGENTS.md](../../AGENTS.md) fi
 
 ## Repository map
 
+Pre-capture is an isolated research branch under `dev/precapture/`, not a desktop feature. `native_ap_binding.c` owns retained workers and original-call observation; `native_trace.c` associates RAW keys, file receipts and CP serials. `native_pipeline_driver.c` retains OFF/settings events in DRAINING until a qualified terminal observation. The V4 CP image is built by `build_cp_integration_candidate.py`; use its matching runtime ELF, inverse and manifest. Native boot tests must inspect privileged-write permissions for the resident publication word and mixed code/ledger pages. `native_bootstrap.c` provides temporary SDK constructors; `joint_program_worker.c` performs fixed two-program transactions without automatic inverse. These components and fixture tests do not establish physical readiness. See the unreleased [changelog](changelog.md) for limits.
+
 | Path | Responsibility |
 | --- | --- |
 | `desktop.py` | Entry point: GUI, `--worker`, `--privileged-worker` (macOS), `--raw-profile-worker` (Lightroom), `--offline-self-test` |

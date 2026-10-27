@@ -16,6 +16,7 @@ from .dmm_config import config_tables, CP_CONFIG_SHA256
 from . import pool_notification
 from . import backup_binding
 from . import raw_lease
+from .high_runtime_layout import LIFETIME_BASE,LIFETIME_BYTES
 
 ARENA, STREAM, PAGE_ROOT = 0x22a4760, 0x09a08e00, 0x32000000
 REGIONS = ((0x1a8b000, 8192), (0x1a93000, 4096), (0x174e000, 4096),
@@ -79,12 +80,12 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     mutable = (*regions, (OWNER, 0x10000), (STACK, 0x10000))
     component_regions=()
     lifetime_symbols={}
-    lifetime_region=(0x1b87c00,1024)
+    lifetime_region=(LIFETIME_BASE,LIFETIME_BYTES)
 
     def code(cpu, at, size, user):
         if any(flags&1 and start<=at<at+size<=start+length for start,length,flags in component_regions):
             return
-        if lifetime_symbols and at==0xc1ebd6:return # candidate-owned branch,not original instructions
+        if lifetime_symbols and at in (0xc1ebd6,BASE+0xa09b78,BASE+0x3725c6):return # exact candidate-owned branches
         if at in {STOP, *(BASE+b for b in (*BOUNDARIES, 0xb1474c))}:
             return
         if at == BASE+0xae133a and primary_backup is None:
@@ -147,8 +148,9 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         assert (lifetime_candidate/'payload.private.bin').read_bytes()==bytes(u.mem_read(0x1b86000,end-0x1b86000))
         resident=0x10c6b84;u.mem_write(resident,(lifetime_candidate/'resident.private.bin').read_bytes())
         put(0x10c6ffc,profile['payload_digest']^0xa71c4e29)
-        control=next(w for w in profile['windows'] if w['offset']==0xb16bd6)
-        u.mem_write(BASE+control['offset'],bytes.fromhex(control['after']))
+        for offset in (0xb16bd6,0xa09b78,0x3725c6):
+            control=next(w for w in profile['windows'] if w['offset']==offset)
+            u.mem_write(BASE+control['offset'],bytes.fromhex(control['after']))
         component_regions=(*component_regions,(0x1b86000,end-0x1b86000,5),(*lifetime_region,6),(resident,1144,5),(0x10c6ffc,4,6))
     got = n.run(0xb16314, BOUNDARIES, [(R.UC_ARM_REG_R0, 0),
         (R.UC_ARM_REG_R1, ARENA), (R.UC_ARM_REG_SP, STACK+0x8000),
@@ -246,9 +248,16 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         observed_call('precapture_lifetime_initialize',(7,))
         observed_call('precapture_target_runtime_initialize',(0x1209fa0,0x58389855))
         put(0x1209fa0+16,1) # Explicit active-control fixture,not a successful sensor start.
+        put(0x1209fa0+16+36,1) # Same declared control generation as an enabled queue.
         frame=OWNER+0x8000;u.mem_write(frame,bytes(0x6800))
-        for offset,value in ((0x5adc,handle),(0x208,100),(0x5bec,9)):put(frame+offset,value)
-        observed_call('precapture_lifetime_capture',(frame,))
+        for offset,value in ((0x5adc,handle),(0x208,100),(0x66e8,2),(0x6710,1),(0x6714,201)):put(frame+offset,value)
+        holder=OWNER+0x7000;put(holder,frame)
+        got=n.run(0xa09b78,(0x371fc8,),[(R.UC_ARM_REG_R0,0x1a45c70),(R.UC_ARM_REG_R1,holder),
+            (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
+        assert got['address']==0x479fc8 and got['args'][:2]==[0x1a45c70,holder]
+        got=n.run(0x3725c6,(0x37dd28,),[(R.UC_ARM_REG_R0,holder),
+            (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
+        assert got['address']==0x485d28 and got['args'][0]==holder
         assert get(lifetime_region[0]+16)==1
     parent_result = dict(boundary=hex(parent['address']), args=parent['args'],
         handle_raw=hex(get(out)), metadata_remaining=get(0x22b4730))
@@ -336,19 +345,62 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
             report['limits'][-1]='Optional timer-capable model returns from notifier;hardware CPU,clock,pixels and terminal release remain unverified'
         report['source_spans']=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)]
     if lifetime_symbols:
-        data=bytes(u.mem_read(*lifetime_region));row=struct.unpack_from('<10I',data,32)
+        data=bytes(u.mem_read(*lifetime_region));entry=struct.unpack_from('<9I',data,32)
         expected_phase=3 if retained_clock_model else 2
-        assert row[1]==handle and row[9]==expected_phase and not get(lifetime_region[0]+12)
-        request=OWNER+0x6000;u.mem_write(request,bytes([5,0,0x72,0x41])+words(99,0x31544c51,7,0))
+        assert entry[1]==handle and entry[8]==expected_phase and not get(lifetime_region[0]+12)
+        request=OWNER+0x6000;u.mem_write(request,bytes([5,0,0x72,0x41])+words(99,0x32544c51,7,0))
         saved_context=u.context_save()
         got=observed_call('precapture_lifetime_query',(request,20,0x80020002),(0x7d2a14,))
         assert got['address']==BASE+0x7d2a14 and got['args'][1:3]==[72,0x80020002]
         reply=bytes(u.mem_read(got['args'][0],72))
-        assert reply[32:]==data[32:72]
+        row=struct.unpack_from('<10I',reply,32)
+        assert row[:4]==entry[:4] and row[4]==entry[6]>>16 and row[5:7]==entry[4:6]
         u.context_restore(saved_context)
         report['CP_lifetime_observation']=dict(record_words=list(row),source_nonce=7,
             final_reference_returned=expected_phase==3,reply_hex=reply.hex(),native_reply_executed=False,
             Frame_and_control_are_explicit_fixtures=True,backing_allocator_and_notifier_are_original_instructions=True,
             candidate_global_drop_branch_executed=True,physical_release_verified=False)
         report['CP_lifetime_observation']['reply_is_independent_snapshot_slice']=True
+        if retained_clock_model:
+            def ledger_query(command,arg,nonce=7):
+                u.mem_write(request,bytes([5,0,0x72,0x41])+words(100,command,nonce,arg))
+                checkpoint=u.context_save()
+                got=observed_call('precapture_lifetime_query',(request,20,0x80020002),(0x7d2a14,))
+                assert got['address']==BASE+0x7d2a14
+                reply=bytes(u.mem_read(got['args'][0],72));u.context_restore(checkpoint)
+                return struct.unpack('<18I',reply)
+            assert ledger_query(0x32544c41,1,8)[6]==0x80000001 and get(lifetime_region[0]+16)==1
+            ack=ledger_query(0x32544c41,1)
+            assert not ack[6] and ack[5]==0 and ack[8]==1 and ack[17]==3
+            assert ledger_query(0x32544c41,1)[6]==0x80000016 and get(lifetime_region[0]+16)==0
+            rolling=[]
+            for cycle in range(24):
+                # Another ORIGINAL allocation and last-owner release. Only
+                # the already-DROPPED,fixture-owned lease is reinitialized.
+                n.call(0xb1645a,(0x5056e,0x31,out))
+                assert not u.reg_read(R.UC_ARM_REG_R0) and get(0x22b4730)==1022
+                next_handle=get(out);u.mem_write(OWNER+0x1000,bytes(0x200))
+                for offset,value in ((0x5adc,next_handle),(0x208,101+cycle),(0x66e8,2),(0x6710,0),(0x6714,202+cycle)):put(frame+offset,value)
+                n.run(0xa09b78,(0x371fc8,),[(R.UC_ARM_REG_R0,0x1a45c70),(R.UC_ARM_REG_R1,holder),
+                    (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
+                n.run(0x3725c6,(0x37dd28,),[(R.UC_ARM_REG_R0,holder),
+                    (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
+                assert get(lifetime_region[0]+16)==1
+                raw_lease.retained_release(n,lease_symbols,next_handle)
+                pool_notification.finish(n,'default_category',context=raw_lease.CONTEXT,lock=raw_lease.LOCK)
+                assert get(lifetime_region[0]+16)==1 # notifier still has not returned
+                pool_notification.return_from_clock(n,context=raw_lease.CONTEXT,lock=raw_lease.LOCK,lease=OWNER+0x1000)
+                assert get(lifetime_region[0]+16)==0 and get(lifetime_region[0]+24)==cycle+1
+                assert not get(lifetime_region[0]+12)
+                rolling.append(dict(handle=next_handle,admitted_serial=cycle+2,original_final_drop_returned=True))
+            before_end=ledger_query(0x32544c51,0xffffffff)
+            assert before_end[8:11]==(25,24,0xffffffff)
+            put(frame+0x66e8,3)
+            n.run(0xa09b78,(0x371fc8,),[(R.UC_ARM_REG_R0,0x1a45c70),(R.UC_ARM_REG_R1,holder),
+                (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
+            summary=ledger_query(0x32544c51,0xffffffff)
+            assert summary[8:14]==(25,24,0x80000019,0,0x32534c43,0) and not summary[6]
+            report['CP_lifetime_rolling']=dict(cycles=rolling,saved_final_ACK_once=True,foreign_nonce_and_duplicate_ACK_refused=True,
+                discarded_only_after_original_notifier_return=True,original_candidate_admission_and_selection_branches=True,
+                EOF_is_explicit_native_Frame_input=True,summary_words=list(summary),physical_events_executed=False)
     return report

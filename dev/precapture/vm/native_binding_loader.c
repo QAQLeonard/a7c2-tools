@@ -27,7 +27,7 @@ static unsigned peer_block,peer_entered,peer_calls,peer_enabled,peer_bits,peer_m
 static uint64_t menu_slot;
 static uint64_t record_slot;
 static unsigned record_calls;
-static unsigned cp_terminal;
+static unsigned cp_terminal,cp_end,cp_acknowledged;
 static unsigned life_busy_once=1;
 typedef int (*menu_control_fn)(uint64_t,u32,struct pc_menu_entry_report *);
 static menu_control_fn menu_control;
@@ -52,7 +52,7 @@ static void bootstrap(unsigned op){
     snprintf(name,sizeof(name),"/simulation/pc-boot-%u.bin",op);
     FILE *f=fopen(name,"rb");check(f!=0,"initializer journal exists");
     check(fread(&boot_report,1,sizeof(boot_report),f)==sizeof(boot_report)&&fgetc(f)==EOF,"complete fixed initializer journal");
-    check(!fclose(f)&&!memcmp(boot_report.magic,"PCBOOT02",8)&&boot_report.abi==2&&boot_report.operation==op&&boot_report.nonce==7,
+    check(!fclose(f)&&!memcmp(boot_report.magic,"PCBOOT03",8)&&boot_report.abi==3&&boot_report.operation==op&&boot_report.nonce==7,
         "initializer report identity");
 }
 #endif
@@ -61,15 +61,25 @@ static void sender(u32 route,const void *data,wf_tick bytes,unsigned short cmd,v
     check(!pthread_equal(pthread_self(),caller_thread),"native sender runs only on retained worker");
     pthread_mutex_lock(&peer_mutex);
     if(bytes==20){
-        check(route==0x90030001&&cmd==0x4172&&count==72&&get(p+8)==PC_CP_LIFETIME_QUERY&&get(p+12)==7,"typed CP lifetime observation");
+        unsigned operation=get(p+8),arg=get(p+16);
+        check(route==0x90030001&&cmd==0x4172&&count==72&&
+            (operation==PC_CP_LIFETIME_QUERY||operation==PC_CP_LIFETIME_ACK)&&get(p+12)==7,"typed CP lifetime observation");
         put(r,0x41720001);put(r+4,get(p+4));put(r+8,PC_CP_LIFETIME_REPLY);put(r+12,7);put(r+16,PC_NATIVE_SOURCE_TAG);
         if(life_busy_once){life_busy_once=0;put(r+20,0);put(r+24,0x80000010u);put(r+28,get(p+16));pthread_mutex_unlock(&peer_mutex);return;}
         unsigned started=__atomic_load_n(&record_calls,__ATOMIC_ACQUIRE);
-        put(r+20,started?1:0);put(r+24,0);put(r+28,get(p+16));
-        if(started&&get(p+16)==0){
-            struct pc_cp_lifetime_record life={1,0x8400,77,0x5056e,0x33000000,100,9,1,0,
-                __atomic_load_n(&cp_terminal,__ATOMIC_ACQUIRE)?3:2};
+        unsigned terminal=__atomic_load_n(&cp_terminal,__ATOMIC_ACQUIRE);
+        put(r+20,started&&!cp_acknowledged?1:0);put(r+24,0);put(r+28,arg);
+        if(operation==PC_CP_LIFETIME_QUERY&&arg==0xffffffffu){
+            put(r+32,started?1:0);put(r+36,0);
+            put(r+40,!started?0xffffffffu:__atomic_load_n(&cp_end,__ATOMIC_ACQUIRE)?0x80000001u:0);
+            put(r+44,started&&!cp_acknowledged?1:0);put(r+48,PC_CP_LIFETIME_SUMMARY);
+            put(r+52,started&&!terminal?1:0);
+        } else if(started&&!cp_acknowledged&&(operation==PC_CP_LIFETIME_ACK?arg==1:arg==0)){
+            check(operation!=PC_CP_LIFETIME_ACK||terminal,"ACK only after native last reference");
+            struct pc_cp_lifetime_record life={1,0x8400,77,0x5056e,PC_CP_INTENT_SAVE,100,201,1,0,
+                terminal?3:2};
             memcpy(r+32,&life,sizeof(life));
+            if(operation==PC_CP_LIFETIME_ACK){cp_acknowledged=1;put(r+20,0);}
         }
         pthread_mutex_unlock(&peer_mutex);return;
     }
@@ -249,6 +259,7 @@ int main(void) {
         if(r==1&&v.enqueue==v.dequeue)break;usleep(1000);
     }
     check(v.enqueue==v.dequeue,"worker drains Finished ingress in native mode");
+    check(menu(0x6c,on,menu_original)==1,"second ON queued before retained capture fixture");wait_driver(PC_NATIVE_ON);
     typedef int (*record_fn)(const u8 *,u8 *,int(*)(const u8 *,u8 *));
     record_fn record=(record_fn)(uintptr_t)__atomic_load_n(&record_slot,__ATOMIC_ACQUIRE);
     check(record!=0,"passive RecordStill observer published");
@@ -266,6 +277,7 @@ int main(void) {
         records[0].raw_info[0]==at&&records[0].keys[0].media==7&&records[0].keys[0].record==101,
         "real callback ingress associates copied RAW120,returned file key,and early Finished");
     check(!records[0].complete,"Finished alone cannot close CP ownership");
+    check(menu(0x6c,off,menu_original)==1,"OFF retained until final CP reference and END");wait_driver(PC_NATIVE_DRAINING);
     __atomic_store_n(&cp_terminal,1,__ATOMIC_RELEASE);
     for(unsigned i=0;i<5000;i++){
         check(trace(&tv,records,64)==1&&!tv.fault,"CP observation stays qualified");
@@ -273,6 +285,10 @@ int main(void) {
     }
     check(tv.completed==1&&records[0].complete&&records[0].cp_sequence[0]==77&&records[0].cp_serial[0]==1,
         "matched CP final reference drives observed completion");
+    check(!tv.terminal,"CP final return without native END cannot finish cancellation");
+    __atomic_store_n(&cp_end,1,__ATOMIC_RELEASE);wait_driver(PC_NATIVE_OFF);
+    check(trace(&tv,records,64)==1&&tv.terminal&&tv.cp_acknowledged==1,
+        "native END,file Finished,CP last return and metadata ACK jointly finish cancellation");
 #ifdef PC_BOOTSTRAP_TEST
     bootstrap(5);check(boot_report.status==1&&boot_report.trace.completed==1&&boot_report.records[0].complete,
         "temporary initializer exports complete actual resident observation");

@@ -66,8 +66,15 @@ def boot(image,payload,info,alternate=0,corrupt=False):
         assert bytes(u.mem_read(HIGH_BEGIN+len(payload),HIGH_END-HIGH_BEGIN-len(payload)))==b'\x5a'*(HIGH_END-HIGH_BEGIN-len(payload))
     maps={str(hex(a)):translate(u,first,a) for a in (info['resident'],READY,HIGH_BEGIN,HIGH_BEGIN+4096,0x1209fa0,0x120a000,first,coarse)}
     assert not maps[hex(info['resident'])]['xn']
+    # Native boot sets DACR=0x55555555 (client domains),AFE=0,so AP
+    # permissions apply. The resident publication word and mixed code/ledger
+    # pages must permit privileged stores;XN alone never proves this.
+    def privileged_writable(mapping):
+        d=mapping['descriptor'];ap=((d>>4)&3)|((d>>7)&4)
+        return ap in (1,2,3)
+    assert privileged_writable(maps[hex(READY)])
     assert all(maps[hex(a)]['physical']==a for a in (HIGH_BEGIN,HIGH_BEGIN+4096,0x1209fa0,0x120a000))
-    if not corrupt:assert all(not maps[hex(a)]['xn'] for a in (HIGH_BEGIN,HIGH_BEGIN+4096))
+    if not corrupt:assert all(not maps[hex(a)]['xn'] and privileged_writable(maps[hex(a)]) for a in (HIGH_BEGIN,HIGH_BEGIN+4096))
     else:assert all(maps[hex(a)]['xn'] for a in (HIGH_BEGIN,HIGH_BEGIN+4096))
     # The SAME copied region survives native C-startup clearing. The source
     # slot is deliberately consumed by that clear and is not persistent RAM.
@@ -118,7 +125,7 @@ def loader_refusals(image,payload,resident_entry):
         'bad_lifetime_base':BLOB_VA+48,'bad_lifetime_bytes':BLOB_VA+52,
         'bad_lifetime_ABI':BLOB_VA+56,'bad_reserved':BLOB_VA+60,'bad_entry_slot':BLOB_VA+64,
         'bad_entry_Thumb':BLOB_VA+68,'bad_entry_range':BLOB_VA+68,
-        'bad_last_entry':BLOB_VA+152,'bad_payload':BLOB_VA+HEADER_BYTES}
+        'bad_last_entry':BLOB_VA+160,'bad_padding':BLOB_VA+168,'bad_payload':BLOB_VA+HEADER_BYTES}
     for label,at in fields.items():
         u=Uc(UC_ARCH_ARM,UC_MODE_ARM);u.ctl_set_cpu_model(R.UC_CPU_ARM_CORTEX_A9)
         end=(BASE+len(image)+4095)&~4095;u.mem_map(BASE,end-BASE);u.mem_write(BASE,image)

@@ -8,7 +8,7 @@ from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
 import struct
 VENEER_BYTES=228
 def veneer_bytes(count):
-    if count not in (6,8):raise ValueError('Qualified six/eight entry layout required')
+    if count not in (6,8,9):raise ValueError('Qualified six/eight/nine entry layout required')
     return count*16+96+(36 if count==6 else 48)
 
 
@@ -20,7 +20,8 @@ def guarded_veneers(address, targets, ready, digest):
     complete payload and mapping before publishing it.
     """
     names=('queue','replay','button','frame','reference','release')
-    if len(targets)==8:names+=('capture_lifetime','drop_lifetime')
+    if len(targets)>=8:names+=('capture_lifetime','drop_lifetime')
+    if len(targets)==9:names+=('saved_lifetime',)
     if address&3 or tuple(targets)!=names or not digest:
         raise ValueError('Exact six-hook target table required')
     ks=Ks(KS_ARCH_ARM,KS_MODE_THUMB)
@@ -37,7 +38,8 @@ def guarded_veneers(address, targets, ready, digest):
     fallbacks={'queue':0x4b3e91,'replay':fallback_base|1,
         'button':(fallback_base+12)|1,'frame':0xb370fb,
         'reference':(fallback_base+24)|1,'release':0xbec02b}
-    if len(names)==8:fallbacks.update(capture_lifetime=0xb0d411,drop_lifetime=(fallback_base+36)|1)
+    if len(names)>=8:fallbacks.update(capture_lifetime=0x479fc9,drop_lifetime=(fallback_base+36)|1)
+    if len(names)==9:fallbacks['saved_lifetime']=0x485d29
     output=bytearray(veneer_bytes(len(names)))
     rows=[]
     for i,name in enumerate(names):
@@ -64,7 +66,7 @@ def guarded_veneers(address, targets, ready, digest):
         code=asm(instruction+f';ldr.w pc,={rejoin:#x}',at)
         if len(code)!=12:raise ValueError('Native fallback extent differs')
         begin=fallback_base-address+i*12;output[begin:begin+12]=code
-    if len(names)==8:
+    if len(names)>=8:
         code=asm('push {r4,r5,r6,r7,lr};add r7,sp,#12;ldr.w pc,=0xc1ebdb',fallback_base+36)
         if len(code)!=12:raise ValueError('Displaced original drop prologue differs')
         begin=fallback_base-address+36;output[begin:begin+12]=code

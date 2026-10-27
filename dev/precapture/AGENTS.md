@@ -1,5 +1,33 @@
 # Pre-capture research
 
+V4 LIFETIME LEDGER / DRAINING CHECKPOINT (2026-10-27).
+Supersedes the V3 observer layout: header176,exports13,code7572 bytes,
+owned NOLOAD ledger1b87da0/608,capacity16 observation rows (not RAW capacity).
+Original admission a09b78 and saved-selection3725c6 replace the late39e9de
+descriptor observer. Wire protocol2 adds SAVE/DISCARD,summary and serial ACK.
+Original final drop alone retires discarded rows;saved rows wait for explicit
+AP metadata ACK. END is an actual Frame marker input,never a stop-send result.
+AP OFF/reconfiguration stays DRAINING until matched END,CP and file accounting.
+Core7304BSS remains NODELETE;SDK report ABI3/PCBOOT03/7824 bytes.
+My Menu uses three native value IDs,not descriptor keys or a claimed visible
+folder. Empty cell b81;public setter has four args. Never patch property5c7
+as a precapture visibility switch:it is the adjacent speed-boost setting.
+
+CORRECTION:original map flag15 makes client-domain pages READ ONLY. Resident
+publication and mixed high code/ledger pages now use flag14. Exact original
+boot mapper results must show privileged-write permission,not merely !XN.
+V3 and earlier candidates with flag15 are not installation candidates.
+Same revised candidate:139 entry cases,27 non-admission fallback cases,
+4 original boot/map/clear cases,27 refusal cases and256 callback modes pass.
+Original allocator/admission/selection/final drop covers saved ACK plus24
+discard/reallocation cycles. Unsupported clock remains nonterminal. Original
+Linux/libc guest passes SDK lifecycle,menu preservation,RAW/file correlation
+and delayed cancellation (guest0/host0). Peers/Frame events are explicit test
+inputs,not camera pixels,SD writes or a physical boot. AP history remains64;
+overflow freezes UNKNOWN. No unlimited capture/readiness/installation claim.
+Fresh current-body sources,two body-bound backups,live orchestration and
+physical acceptance remain open. Preserve dirty identity_pair_worker.c.
+
 381-397 RAW HANDLE IDENTITY + NATIVE SUBMIT/RELEASE COMPOSITION (2026-10-27).
 CORRECTION:the original path DOES carry Frame5adc RAW handle into AP RawInfo120.
 The earlier descriptor-copy audit stopped before its producer and filled that

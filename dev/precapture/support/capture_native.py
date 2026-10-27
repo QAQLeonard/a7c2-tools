@@ -51,11 +51,22 @@ class NativeCapture:
         self.stops = {BASE + n for n in stops} | {STOP}
         self.observed.clear()
         try:
+            # Ledger stores can invalidate an executable translation page.
+            # Engine exits retain the before-service boundary across SMC
+            # restarts,where Unicorn may lose hook-driven emu_stop().
+            u.ctl_exits_enabled(True)
+            u.ctl_set_exits(sorted(self.stops | self.external))
             u.emu_start((BASE + start) | int(thumb), 0xffffffff, count=instruction_budget)
         except UcError as error:
             raise RuntimeError('Original execution failed at ' + hex(u.reg_read(UC_ARM_REG_PC)) +
                 ' args=' + repr([hex(u.reg_read(r)) for r in
                     (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)])) from error
+        finally:
+            u.ctl_exits_enabled(False)
+        at=u.reg_read(UC_ARM_REG_PC)
+        if not self.observed and at in self.stops | self.external:
+            self.observed.append(dict(address=at,args=[u.reg_read(r) for r in
+                (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)],executed=False))
         assert len(self.observed) == 1
         got = self.observed[0]
         assert u.reg_read(UC_ARM_REG_PC) == got['address']

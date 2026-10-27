@@ -10,6 +10,9 @@
  * Tests stop at native boundaries and never fake successful OS delivery.
  */
 #include "cp_backend.h"
+#if PRECAPTURE_HIGH_LIFETIME_TRACE
+#include "cp_lifetime_trace.h"
+#endif
 #if PRECAPTURE_RELEASE_OBSERVER
 #include "cp_release_observer.h"
 #endif
@@ -71,6 +74,11 @@ int precapture_native_request(const struct precapture_native_operations *ops, u3
     } else {
         packet[8] = 13; /* original native pre-capture request subtype */
     }
+#if PRECAPTURE_HIGH_LIFETIME_TRACE
+    /* A real start attempt invalidates an old END marker before enqueue.
+     * Native END-frame delivery,not a send return,re-establishes the fence. */
+    if(command==0x4038u)*(volatile u32 *)(__UINTPTR_TYPE__)(PC_CP_LIFETIME_BASE+28u)=0;
+#endif
     return ops->send(packet, sizeof(packet), 0x90040193u);
 }
 

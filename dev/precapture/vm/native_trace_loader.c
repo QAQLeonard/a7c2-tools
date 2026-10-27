@@ -30,10 +30,23 @@ int main(void){
     put(raw+0x120,0x8401);check(pc_trace_record_return(&s,t,0,out)==1,"native return published");
     check(pc_trace_pump(&s)==0&&s.count==1&&s.records[0].raw_keys[0]==0x8400&&s.records[0].ack_mask==1,"copied RAW key matches actual file receipt");
     check(s.records[0].ticket==1&&s.records[0].raw_info[0]==(uintptr_t)raw,"stable observation ticket and pointer");
-    struct pc_cp_lifetime_record life={1,0x8400,77,0x5056e,0x33000000,100,9,1,0,2};
+    struct pc_cp_lifetime_record life={1,0x8400,77,0x5056e,PC_CP_INTENT_SAVE,100,201,1,0,2};
     check(pc_trace_lifetime(&s,&life)==1&&!s.records[0].complete,"Finished does not imply final CP reference return");
     life.phase=3;check(pc_trace_lifetime(&s,&life)==1&&s.records[0].complete&&s.records[0].cp_sequence[0]==77,
         "final CP serial and sequence close the observed frame");
+    struct pc_trace_view terminal_view;struct pc_trace_record terminal_records[64];
+    s.cp_total=1;s.cp_end_serial=0x80000001u;
+    check(pc_trace_snapshot(&s,&terminal_view,terminal_records,64)==1&&!terminal_view.terminal,
+        "final saved CP row cannot terminate before its metadata ACK");
+    s.cp_acknowledged=1;
+    check(pc_trace_snapshot(&s,&terminal_view,terminal_records,64)==1&&terminal_view.terminal,
+        "END plus file receipt plus final CP return plus ACK permits terminal");
+    struct pc_trace cancel={0};check(pc_trace_begin(&cancel,13)==1,"cancel without AP writer init");
+    cancel.cp_total=20;cancel.cp_discarded=20;cancel.cp_end_serial=0x80000014u;
+    check(pc_trace_snapshot(&cancel,&terminal_view,terminal_records,64)==1&&terminal_view.terminal,
+        "rolling discards may terminate without a file writer");
+    cancel.cp_end_serial=0;check(pc_trace_snapshot(&cancel,&terminal_view,terminal_records,64)==1&&!terminal_view.terminal,
+        "all returns without native END do not terminate");
     finish(&s,11,0);finish(&s,999,0);check(pc_trace_pump(&s)==0&&s.finished==3&&s.unmatched==1&&s.records[0].ack_mask==1,"duplicate idempotent and foreign unadopted");
     submit(&s,0x8402,11,0);check(pc_trace_pump(&s)==-5&&s.fault==8,"file identity reuse freezes observations");
     check(pc_trace_begin(&s,10)==-16,"unknown not reset");

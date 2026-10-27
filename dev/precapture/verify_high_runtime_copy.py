@@ -7,7 +7,7 @@ import argparse,hashlib,json,struct
 from pathlib import Path
 from unicorn import UC_HOOK_CODE
 from unicorn import arm_const as R
-from support.high_runtime_layout import BASE,HIGH_BEGIN,BLOB_FILE,READY,digest,build
+from support.high_runtime_layout import BASE,HIGH_BEGIN,BLOB_FILE,READY,digest,build,LIFETIME_BASE,LIFETIME_BYTES
 
 STOP,STACK=0x20000000,0x37000000
 REGS=tuple(getattr(R,f'UC_ARM_REG_R{i}') for i in range(13))+(R.UC_ARM_REG_SP,R.UC_ARM_REG_CPSR)
@@ -57,10 +57,10 @@ def callback_modes(original,payload,info,target):
     assert struct.unpack_from('<3I',b[2],8)==(1,4,active)
     assert not any(fresh.mem_read(0x1209fa0,96))
     assert struct.unpack('<I',fresh.mem_read(READY,4))[0]==active
-    lifetime=bytes(fresh.mem_read(0x1b87c00,1024))
+    lifetime=bytes(fresh.mem_read(LIFETIME_BASE,LIFETIME_BYTES))
     assert struct.unpack_from('<2I',lifetime)==(0x314c4350,7)
     b=once(fresh,0xe4,True);assert struct.unpack_from('<I',b[2],8)[0]==0
-    assert bytes(fresh.mem_read(0x1b87c00,1024))==lifetime
+    assert bytes(fresh.mem_read(LIFETIME_BASE,LIFETIME_BYTES))==lifetime
     # Execute the actual module initializer in an explicit independent model
     # setup. Queries themselves never initialize. No original OS API is called.
     initialize=HIGH_BEGIN+struct.unpack_from('<I',target,BLOB_FILE+64+4)[0]
@@ -75,7 +75,7 @@ def callback_modes(original,payload,info,target):
     assert fresh.reg_read(R.UC_ARM_REG_PC)==STOP
     frozen=bytes(fresh.mem_read(0x1209fa0,96))
     b=once(fresh,0xe3);assert struct.unpack_from('<3I',b[2],8)==(0x31524350,4,0x58389855)
-    assert bytes(fresh.mem_read(0x1b87c00,1024))==lifetime
+    assert bytes(fresh.mem_read(LIFETIME_BASE,LIFETIME_BYTES))==lifetime
     assert bytes(fresh.mem_read(0x1209fa0,96))==frozen
     for offset in (0,4,8,12,64,68,72,76):
         modified=bytearray(frozen);modified[offset]^=1;fresh.mem_write(0x1209fa0,bytes(modified))

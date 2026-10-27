@@ -68,19 +68,21 @@ static void complete(struct pc_trace_record *r){
 int pc_trace_lifetime(struct pc_trace *s,const struct pc_cp_lifetime_record *row){
     if(!s||!row||!row->serial||!row->kind||!row->handle||row->sequence==0xffffffffu||
         row->phase<1||row->phase>4||(row->phase==3&&row->pre_owners_pins!=1))return -22;
+    if(row->save_intent!=PC_CP_INTENT_SAVE)return 0;
     if(__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE))return -5;
-    for(u32 j=0;j<s->count;j++)for(u32 k=0;k<2;k++){
+    u32 matched=0;for(u32 j=0;j<s->count;j++)for(u32 k=0;k<2;k++){
         struct pc_trace_record *r=&s->records[j];
         if(!r->raw_info[k]||r->raw_keys[k]!=row->handle)continue;
+        if((r->cp_final_mask&(1u<<k))&&r->cp_serial[k]!=row->serial)continue;
         if(r->cp_serial[k]&&(r->cp_serial[k]!=row->serial||r->cp_sequence[k]!=row->sequence||
-            r->cp_frame_count[k]!=row->frame_count||r->cp_identity[k]!=row->identity))return fault(s,12);
+            r->cp_frame_count[k]!=row->frame_count||r->cp_reference_count[k]!=row->reference_count))return fault(s,12);
         if((r->cp_final_mask&(1u<<k))&&row->phase!=3)return fault(s,14);
         r->cp_serial[k]=row->serial;r->cp_sequence[k]=row->sequence;
-        r->cp_frame_count[k]=row->frame_count;r->cp_identity[k]=row->identity;
+        r->cp_frame_count[k]=row->frame_count;r->cp_reference_count[k]=row->reference_count;matched=1;
         if(row->phase==PC_CP_LIFE_UNKNOWN||row->native_status){r->error=1;return fault(s,13);}
         if(row->phase==PC_CP_LIFE_FINAL_REFERENCE_RETURNED)r->cp_final_mask|=1u<<k;
         complete(r);
-    }return 1;
+    }return matched;
 }
 static int consume(struct pc_trace *s,u32 ticket,const struct pc_trace_packet *p){
     if(p->kind==1){
@@ -129,8 +131,12 @@ int pc_trace_snapshot(const struct pc_trace *s,struct pc_trace_view *v,struct pc
     if(__atomic_load_n(&s->ready,__ATOMIC_ACQUIRE)!=1)return -16;
     if(s->count>PC_TRACE_CAPACITY||capacity<s->count)return -22;
     u32 completed=0;for(u32 i=0;i<s->count;i++)completed+=!!s->records[i].complete;
-    *v=(struct pc_trace_view){2,__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE),
+    u32 ended=(s->cp_end_serial==0xffffffffu&&!s->cp_total)||((s->cp_end_serial&0x80000000u)&&(s->cp_end_serial&0x7fffffffu)==s->cp_total);
+    *v=(struct pc_trace_view){3,__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE),
         __atomic_load_n(&s->enqueue,__ATOMIC_ACQUIRE),__atomic_load_n(&s->dequeue,__ATOMIC_ACQUIRE),
-        s->count,s->finished,s->unmatched,completed,s->nonce};
+        s->count,s->finished,s->unmatched,completed,s->nonce,s->cp_total,s->cp_discarded,s->cp_end_serial,s->cp_unresolved,s->cp_acknowledged,
+        ended&&!s->cp_unresolved&&!__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE)&&
+        s->cp_discarded<=s->cp_total&&s->cp_acknowledged==s->cp_total-s->cp_discarded&&
+        completed==s->count&&__atomic_load_n(&s->enqueue,__ATOMIC_ACQUIRE)==__atomic_load_n(&s->dequeue,__ATOMIC_ACQUIRE)};
     for(u32 i=0;i<s->count;i++)records[i]=s->records[i];return 1;
 }

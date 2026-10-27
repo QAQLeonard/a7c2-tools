@@ -35,6 +35,7 @@ void precapture_high_load(void) {
        m->export_digest!=HIGH_EXPORT_DIGEST||m->flags!=PC_HIGH_LOAD_ONLY_OFF)return;
     if(m->reserved[0]!=PC_HIGH_LIFETIME_BASE||m->reserved[1]!=PC_HIGH_LIFETIME_BYTES||
        m->reserved[2]!=1u||m->reserved[3]||HIGH_BYTES>PC_HIGH_LIFETIME_BASE-HIGH_BEGIN)return;
+    if(m->padding[0]||m->padding[1])return;
     for(u32 i=0;i<PC_HIGH_EXPORTS;i++)
         if(m->exports[i].slot!=i+1u||!(m->exports[i].offset&1u)||
            (m->exports[i].offset&~1u)>=HIGH_BYTES)return;
@@ -45,7 +46,9 @@ void precapture_high_load(void) {
     for(u32 i=0;i<HIGH_BYTES;i++)target[i]=source[i];
     if(digest(target,HIGH_BYTES)!=HIGH_DIGEST)return;
     void (*map)(u32,u32,u32,u32)=(void*)(ptr)0x108768u;
-    map(HIGH_BEGIN,8192u,HIGH_BEGIN,15u);
+    /* Native mapper bit0 selects read-only AP permissions. These pages
+     * include the mutable owned ledger,so retain privileged write access. */
+    map(HIGH_BEGIN,8192u,HIGH_BEGIN,14u);
     *ready=HIGH_DIGEST;
 }
 

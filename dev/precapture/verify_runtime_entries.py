@@ -9,11 +9,12 @@ import hashlib
 import json
 import struct
 import subprocess
+from collections import deque
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_INVALID,UC_HOOK_INTR
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
     UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8,
     UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11, UC_ARM_REG_R12, UC_ARM_REG_SP,
@@ -76,7 +77,7 @@ def main():
         '.ARM.exidx : { *(.ARM.exidx*) } .dynamic : { *(.dynamic) } '
         f'. = {payload_base:#x}; .text : {{ *(.text*) }} '
         '.rodata : { *(.rodata*) } precapture_payload_end = .; '
-        +('. = 0x1b87c00; .pc_lifetime (NOLOAD) : { *(.pc_lifetime) } ' if payload_base!=PAGE else '')+
+        +('. = 0x1b87da0; .pc_lifetime (NOLOAD) : { *(.pc_lifetime) } ' if payload_base!=PAGE else '')+
         f'precapture_code_pages = {pages}; precapture_keep_look_prefix = {keep_looks}; '
         '}\n', encoding='ascii')
     elf = a.output / 'thumb-runtime-entries.elf'
@@ -93,7 +94,7 @@ def main():
         roots=names
         source_names+=['cp_high_probe.c','cp_lifetime_trace.c','cp_lifetime_hooks.S']
         names+=('precapture_high_probe','precapture_hook_capture_lifetime','precapture_hook_drop_lifetime',
-            'precapture_lifetime_initialize','precapture_lifetime_capture','precapture_lifetime_drop','precapture_lifetime_query')
+            'precapture_hook_saved_lifetime','precapture_lifetime_initialize','precapture_lifetime_capture','precapture_lifetime_drop','precapture_lifetime_query')
         roots+=names[8:]
     if a.include_release_observer:
         source_names += ['cp_release_observer.c', 'cp_release_binding.c', 'cp_release_hook.S']
@@ -163,7 +164,7 @@ def main():
         copied_digest=code_digest(bytes(u.mem_read(payload_base,payload_end-payload_base)))
         high_digest=copied_digest^0xa71c4e29
         targets={name:symbols['precapture_hook_'+name] for name in
-            ('queue','replay','button','frame','reference','release','capture_lifetime','drop_lifetime')}
+            ('queue','replay','button','frame','reference','release','capture_lifetime','drop_lifetime','saved_lifetime')}
         gate_base=high_ready-veneer_bytes(len(targets))
         gates,veneer_rows=guarded_veneers(gate_base,targets,high_ready,high_digest)
         assert gate_base+len(gates)<=high_ready
@@ -205,21 +206,44 @@ def main():
         assert len(patch) == 4
         if a.boot_candidate:assert bytes(u.mem_read(at,len(patch)))==patch
         else:u.mem_write(at, patch)
-    boundaries, stops = [], set()
+    boundaries, stops = [], set();recent=deque(maxlen=96)
     def trace(cpu, at, size, user):
+        recent.append(at)
         if at in stops:
             boundaries.append(dict(at=at, args=[cpu.reg_read(r) for r in
                 (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)], executed=False))
             cpu.emu_stop()
     u.hook_add(UC_HOOK_CODE, trace)
+    def memory_fault(cpu,kind,address,size,value,_):
+        raise RuntimeError('unmapped memory '+hex(address)+' PC='+hex(cpu.reg_read(UC_ARM_REG_PC)))
+    u.hook_add(UC_HOOK_MEM_INVALID,memory_fault)
+    def interrupt_fault(cpu,number,_):
+        raise RuntimeError('CPU exception '+str(number)+' PC='+hex(cpu.reg_read(UC_ARM_REG_PC))+' recent='+','.join(map(hex,recent)))
+    u.hook_add(UC_HOOK_INTR,interrupt_fault)
     def run(start, boundaries_at, inputs=()):
         nonlocal stops
         stops = set(boundaries_at) | {STOP}
         boundaries.clear()
         for reg, value in inputs:
             u.reg_write(reg, value)
-        u.emu_start(start, 0xffffffff, count=10000)
-        assert len(boundaries) == 1 and u.reg_read(UC_ARM_REG_PC) == boundaries[0]['at']
+        # The CP ledger shares an executable page. Unicorn's self-modifying
+        # code restart can swallow emu_stop() from a code hook after a store
+        # into that page. Engine exit addresses stop BEFORE native services;
+        # neither an instruction nor a service return is supplied here.
+        u.ctl_exits_enabled(True)
+        u.ctl_set_exits(sorted(stops))
+        try:u.emu_start(start, 0xffffffff, count=10000)
+        except Exception as error:
+            registers={name:hex(u.reg_read(reg)) for name,reg in
+                [('r'+str(i),globals()['UC_ARM_REG_R'+str(i)]) for i in range(13)]+[
+                    ('sp',UC_ARM_REG_SP),('lr',UC_ARM_REG_LR),('cpsr',UC_ARM_REG_CPSR)]}
+            raise RuntimeError('Native entry failed at '+hex(u.reg_read(UC_ARM_REG_PC))+
+                ' registers='+str(registers)+' boundaries='+str(boundaries)+' recent='+','.join(map(hex,recent))) from error
+        at=u.reg_read(UC_ARM_REG_PC)
+        if not boundaries and at in stops:
+            boundaries.append(dict(at=at,args=[u.reg_read(r) for r in
+                (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)],executed=False))
+        assert len(boundaries) == 1 and at == boundaries[0]['at']
         return boundaries[0]
     def setup(ready=True):
         u.mem_write(ROOT, fixture)
@@ -237,7 +261,7 @@ def main():
     gate_cases=[]
     if payload_base!=PAGE:
         fallbacks=(DISPATCH,BASE+0xa18126,BASE+0x3ad308,BASE+0xa2f0fa,
-                   BASE+0x3ad55e,BASE+0xae402a,0xb0d410,0xc1ebda)
+                   BASE+0x3ad55e,BASE+0xae402a,0x479fc8,0xc1ebda,0x485d28)
         originals=(UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
             UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,
             UC_ARM_REG_R8,UC_ARM_REG_R9,UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12)
@@ -881,7 +905,7 @@ def main():
         LTO=True, explicit_retained_roots=roots,
         cases=cases, native_OS_operations_executed=False,
         limits=['The full code page is supplied by the emulator, not a verified camera loader',
-            'No bootstrap hook, executable mapping, source readiness or real startup initialization exists',
+            'Original boot copy,clear and mapping run only when a matching candidate is supplied;physical startup remains unverified',
             'Native send/post/free/enqueue stop before execution; no successful transport is mocked',
             'Settings are accepted only while fully disabled; enable requires an active configured trigger',
             'Live RAM, sensor acquisition, bounded RAW retention, saving and restoration remain untested'])

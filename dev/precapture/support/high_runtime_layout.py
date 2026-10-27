@@ -13,16 +13,17 @@ from .cp_mapping import layout
 
 SOURCE_SHA='583898558fa993f6d9041ce7cd083da5f3291d33b879e2a6af94e3c751382c97'
 HIGH_BEGIN,HIGH_END,READY=0x1b86000,0x1b88000,0x10c6ffc
+LIFETIME_BASE,LIFETIME_BYTES=0x1b87da0,608
 BLOB_FILE,BLOB_VA=0x113e000,0x1246000
-HEADER_BYTES,RUNTIME_ABI=160,4
+HEADER_BYTES,RUNTIME_ABI=176,4
 
 
 def manifest(payload,exports):
-    if len(exports)!=12:raise ValueError('Exact v3 ABI4 export table required')
+    if len(exports)!=13:raise ValueError('Exact v4 ABI4 export table required')
     table=b''.join(struct.pack('<2I',i+1,entry-HIGH_BEGIN) for i,entry in enumerate(exports))
-    words=(0x31435048,3,HEADER_BYTES,0x58389855,RUNTIME_ABI,len(payload),8192,96,
-           12,digest(payload),digest(table),1,0x1b87c00,1024,1,0)
-    return struct.pack('<16I',*words)+table
+    words=(0x31435048,4,HEADER_BYTES,0x58389855,RUNTIME_ABI,len(payload),8192,96,
+           13,digest(payload),digest(table),1,0x1b87da0,608,1,0)
+    return struct.pack('<16I',*words)+table+bytes(8)
 
 
 def digest(raw):
@@ -54,7 +55,7 @@ def build(original,current,payload,resident,build):
     # mapping and a Thumb BLX copies/checks the separate full-code payload.
     wrapper=asm(arm,';'.join(('push {r4,lr}',f'bl {MAPPER:#x}',
         'mrs r4,apsr','push {r0,r1,r2,r3,r4,r12}',
-        'movw r0,#0x6000','movt r0,#0x10c','mov r1,#4096','mov r2,r0','mov r3,#15',
+        'movw r0,#0x6000','movt r0,#0x10c','mov r1,#4096','mov r2,r0','mov r3,#14',
         f'bl {MAPPER:#x}',f"blx {build['resident_entry']&~1:#x}",
         'pop {r0,r1,r2,r3,r4,r12}','msr APSR_nzcvq,r4','pop {r4,pc}')),text_end)
     if text_end+len(wrapper)>before['rodata']['virtual']:raise ValueError('Boot wrapper exceeds text gap')

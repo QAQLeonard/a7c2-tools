@@ -39,6 +39,7 @@ static struct {
     event_fn core_finish;
     struct pc_trace trace;
     u32 lifetime_context,lifetime_cursor,lifetime_ticks;
+    u32 lifetime_summary_next;
     u8 lifetime_request[20],lifetime_reply[72];
     struct pc_menu_entry_report my_menu;
     struct pc_menu_entry_api my_api;
@@ -49,26 +50,60 @@ static struct {
 } state;
 static u32 life_word(const u8 *p){u32 v;memcpy(&v,p,4);return v;}
 static void life_put(u8 *p,u32 v){memcpy(p,&v,4);}
-static int lifetime_query(void) {
+static int lifetime_exchange(u32 command,u32 argument) {
     if(state.lifetime_context==0xffffffffu)return UNCERTAIN;
     u32 context=++state.lifetime_context;
     u8 *p=state.lifetime_request,*r=state.lifetime_reply;
     memset(p,0,20);memset(r,0,72);p[0]=5;p[2]=0x72;p[3]=0x41;
-    life_put(p+4,context);life_put(p+8,PC_CP_LIFETIME_QUERY);
-    life_put(p+12,(u32)state.report.nonce);life_put(p+16,state.lifetime_cursor);
+    life_put(p+4,context);life_put(p+8,command);
+    life_put(p+12,(u32)state.report.nonce);life_put(p+16,argument);
     void (*sender)(u32,const void *,wf_tick,unsigned short,void *,wf_tick)=(void *)(uintptr_t)state.sender;
     sender(0x90030001,p,20,0x4172,r,72);
     if(life_word(r)!=0x41720001||life_word(r+4)!=context||life_word(r+8)!=PC_CP_LIFETIME_REPLY||
        life_word(r+12)!=(u32)state.report.nonce||life_word(r+16)!=PC_NATIVE_SOURCE_TAG||
-       life_word(r+20)>PC_CP_LIFETIME_CAPACITY||life_word(r+28)!=state.lifetime_cursor)return UNCERTAIN;
+       life_word(r+20)>PC_CP_LIFETIME_CAPACITY||life_word(r+28)!=argument)return UNCERTAIN;
     if(life_word(r+24)==0x80000010u)return -16;
     if(life_word(r+24))return UNCERTAIN;
-    if(state.lifetime_cursor<life_word(r+20)){
+    return 1;
+}
+static int lifetime_query(void){
+    u32 arg=state.lifetime_summary_next||state.report.phase==PC_BIND_CONFIRMING?0xffffffffu:state.lifetime_cursor;
+    int result=lifetime_exchange(PC_CP_LIFETIME_QUERY,arg);if(result!=1)return result;
+    u8 *r=state.lifetime_reply;u32 count=life_word(r+20);
+    if(arg==0xffffffffu){
+        if(life_word(r+48)!=PC_CP_LIFETIME_SUMMARY||life_word(r+44)!=count||life_word(r+52)>count)return UNCERTAIN;
+        pthread_mutex_lock(&mutex);
+        state.trace.cp_total=life_word(r+32);state.trace.cp_discarded=life_word(r+36);
+        state.trace.cp_end_serial=life_word(r+40);state.trace.cp_unresolved=life_word(r+52);
+        struct pc_trace_view trace;struct pc_trace_record records[PC_TRACE_CAPACITY];
+        int snapshot=pc_trace_snapshot(&state.trace,&trace,records,PC_TRACE_CAPACITY);
+        pthread_mutex_unlock(&mutex);
+        struct pc_native_view control;
+        if(snapshot==1&&trace.terminal&&state.invoke(1,PC_MODULE_NATIVE_VIEW,0,0,&control,sizeof(control))==1&&control.phase==PC_NATIVE_DRAINING){
+            struct pc_native_terminal proof={state.report.nonce,control.generation,PC_NATIVE_SOURCE_TAG,
+                trace.cp_total,trace.cp_end_serial,trace.cp_unresolved,trace.record_count-trace.completed};
+            int accepted=state.invoke(1,PC_MODULE_NATIVE_TERMINAL,&proof,sizeof(proof),0,0);
+            if(accepted!=1&&accepted!=-16)return UNCERTAIN;
+        }
+        state.lifetime_summary_next=count?0:1;return 1;
+    }
+    state.lifetime_summary_next=1;
+    if(arg<count){
         struct pc_cp_lifetime_record row;memcpy(&row,r+32,sizeof(row));
         pthread_mutex_lock(&mutex);int observed=pc_trace_lifetime(&state.trace,&row);pthread_mutex_unlock(&mutex);
-        if(observed!=1)return UNCERTAIN;
+        if(observed<0)return UNCERTAIN;
+        pthread_mutex_lock(&mutex);
+        int drained=__atomic_load_n(&state.trace.enqueue,__ATOMIC_ACQUIRE)==__atomic_load_n(&state.trace.dequeue,__ATOMIC_ACQUIRE);
+        pthread_mutex_unlock(&mutex);
+        if(observed==1&&row.phase==3&&drained){
+            int ack=lifetime_exchange(PC_CP_LIFETIME_ACK,row.serial);
+            if(ack==-16)return 1; /* Explicit BUSY means no metadata erase. */
+            if(ack!=1||life_word(state.lifetime_reply+32)!=row.serial||life_word(state.lifetime_reply+68)!=3)return UNCERTAIN;
+            count=life_word(state.lifetime_reply+20);
+            pthread_mutex_lock(&mutex);state.trace.cp_acknowledged++;pthread_mutex_unlock(&mutex);
+        }
     }
-    state.lifetime_cursor=state.lifetime_cursor+1<life_word(r+20)?state.lifetime_cursor+1:0;
+    state.lifetime_cursor=state.lifetime_cursor+1<count?state.lifetime_cursor+1:0;
     return 1;
 }
 static void finish_observe(void *payload) {
@@ -443,9 +478,12 @@ static void *control_worker(void *argument) {
         if(state.record_slot&&++state.lifetime_ticks>=10) {
             state.lifetime_ticks=0;
             pthread_mutex_lock(&mutex);
-            int pending=0;for(u32 i=0;i<state.trace.count;i++)
+            int pending=state.trace.cp_end_serial!=0xffffffffu;for(u32 i=0;i<state.trace.count;i++)
                 if(state.trace.records[i].raw_count&&!state.trace.records[i].complete)pending=1;
             pthread_mutex_unlock(&mutex);
+            struct pc_native_view control;
+            if(state.invoke(1,PC_MODULE_NATIVE_VIEW,0,0,&control,sizeof(control))==1&&
+                (control.phase==PC_NATIVE_ON||control.phase==PC_NATIVE_DRAINING))pending=1;
             if(pending){
                 int r=lifetime_query();
                 if(r!=1&&r!=-16){

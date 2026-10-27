@@ -99,6 +99,11 @@ static int pump_receipts(void) {
 }
 
 static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
+    if(op==PC_MODULE_NATIVE_TERMINAL){
+        if(!in||n!=sizeof(struct pc_native_terminal)||out||m)return -22;
+        if(__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)||__atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE))return -5;
+        return pc_native_terminal(&storage.driver,in);
+    }
     if(op==PC_MODULE_NATIVE_VIEW) {
         if(in||n||!out||m!=sizeof(struct pc_native_view))return -22;
         return pc_native_view(&storage.driver,out);

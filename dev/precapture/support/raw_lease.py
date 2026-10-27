@@ -45,10 +45,7 @@ def retained_release(native,symbols,handle,*,ap_release_request=None):
             u.reg_write(reg,value)
         u.reg_write(R.UC_ARM_REG_SP,stack);u.reg_write(R.UC_ARM_REG_LR,STOP|1)
         if compiled:
-            native.stops={STOP,*(BASE+n for n in stops)};native.observed.clear()
-            u.emu_start(symbols[at],0xffffffff,count=500000)
-            assert len(native.observed)==1
-            got=native.observed[0]
+            got=native.run(symbols[at]-BASE,stops,instruction_budget=500000)
         else:
             got=native.run(at,stops,thumb=thumb,instruction_budget=500000)
         if got['address']==STOP:

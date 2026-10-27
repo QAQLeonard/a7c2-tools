@@ -64,7 +64,7 @@ def build(zig,core,ap,out,*,test_ports=False,ap_layout=None):
     report=dict(schema='OFFLINE_NATIVE_AP_RESIDENT_BINDING/1',camera_IO=False,
         own_core_sha256=hashlib.sha256(blob).hexdigest(),binding_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
         test_ports=test_ports,source_AP_prefix_profile_only=True,actual_camera_attachment=False,
-        profile_token=profile_token,CP_high_image_version=3,trace_ABI=2,
+        profile_token=profile_token,CP_high_image_version=4,trace_ABI=3,
         menu_published=False,complete_joint_candidate=False)
     (out/'binding.private.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     return target,report
