@@ -21,7 +21,7 @@ HEADER_BYTES,RUNTIME_ABI=176,4
 def manifest(payload,exports):
     if len(exports)!=13:raise ValueError('Exact v4 ABI4 export table required')
     table=b''.join(struct.pack('<2I',i+1,entry-HIGH_BEGIN) for i,entry in enumerate(exports))
-    words=(0x31435048,4,HEADER_BYTES,0x58389855,RUNTIME_ABI,len(payload),8192,96,
+    words=(0x31435048,5,HEADER_BYTES,0x58389855,RUNTIME_ABI,len(payload),8192,96,
            13,digest(payload),digest(table),1,0x1b87da0,608,1,0)
     return struct.pack('<16I',*words)+table+bytes(8)
 

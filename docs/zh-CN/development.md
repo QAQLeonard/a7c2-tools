@@ -12,7 +12,7 @@
 
 ## 目录
 
-预拍摄是 `dev/precapture/` 下的独立研究支线，尚非桌面功能。`native_ap_binding.c` 拥有常驻线程并观察原厂调用；`native_trace.c` 对应 RAW 键、文件回执及 CP serial。`native_pipeline_driver.c` 在 DRAINING 中保留关闭／改设置事件，直到经校验的终结观察到达。V4 CP 镜像由 `build_cp_integration_candidate.py` 构建，须配套使用同次 runtime ELF、inverse 与 manifest。原生启动测试必须检查常驻发布字及混合代码／记录页的特权写权限。`native_bootstrap.c` 提供临时 SDK 构造函数；`joint_program_worker.c` 执行固定双程序事务，不自动逆向。这些组件和离线测试不能证明已可上机；当前限制见[更新日志](changelog.md)的未发布部分。
+预拍摄是 `dev/precapture/` 下的独立研究支线，尚非桌面功能。`native_ap_binding.c` 拥有常驻线程并观察原厂调用；`native_trace.c` 对应 RAW 键、文件回执及 CP serial，只消费已全部确认的记录。`native_pipeline_driver.c` 在启用前发布 STARTING，在 DRAINING 中保留关闭／改设置事件，直到经校验的终结观察到达。V5 CP 镜像由 `build_cp_integration_candidate.py` 构建，须配套使用同次 runtime ELF、inverse 与 manifest。原生启动测试必须检查常驻发布字及混合代码／记录页的特权写权限。`native_bootstrap.c` 提供临时 SDK 构造函数；`joint_program_worker.c` 执行固定双程序事务，不自动逆向。`joint_deployment.py` 协调显式采集／构建／启动绑定／预检／安装／加载／状态命令，导入和构建不打开 USB。安装需要具体写入确认；只读预检及离线测试不能证明真实拍摄成功。当前限制见[更新日志](changelog.md)的未发布部分。
 
 | 路径 | 职责 |
 | --- | --- |

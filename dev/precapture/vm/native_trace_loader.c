@@ -38,7 +38,7 @@ int main(void){
     s.cp_total=1;s.cp_end_serial=0x80000001u;
     check(pc_trace_snapshot(&s,&terminal_view,terminal_records,64)==1&&!terminal_view.terminal,
         "final saved CP row cannot terminate before its metadata ACK");
-    s.cp_acknowledged=1;
+    check(pc_trace_acknowledge(&s,1)==1,"CP ACK applies only to matched final serial");
     check(pc_trace_snapshot(&s,&terminal_view,terminal_records,64)==1&&terminal_view.terminal,
         "END plus file receipt plus final CP return plus ACK permits terminal");
     struct pc_trace cancel={0};check(pc_trace_begin(&cancel,13)==1,"cancel without AP writer init");
@@ -71,6 +71,26 @@ int main(void){
     struct pc_trace full={0};check(pc_trace_begin(&full,1)==1,"full init");
     for(u32 i=0;i<64;i++){submit(&full,0x8400,i+1,0);check(pc_trace_pump(&full)==0,"bounded history");}
     submit(&full,0x8400,65,0);check(pc_trace_pump(&full)==-5&&full.count==64&&full.fault==6,"never evict unresolved record history");
+    struct pc_trace rolling={0};check(pc_trace_begin(&rolling,14)==1,"rolling history init");
+    for(u32 i=0;i<256;i++){
+        submit(&rolling,0x8400,i+1,0);finish(&rolling,i+1,0);check(pc_trace_pump(&rolling)==0,"rolling native returns and Finished");
+        struct pc_cp_lifetime_record row={i+1,0x8400,i+1,0x5056e,PC_CP_INTENT_SAVE,100+i,201+i,1,0,3};
+        check(pc_trace_lifetime(&rolling,&row)==1,"non-reused serial associates reused RAW handle");
+        check(pc_trace_acknowledge(&rolling,row.serial)==1,"real matched CP metadata ACK permits later consumption");
+    }
+    rolling.cp_total=256;rolling.cp_end_serial=0x80000100u;
+    struct pc_trace_view rolling_view;struct pc_trace_record rolling_records[64];
+    check(pc_trace_snapshot(&rolling,&rolling_view,rolling_records,64)==1&&rolling_view.abi==4&&rolling_view.terminal&&
+        rolling_view.record_count==64&&rolling_view.completed==64&&rolling_view.retired_records==192&&rolling_view.retired_files==192&&
+        rolling_view.cp_acknowledged==256&&rolling_records[0].keys[0].record==193,"completed acknowledged history is consumed past64 with exact accounting");
+    struct pc_trace noack={0};check(pc_trace_begin(&noack,15)==1,"no ACK history init");
+    for(u32 i=0;i<64;i++){
+        submit(&noack,0x8400,i+1,0);finish(&noack,i+1,0);check(pc_trace_pump(&noack)==0,"unacknowledged history input");
+        struct pc_cp_lifetime_record row={i+1,0x8400,i+1,0x5056e,PC_CP_INTENT_SAVE,100+i,201+i,1,0,3};
+        check(pc_trace_lifetime(&noack,&row)==1,"CP final without metadata ACK");
+    }
+    submit(&noack,0x8400,65,0);check(pc_trace_pump(&noack)==-5&&noack.count==64&&!noack.retired_records,
+        "all Finished and final references still cannot consume unacknowledged CP metadata");
     check(pc_trace_begin(&concurrent,11)==1,"concurrent init");pthread_t threads[4];
     for(uintptr_t i=0;i<4;i++)check(!pthread_create(&threads[i],0,producer,(void *)i),"producer spawn");
     for(u32 i=0;i<4;i++)check(!pthread_join(threads[i],0),"producer join");

@@ -10,5 +10,5 @@ struct pc_sdk_report {
         struct pc_menu_entry_report menu;
     };
 };
-_Static_assert(sizeof(struct pc_sdk_report)==7824,"fixed SDK report ABI3");
+_Static_assert(sizeof(struct pc_sdk_report)==8344,"fixed SDK report ABI4");
 #endif

@@ -77,7 +77,7 @@ __attribute__((constructor)) static void precapture_sdk_constructor(void){
     /* Consume the unique report name BEFORE any load/call. Never overwrite
      * evidence or repeat an operation after an unknown host observation. */
     int fd=open(PC_BOOT_REPORT_PATH,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);if(fd<0)return;
-    memcpy(report.magic,"PCBOOT03",8);report.abi=3;report.operation=PC_BOOT_OPERATION;report.nonce=PC_BOOT_NONCE;
+    memcpy(report.magic,"PCBOOT04",8);report.abi=4;report.operation=PC_BOOT_OPERATION;report.nonce=PC_BOOT_NONCE;
     /* The host publishes this exact SDK temporary module only after the
      * prior transaction is terminal. Remove this module's fixed staging
      * name,as the existing Sony SDK workers do;never remove aux modules. */

@@ -27,6 +27,7 @@ static unsigned peer_block,peer_entered,peer_calls,peer_enabled,peer_bits,peer_m
 static uint64_t menu_slot;
 static uint64_t record_slot;
 static unsigned record_calls;
+static unsigned ordinary_calls,ordinary_scope;
 static unsigned cp_terminal,cp_end,cp_acknowledged;
 static unsigned life_busy_once=1;
 typedef int (*menu_control_fn)(uint64_t,u32,struct pc_menu_entry_report *);
@@ -52,7 +53,7 @@ static void bootstrap(unsigned op){
     snprintf(name,sizeof(name),"/simulation/pc-boot-%u.bin",op);
     FILE *f=fopen(name,"rb");check(f!=0,"initializer journal exists");
     check(fread(&boot_report,1,sizeof(boot_report),f)==sizeof(boot_report)&&fgetc(f)==EOF,"complete fixed initializer journal");
-    check(!fclose(f)&&!memcmp(boot_report.magic,"PCBOOT03",8)&&boot_report.abi==3&&boot_report.operation==op&&boot_report.nonce==7,
+    check(!fclose(f)&&!memcmp(boot_report.magic,"PCBOOT04",8)&&boot_report.abi==4&&boot_report.operation==op&&boot_report.nonce==7,
         "initializer report identity");
 }
 #endif
@@ -133,7 +134,9 @@ static void original(void *payload) {
         nest=2;unsigned char event[88]={0};finish_slot(event);nest=0;
     }
 }
+static int ordinary_record(const u8 *,u8 *);
 static int original_record(const u8 *request,u8 *output) {
+    if(ordinary_scope)return ordinary_record(request,output);
     __atomic_add_fetch(&record_calls,1,__ATOMIC_RELEASE);
     check(get(output)==0x1d&&get(output+4)==0,"observer preserves original output initialization");
     uintptr_t raw;memcpy(&raw,request+0x18,8);
@@ -142,6 +145,10 @@ static int original_record(const u8 *request,u8 *output) {
     u8 e[88]={0};put(e,0x100d);put(e+4,1);put(e+8,7);put(e+12,101);
     finish_slot(e); /* Actual test callback precedes original API return. */
     put((u8 *)raw+0x120,0x8401);return 0;
+}
+static int ordinary_record(const u8 *request,u8 *output){
+    (void)request;ordinary_calls++;put(output+4,1);put(output+8,7);put(output+12,99);
+    u8 event[88]={0};put(event,0x100d);put(event+4,1);put(event+8,7);put(event+12,99);finish_slot(event);return 0;
 }
 int main(void) {
     caller_thread=pthread_self();
@@ -233,6 +240,23 @@ int main(void) {
     check(!confirm(7,&report),"confirm returns immediately");
 #endif
     wait_phase(PC_BIND_ARMED);
+    typedef int (*ordinary_fn)(const u8 *,u8 *,int(*)(const u8 *,u8 *));
+    ordinary_fn ordinary=(ordinary_fn)(uintptr_t)__atomic_load_n(&record_slot,__ATOMIC_ACQUIRE);
+    /* Production validates the original pointer;the fixture supplies its
+     * qualified original_record address,with native control still OFF. */
+    _Alignas(8) u8 ordinary_in[0x150]={0},ordinary_raw[0x150]={0},ordinary_out[40]={0};
+    uintptr_t ordinary_at=(uintptr_t)ordinary_raw;memcpy(ordinary_in+0x18,&ordinary_at,8);
+    put(ordinary_raw+0x120,0x8400);put(ordinary_out,0x1d);
+    /* original_record is the fixture's qualified native function. Its
+     * early Finished must also pass while the OFF capture stays unadopted. */
+    ordinary_scope=1;
+    check(ordinary(ordinary_in,ordinary_out,original_record)==0&&ordinary_calls==1&&!record_calls,"OFF ordinary original call forwarded once");
+    ordinary_scope=0;
+    typedef int (*ordinary_trace_fn)(struct pc_trace_view *,struct pc_trace_record *,u32);
+    ordinary_trace_fn ordinary_trace=(ordinary_trace_fn)dlsym(library,"precapture_binding_trace");
+    struct pc_trace_view ordinary_view;struct pc_trace_record ordinary_rows[64];
+    check(ordinary_trace(&ordinary_view,ordinary_rows,64)==1&&!ordinary_view.record_count&&!ordinary_view.fault,
+        "OFF ordinary file never creates an unresolved pre-capture record");
     typedef int (*menu_fn)(u32,const u8 *,void(*)(u32,const u8 *));
     menu_fn menu=(menu_fn)(uintptr_t)__atomic_load_n(&menu_slot,__ATOMIC_ACQUIRE);
     check(menu!=0,"menu published after OFF confirmation");
@@ -316,8 +340,9 @@ int main(void) {
     check(mr.phase==PC_MENU_REMOVED&&menu_cells[0]==8&&menu_cells[40]==99,"native menu inverse preserves user changes");
     puts("NATIVE_BINDING_MY_MENU_PASS async_install=1 query=1 selected_inverse=1 existing_preserved=1");
     puts("NATIVE_BINDING_ASYNC_PASS blocked_sender_query=1 default_OFF=1 worker_ON_OFF=1 receipt_drain=1");
+    unsigned before_close=calls;
     check(dlclose(handle)==0&&dlclose(library)==0,"close temporary references");
-    finish_slot(event);check(calls==8,"forwarding code survives temporary dlclose");
+    finish_slot(event);check(calls==before_close+1,"forwarding code survives temporary dlclose");
     puts("NATIVE_BINDING_PASS actual_dlopen=1 atomic_slot=1 original_forwarded=1 busy_retained=1 nested_order=1 NODELETE=1");
     puts("NATIVE_BINDING_SCOPE explicit_slots_no_AP_camera_no_capture");fflush(stdout);return 0;
 }

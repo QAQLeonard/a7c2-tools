@@ -5,6 +5,7 @@
  */
 #include "cp_runtime.h"
 #include "cp_lifetime_trace.h"
+#include "high_module_format.h"
 typedef __UINTPTR_TYPE__ uptr;
 
 static int dispatch(struct precapture_runtime *r, int action) {
@@ -66,6 +67,11 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
         struct precapture_control checked;
         if (precapture_cp_setting(&checked,message,bytes)!=1)
             return -22;
+#if PRECAPTURE_HIGH_LIFETIME_TRACE
+        u32 nonce=*(const u32 *)(message+4);
+        if(checked.trigger||checked.duration_ms||!nonce||nonce>0x7fffffffu||native_origin(message)!=0x80020002u)
+            return -22; /* Only the original AP's explicit first OFF request. */
+#endif
         result=precapture_target_bind_owner(&view,root+0x98,
             (const u8 *)(uptr)0x165a720u,(void *)(uptr)0x1a52b34u);
         if (result<0)return result;
@@ -73,6 +79,10 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
         if (result<0)return result;
         r=precapture_target_runtime_resolve(candidate,tag);
         if (!r)return -95;
+#if PRECAPTURE_HIGH_LIFETIME_TRACE
+        precapture_lifetime_initialize(nonce);
+        *(volatile u32 *)(uptr)0x10c6ffcu^=PC_HIGH_ADMISSION_MARKER;
+#endif
     }
     result = precapture_target_bind_owner(&view, root + 0x98,
         (const u8 *)(uptr)0x165a720u, (void *)(uptr)0x1a52b34u);

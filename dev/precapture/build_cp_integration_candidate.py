@@ -1,6 +1,6 @@
 """Build an offline default-OFF CP integration candidate and exact inverse.
 
-Uses supplied original/current firmware and a version4 module with13 exports.
+Uses supplied original/current firmware and a version5 module with13 exports.
 No USB, installer or automatic enable. Real loader transfer, RAM ownership,
 native completion ordering and full camera regression remain unqualified.
 """
@@ -128,8 +128,8 @@ def construct(cp,current,elf,zig,out):
     (out/'resident-build.private.json').write_text(json.dumps(config,indent=2))
     report=dict(schema='OFFLINE_DEFAULT_OFF_CP_INTEGRATION_CANDIDATE/1',camera_IO=False,
         **info,entry_veneers=rows,native_frame_button_queue_hooks_installed_in_candidate=True,
-        boot_copy_does_not_admit_hooks=True,explicit_admission_mode='e4',
-        explicit_admission_request='344d4441+nonzero_nonce',high_image_version=4,
+        boot_copy_does_not_admit_hooks=True,explicit_admission_mode='native-S1-first-OFF',
+        explicit_admission_request='4172/OFF/context_nonce/original_AP_origin',high_image_version=5,
         loaded_or_installed_on_camera=False,AP_menu_callback_and_visibility_installed=False,
         complete_camera_precapture=False,windows=[dict(offset=a,bytes=len(d),
             before=current[a:a+len(d)].hex(),after=d.hex()) for a,d in windows],

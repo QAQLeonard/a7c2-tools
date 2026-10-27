@@ -34,6 +34,9 @@ static void sender(u32 route,const void *data,wf_tick bytes,unsigned short cmd,v
     }
     check(code==0x4173&&bytes==12&&cmd==0x4173&&count==12,"typed start/stop");
     peer.enabled=get(p+8);peer.generation++;
+    if(peer.enabled){u32 phase=0;
+        check(invoke(1,PC_MODULE_NATIVE_PHASE_FAST,0,0,&phase,sizeof(phase))==1&&phase==PC_NATIVE_STARTING,
+            "callback scope sees STARTING without waiting for the held driver lock");}
     check(!peer.enabled||(peer.bits&&peer.ms),"enable needs confirmed configuration");
     put(r,0x41730001);put(r+4,context);put(r+8,0xf000);
 }

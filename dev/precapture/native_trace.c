@@ -84,15 +84,45 @@ int pc_trace_lifetime(struct pc_trace *s,const struct pc_cp_lifetime_record *row
         complete(r);
     }return matched;
 }
+int pc_trace_acknowledge(struct pc_trace *s,u32 serial){
+    if(!s||!serial)return -22;
+    if(__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE))return -5;
+    u32 found=0;
+    for(u32 j=0;j<s->count;j++)for(u32 k=0;k<2;k++){
+        struct pc_trace_record *r=&s->records[j];
+        if(r->cp_serial[k]!=serial)continue;
+        if(!(r->cp_final_mask&(1u<<k))||r->error||(r->cp_ack_mask&(1u<<k)))return fault(s,15);
+        found=1;
+    }
+    if(!found||s->cp_acknowledged==0xffffffffu)return fault(s,15);
+    for(u32 j=0;j<s->count;j++)for(u32 k=0;k<2;k++)
+        if(s->records[j].cp_serial[k]==serial)s->records[j].cp_ack_mask|=1u<<k;
+    s->cp_acknowledged++;return 1;
+}
+static int retire(struct pc_trace *s){
+    if(s->count<PC_TRACE_CAPACITY)return 1;
+    for(u32 j=0;j<s->count;j++){
+        struct pc_trace_record *r=&s->records[j];
+        if(!r->complete||r->cp_ack_mask!=r->cp_final_mask)continue;
+        if(s->retired_records==0xffffffffu||s->retired_files>0xffffffffu-r->key_count)return fault(s,16);
+        s->retired_records++;s->retired_files+=r->key_count;
+        for(u32 k=j+1;k<s->count;k++)s->records[k-1]=s->records[k];
+        s->records[--s->count]=(struct pc_trace_record){0};return 1;
+    }return fault(s,6); /* Never consume unresolved history to make room. */
+}
 static int consume(struct pc_trace *s,u32 ticket,const struct pc_trace_packet *p){
     if(p->kind==1){
-        if(s->count==PC_TRACE_CAPACITY)return fault(s,6);
+        /* Check file identity conflicts before retiring any old observation. */
+        const u8 *out=p->body+24;u32 keys=word(out+4);
+        if(!p->status&&word(out)==PC_WRITER_RECORDSTILL_OUT_TAG&&keys&&keys<=4)
+            for(u32 i=0;i<keys;i++)for(u32 j=0;j<s->count;j++)for(u32 k=0;k<s->records[j].key_count;k++)
+                if(same((struct pc_writer_key){word(out+8+8*i),word(out+12+8*i)},s->records[j].keys[k]))return fault(s,8);
+        if(retire(s)!=1)return -5;
         struct pc_trace_record *r=&s->records[s->count++];r->ticket=ticket+1;r->returned=1;
         for(u32 i=0;i<2;i++){
             r->raw_info[i]=pointer(p->body+8*i);r->raw_keys[i]=word(p->body+16+4*i);
             if(r->raw_info[i])r->raw_count++;
         }
-        const u8 *out=p->body+24;
         if(p->status||word(out)!=PC_WRITER_RECORDSTILL_OUT_TAG||!word(out+4)||word(out+4)>4){r->error=1;return fault(s,7);}
         r->key_count=word(out+4);
         for(u32 i=0;i<r->key_count;i++){
@@ -132,11 +162,11 @@ int pc_trace_snapshot(const struct pc_trace *s,struct pc_trace_view *v,struct pc
     if(s->count>PC_TRACE_CAPACITY||capacity<s->count)return -22;
     u32 completed=0;for(u32 i=0;i<s->count;i++)completed+=!!s->records[i].complete;
     u32 ended=(s->cp_end_serial==0xffffffffu&&!s->cp_total)||((s->cp_end_serial&0x80000000u)&&(s->cp_end_serial&0x7fffffffu)==s->cp_total);
-    *v=(struct pc_trace_view){3,__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE),
+    *v=(struct pc_trace_view){4,__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE),
         __atomic_load_n(&s->enqueue,__ATOMIC_ACQUIRE),__atomic_load_n(&s->dequeue,__ATOMIC_ACQUIRE),
         s->count,s->finished,s->unmatched,completed,s->nonce,s->cp_total,s->cp_discarded,s->cp_end_serial,s->cp_unresolved,s->cp_acknowledged,
         ended&&!s->cp_unresolved&&!__atomic_load_n(&s->fault,__ATOMIC_ACQUIRE)&&
         s->cp_discarded<=s->cp_total&&s->cp_acknowledged==s->cp_total-s->cp_discarded&&
-        completed==s->count&&__atomic_load_n(&s->enqueue,__ATOMIC_ACQUIRE)==__atomic_load_n(&s->dequeue,__ATOMIC_ACQUIRE)};
+        completed==s->count&&__atomic_load_n(&s->enqueue,__ATOMIC_ACQUIRE)==__atomic_load_n(&s->dequeue,__ATOMIC_ACQUIRE),s->retired_records,s->retired_files};
     for(u32 i=0;i<s->count;i++)records[i]=s->records[i];return 1;
 }

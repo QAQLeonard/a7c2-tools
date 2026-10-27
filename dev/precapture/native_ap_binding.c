@@ -98,9 +98,10 @@ static int lifetime_query(void){
         if(observed==1&&row.phase==3&&drained){
             int ack=lifetime_exchange(PC_CP_LIFETIME_ACK,row.serial);
             if(ack==-16)return 1; /* Explicit BUSY means no metadata erase. */
-            if(ack!=1||life_word(state.lifetime_reply+32)!=row.serial||life_word(state.lifetime_reply+68)!=3)return UNCERTAIN;
+            if(ack!=1||memcmp(state.lifetime_reply+32,&row,sizeof(row)))return UNCERTAIN;
             count=life_word(state.lifetime_reply+20);
-            pthread_mutex_lock(&mutex);state.trace.cp_acknowledged++;pthread_mutex_unlock(&mutex);
+            pthread_mutex_lock(&mutex);int accepted=pc_trace_acknowledge(&state.trace,row.serial);pthread_mutex_unlock(&mutex);
+            if(accepted!=1)return UNCERTAIN;
         }
     }
     state.lifetime_cursor=state.lifetime_cursor+1<count?state.lifetime_cursor+1:0;
@@ -116,6 +117,11 @@ static void finish_observe(void *payload) {
 static int record_observe(const u8 *request,u8 *output,int (*original)(const u8 *,u8 *)) {
     /* Passive AP call bridge. Never initializes output,changes request,
      * blocks the original on logging,or invokes a second RecordStill. */
+    u32 phase=PC_NATIVE_UNCERTAIN;
+    int known=state.invoke(1,PC_MODULE_NATIVE_PHASE_FAST,0,0,&phase,sizeof(phase));
+    if(known==1&&(wf_tick)(uintptr_t)original==state.record_original&&
+       (phase==PC_NATIVE_OFF||phase==PC_NATIVE_PREPARED||phase==PC_NATIVE_FRESH))
+        return original(request,output); /* Ordinary OFF-state capture stays outside the pre-capture ledger. */
     u32 ticket=0;int r=pc_trace_record_reserve(&state.trace,request,&ticket);
     if((wf_tick)(uintptr_t)original!=state.record_original||r!=1) {
         u32 zero=0;__atomic_compare_exchange_n(&state.trace.fault,&zero,11,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
@@ -472,10 +478,13 @@ static void *control_worker(void *argument) {
         if(!armed)return NULL;
         pthread_mutex_lock(&mutex);
         int trace=pc_trace_pump(&state.trace);
+        u32 lifetime_interval=10;
+        if(state.trace.cp_total!=state.trace.cp_discarded+state.trace.cp_acknowledged)lifetime_interval=1;
+        for(u32 i=0;i<state.trace.count;i++)if(state.trace.records[i].raw_count&&!state.trace.records[i].complete)lifetime_interval=1;
         if(trace<0&&trace!=-11){state.report.phase=PC_BIND_REVIEW;state.report.status=UNCERTAIN;}
         pthread_mutex_unlock(&mutex);
         if(trace<0&&trace!=-11)return NULL;
-        if(state.record_slot&&++state.lifetime_ticks>=10) {
+        if(state.record_slot&&++state.lifetime_ticks>=lifetime_interval) {
             state.lifetime_ticks=0;
             pthread_mutex_lock(&mutex);
             int pending=state.trace.cp_end_serial!=0xffffffffu;for(u32 i=0;i<state.trace.count;i++)

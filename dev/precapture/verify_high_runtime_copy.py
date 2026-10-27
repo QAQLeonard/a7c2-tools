@@ -51,14 +51,14 @@ def callback_modes(original,payload,info,target):
         else:assert a==b,mode
     assert not any(fresh.mem_read(0x1209fa0,96)),'Presence query must not initialize/enable control state'
     assert struct.unpack('<I',fresh.mem_read(READY,4))[0]==digest(payload),'Queries must not admit hooks'
-    # Explicit typed admission changes only the publication word,not runtime.
+    # The retired diagnostic admission is now always read-only. Actual
+    # admission is tested through the original S1 queue's first OFF request.
     b=once(fresh,0xe4,True)
-    active=digest(payload)^0xa71c4e29
-    assert struct.unpack_from('<3I',b[2],8)==(1,4,active)
+    active=digest(payload)
+    assert struct.unpack_from('<3I',b[2],8)==(0,4,active)
     assert not any(fresh.mem_read(0x1209fa0,96))
     assert struct.unpack('<I',fresh.mem_read(READY,4))[0]==active
     lifetime=bytes(fresh.mem_read(LIFETIME_BASE,LIFETIME_BYTES))
-    assert struct.unpack_from('<2I',lifetime)==(0x314c4350,7)
     b=once(fresh,0xe4,True);assert struct.unpack_from('<I',b[2],8)[0]==0
     assert bytes(fresh.mem_read(LIFETIME_BASE,LIFETIME_BYTES))==lifetime
     # Execute the actual module initializer in an explicit independent model
@@ -96,7 +96,7 @@ def callback_modes(original,payload,info,target):
     assert struct.unpack_from('<I',b[2],8)[0]==0
     b=once(fresh,0xe3);assert struct.unpack_from('<3I',b[2],8)==(0,0,0)
     b=once(fresh,0xe4,True);assert struct.unpack_from('<3I',b[2],8)==(0,0,0)
-    return dict(ordinary_modes_compared=253,private_readonly_modes=2,explicit_typed_admission=True,
+    return dict(ordinary_modes_compared=253,private_readonly_modes=3,retired_diagnostic_admission_disabled=True,
         loaded_module_digest_qualified=True,query_never_arms_control=True,
         changed_runtime_code_refuses_presence=True,actual_CP_send=False)
 

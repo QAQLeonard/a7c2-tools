@@ -174,18 +174,6 @@ def main():
         (a.output/'entry-gates.private.bin').write_bytes(gates)
         if a.boot_candidate:
             assert bytes(u.mem_read(high_ready,4))==words(copied_digest)
-            # Execute the actual typed admission; boot copy alone does not
-            # open ordinary entry gates or initialize the control runtime.
-            u.mem_write(MEM,bytes([0xe4,0])+bytes(6)+words(0x344d4441,7,0))
-            u.reg_write(UC_ARM_REG_R0,MEM);u.reg_write(UC_ARM_REG_R1,high_ready)
-            u.reg_write(UC_ARM_REG_R2,copied_digest);u.reg_write(UC_ARM_REG_SP,STACK+0x3000)
-            u.reg_write(UC_ARM_REG_LR,STOP|1)
-            def admitted_stop(cpu,at,size,_):
-                if at==STOP:cpu.emu_stop()
-            hook=u.hook_add(UC_HOOK_CODE,admitted_stop)
-            u.emu_start(symbols['precapture_high_probe'],0xffffffff,count=10000);u.hook_del(hook)
-            assert u.reg_read(UC_ARM_REG_PC)==STOP
-            assert bytes(u.mem_read(high_ready,4))==words(high_digest)
             assert not any(u.mem_read(runtime,BYTES))
         else:u.mem_write(high_ready,words(high_digest)) # Explicit admission fixture.
     def hook_target(symbol):
@@ -267,6 +255,8 @@ def main():
             UC_ARM_REG_R8,UC_ARM_REG_R9,UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12)
         for publication in (0,copied_digest,high_digest^1):
             for row,expected in zip(veneer_rows,fallbacks):
+                queue_only=publication==copied_digest and row['symbol']=='precapture_hook_queue'
+                if queue_only:expected=symbols[row['symbol']]&~1
                 u.mem_write(high_ready,words(publication));u.mem_write(MEM,words(0x12345678))
                 u.mem_write(DEBUG+0xf1,b'\x41')
                 before=[0xc1000000+i for i in range(13)]
@@ -287,7 +277,7 @@ def main():
                 assert u.reg_read(UC_ARM_REG_LR)==STOP|1
                 assert u.reg_read(UC_ARM_REG_CPSR)&0xf8000000==0xa8000000
                 gate_cases.append(dict(symbol=row['symbol'],publication=publication,
-                    native_fallback_without_high_execution=True,registers_SP_LR_APSR_preserved=True))
+                    native_fallback_without_high_execution=not queue_only,only_queue_reachable_before_OFF=queue_only,registers_SP_LR_APSR_preserved=True))
         u.mem_write(high_ready,words(high_digest))
     # Original pure constructors supply the callback owner and actual queue
     # layout. They do not create an RTOS task or an image buffer in this test.
@@ -312,6 +302,23 @@ def main():
         return run((BASE + 0x3ae6ea) | 1, (FREE, DISPATCH, SEND, POST, REPLY, OS_ENQUEUE), [
             (UC_ARM_REG_R4, 0x900302d9), (UC_ARM_REG_R9, ROOT), (UC_ARM_REG_SP, sp)])
     cases = []
+    if payload_base!=PAGE:
+        for nonce,bits,ms,origin in ((0,0,0,0x80020002),(7,1,500,0x80020002),(7,0,0,0x90030001),(0x80000000,0,0,0x80020002)):
+            setup(False);u.mem_write(high_ready,words(copied_digest))
+            before=bytes(u.mem_read(0x1b87da0,608))
+            packet(bytes([5,0,0x72,0x41])+words(nonce,bits,ms),origin)
+            assert queue()['at']==FREE and not any(u.mem_read(runtime,BYTES))
+            assert bytes(u.mem_read(high_ready,4))==words(copied_digest) and bytes(u.mem_read(0x1b87da0,608))==before
+            cases.append(dict(kind='native-first-OFF-admission-refused',nonce=nonce,bits=bits,origin=origin))
+        setup(False);u.mem_write(high_ready,words(copied_digest))
+        packet(bytes([5,0,0x72,0x41])+words(7,0,0),0x80020002)
+        assert queue()['at']==FREE and bytes(u.mem_read(high_ready,4))==words(high_digest)
+        assert bytes(u.mem_read(state,16))==words(0,0,0,0)
+        assert bytes(u.mem_read(0x1b87da0,8))==words(0x314c4350,7)
+        frozen=bytes(u.mem_read(0x1b87da0,608))
+        packet(bytes([5,0,0x72,0x41])+words(9,0,0),0x80020002)
+        assert queue()['at']==FREE and bytes(u.mem_read(0x1b87da0,608))==frozen
+        cases.append(dict(kind='native-first-OFF-admits-on-original-S1-queue',nonce=7,default_OFF=True,repeated_configuration_does_not_reset_ledger=True))
     for ready in (False, True):
         setup(ready)
         before = bytes(u.mem_read(runtime, BYTES))

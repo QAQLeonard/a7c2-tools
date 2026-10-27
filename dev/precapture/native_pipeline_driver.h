@@ -3,7 +3,7 @@
 #include "capture_workflow.h"
 #define PC_NATIVE_DRIVER_MAGIC 0x31444e50u
 #define PC_NATIVE_SOURCE_TAG 0x58389855u
-enum pc_native_phase {PC_NATIVE_FRESH,PC_NATIVE_PREPARED,PC_NATIVE_OFF,PC_NATIVE_ON,PC_NATIVE_UNCERTAIN,PC_NATIVE_DRAINING};
+enum pc_native_phase {PC_NATIVE_FRESH,PC_NATIVE_PREPARED,PC_NATIVE_OFF,PC_NATIVE_ON,PC_NATIVE_UNCERTAIN,PC_NATIVE_DRAINING,PC_NATIVE_STARTING};
 struct pc_native_terminal {wf_tick nonce;u32 generation,source_tag,total,end_serial,unresolved,ap_outstanding;};
 struct pc_native_binding {wf_tick sender,nonce;u32 source_tag,reserved;};
 struct pc_native_driver {

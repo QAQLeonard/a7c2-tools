@@ -38,6 +38,9 @@ void precapture_lifetime_capture(const u8 *frame,u32 classify){
     for(u32 i=0;i<trace.count;i++)if(trace.records[i].handle==handle){row=&trace.records[i];break;}
     if(row){if(row->sequence!=seq||row->frame_count!=count){fault(2);unlock();return;}}
     else {
+        /* New ordinary frames after OFF/END are outside this session. Old
+         * admitted rows still receive late selection/drop observations. */
+        if(!r->state.control.enabled&&trace.end_serial){unlock();return;}
         if(classify){fault(8);unlock();return;}
         if(trace.count==PC_CP_LIFETIME_CAPACITY||trace.serial>=0x7ffffff0u){fault(3);unlock();return;}
         row=&trace.records[trace.count++];row->serial=++trace.serial;row->handle=handle;row->sequence=seq;row->kind=0x5056e;

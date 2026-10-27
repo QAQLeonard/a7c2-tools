@@ -286,6 +286,12 @@ int precapture_module_call(u32 abi,u32 op,const void *in,u32 n,void *out,u32 m) 
         ptr p=(ptr)out;
         if(!out||p+m<=p||(p<own+sizeof(storage)&&own<p+m))return -22;
     }
+    /* Callback-side scope read must remain callable while the serialized
+     * driver waits for CP. It observes only the release-published phase. */
+    if(op==PC_MODULE_NATIVE_PHASE_FAST){
+        if(in||n||!out||m!=sizeof(u32)||((ptr)out&3u))return -22;
+        *(u32 *)out=__atomic_load_n(&storage.driver.phase,__ATOMIC_ACQUIRE);return 1;
+    }
     u32 expected=0;
     if(!__atomic_compare_exchange_n(&storage.lock,&expected,1,0,
         __ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return -16;

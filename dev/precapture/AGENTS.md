@@ -1,5 +1,33 @@
 # Pre-capture research
 
+V5 BODY-BOUND TEST CANDIDATE (2026-10-27;supersedes V4 below).
+First OFF4172 on the original S1 queue binds the nonzero low31-bit context
+nonce and admits the copied image. Only that queue is reachable pre-admission;
+other hooks retain original fallbacks. Retired e4 cannot admit/reset anything.
+No CP00030072/bootstrap6 replay. Image7572/header176/13exports;owned ledger608.
+AP records recycle only after actual Finished,CP final and explicit metadata
+ACK;64 is now pending/recent capacity,not a process-total capture limit.
+TraceABI4/record128;SDK ABI4/PCBOOT04/8344. Core BSS7304,NODELETE.
+Atomic STARTING and a no-lock phase read keep early enable receipts and exclude
+ordinary OFF capture. CP likewise excludes new ordinary frames after OFF/END,
+without discarding old rows. Pending metadata polls accelerate;no controller
+request is automatically retried.256 completed observations and unresolved
+capacity controls pass.144 boot-composed CP entries,4 boot/map/clear cases,
+27 refusals,256 callback modes,original allocator/drop/notifier and OFF scope
+controls pass. Final compact kernel/libc VM guest0/host0.
+joint_deployment.py separates acquire/build/boot-binding/read-only preflight/
+confirmed program write/cold-boot load/status. Actual current-body programs
+and settings have TWO independently reconstructed compressed backups;rebasing
+preserves current voice/other edits. Physical metadata and native READ-ONLY
+program preflight pass,phase6/attempts0/closed3. No AP/CP program or settings
+write,pre-capture load,photo or capture validation has occurred in this V5 turn.
+The owner confirmed a full cold boot;the old double-exposure SDK entry was
+archived and exact-unlinked only after matching its complete REVIEW evidence.
+Its other files/photos/core were not changed or rearmed. Physical metadata
+then found no experimental resident. Do not replay old experiment requests.
+Final body test candidate still needs the owner's concrete program-write
+confirmation under their archived declaration. Unknown writes never auto-invert.
+
 V4 LIFETIME LEDGER / DRAINING CHECKPOINT (2026-10-27).
 Supersedes the V3 observer layout: header176,exports13,code7572 bytes,
 owned NOLOAD ledger1b87da0/608,capacity16 observation rows (not RAW capacity).

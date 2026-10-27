@@ -14,17 +14,9 @@ void precapture_high_probe(volatile u8 *message,volatile u32 *ready,u32 expected
         words[1]=PC_HIGH_RUNTIME_ABI;words[2]=valid?r->source_tag:0;
         return;
     }
-    u32 empty=1;
-    const volatile u8 *raw=(void *)r;
-    for(u32 i=0;i<96;i++)if(raw[i])empty=0;
-    u32 off=valid&&!r->state.control.enabled&&!r->state.control.stage&&
-        !r->state.requested&&!r->state.cancel_sent&&!r->state.fault;
-    u32 nonce=words[1];
-    u32 allowed=words[0]==PC_HIGH_ADMISSION_REQUEST&&nonce&&(empty||off);
-    if(allowed&&*ready==expected) {
-        precapture_lifetime_initialize(nonce);
-        *ready=expected^PC_HIGH_ADMISSION_MARKER;
-    } else allowed=0; /* A repeated admission never resets live observations. */
+    (void)expected;
+    /* Retired diagnostic admission cannot mutate publication or observations.
+     * First OFF configuration on the original S1 queue now owns admission. */
     message[1]=0x68;
-    words[0]=allowed;words[1]=PC_HIGH_RUNTIME_ABI;words[2]=*ready;
+    words[0]=0;words[1]=PC_HIGH_RUNTIME_ABI;words[2]=*ready;
 }

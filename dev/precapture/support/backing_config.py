@@ -252,6 +252,11 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         frame=OWNER+0x8000;u.mem_write(frame,bytes(0x6800))
         for offset,value in ((0x5adc,handle),(0x208,100),(0x66e8,2),(0x6710,1),(0x6714,201)):put(frame+offset,value)
         holder=OWNER+0x7000;put(holder,frame)
+        put(0x1209fa0+16,0)
+        observed_call('precapture_lifetime_capture',(frame,0))
+        observed_call('precapture_lifetime_capture',(frame,1))
+        assert not get(lifetime_region[0]+16) and not get(lifetime_region[0]+12)
+        put(0x1209fa0+16,1)
         got=n.run(0xa09b78,(0x371fc8,),[(R.UC_ARM_REG_R0,0x1a45c70),(R.UC_ARM_REG_R1,holder),
             (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
         assert got['address']==0x479fc8 and got['args'][:2]==[0x1a45c70,holder]
@@ -400,7 +405,17 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
                 (R.UC_ARM_REG_SP,STACK+0x8000),(R.UC_ARM_REG_LR,STOP|1)])
             summary=ledger_query(0x32544c51,0xffffffff)
             assert summary[8:14]==(25,24,0x80000019,0,0x32534c43,0) and not summary[6]
+            put(0x1209fa0+16,0)
+            n.call(0xb1645a,(0x5056e,0x31,out));ordinary=get(out)
+            assert not u.reg_read(R.UC_ARM_REG_R0)
+            for offset,value in ((0x5adc,ordinary),(0x208,1000),(0x66e8,2),(0x6710,1),(0x6714,1001)):put(frame+offset,value)
+            observed_call('precapture_lifetime_capture',(frame,0));observed_call('precapture_lifetime_capture',(frame,1))
+            assert not get(lifetime_region[0]+16) and not get(lifetime_region[0]+12)
+            u.mem_write(OWNER+0x1000,bytes(0x200));raw_lease.retained_release(n,lease_symbols,ordinary)
+            pool_notification.finish(n,'default_category',context=raw_lease.CONTEXT,lock=raw_lease.LOCK)
+            pool_notification.return_from_clock(n,context=raw_lease.CONTEXT,lock=raw_lease.LOCK,lease=OWNER+0x1000)
+            assert ledger_query(0x32544c51,0xffffffff)[8:14]==summary[8:14]
             report['CP_lifetime_rolling']=dict(cycles=rolling,saved_final_ACK_once=True,foreign_nonce_and_duplicate_ACK_refused=True,
                 discarded_only_after_original_notifier_return=True,original_candidate_admission_and_selection_branches=True,
-                EOF_is_explicit_native_Frame_input=True,summary_words=list(summary),physical_events_executed=False)
+                EOF_is_explicit_native_Frame_input=True,ordinary_OFF_before_and_after_END_unadopted=True,summary_words=list(summary),physical_events_executed=False)
     return report

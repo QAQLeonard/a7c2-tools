@@ -3,10 +3,11 @@
 typedef void (*sender_fn)(u32,const void *,wf_tick,unsigned short,void *,wf_tick);
 static u32 word(const u8 *p) {return (u32)p[0]|(u32)p[1]<<8|(u32)p[2]<<16|(u32)p[3]<<24;}
 static void put(u8 *p,u32 v) {for(u32 i=0;i<4;i++)p[i]=(u8)(v>>(8*i));}
-static int fault(struct pc_native_driver *s,int error) {s->error=error;s->phase=PC_NATIVE_UNCERTAIN;return -5;}
+static void phase(struct pc_native_driver *s,u32 value){__atomic_store_n(&s->phase,value,__ATOMIC_RELEASE);}
+static int fault(struct pc_native_driver *s,int error) {s->error=error;phase(s,PC_NATIVE_UNCERTAIN);return -5;}
 static int valid(const struct pc_native_driver *s) {
     return s&&s->magic==PC_NATIVE_DRIVER_MAGIC&&s->sender&&s->nonce&&
-        s->phase<=PC_NATIVE_DRAINING&&!s->reserved0&&!s->reserved1;
+        s->phase<=PC_NATIVE_STARTING&&!s->reserved0&&!s->reserved1;
 }
 static int header(struct pc_native_driver *s,u32 command) {
     if(s->context>=0xfffffffeu)return fault(s,-75);
@@ -46,7 +47,7 @@ static int shooting(struct pc_native_driver *s,u32 enabled) {
     return 0;
 }
 int pc_native_prepare_check(const struct pc_native_driver *s,const struct pc_native_binding *b) {
-    if(!s||!b||!b->sender||(b->sender&3)||!b->nonce||b->source_tag!=PC_NATIVE_SOURCE_TAG||b->reserved)return -22;
+    if(!s||!b||!b->sender||(b->sender&3)||!(u32)b->nonce||(u32)b->nonce>0x7fffffffu||b->source_tag!=PC_NATIVE_SOURCE_TAG||b->reserved)return -22;
     const volatile u8 *old=(const volatile u8 *)s;
     for(u32 i=0;i<sizeof(*s);i++)if(old[i])return -16;
     return 1;
@@ -54,14 +55,15 @@ int pc_native_prepare_check(const struct pc_native_driver *s,const struct pc_nat
 int pc_native_prepare(struct pc_native_driver *s,const struct pc_native_binding *b) {
     int checked=pc_native_prepare_check(s,b);if(checked!=1)return checked;
     s->magic=PC_NATIVE_DRIVER_MAGIC;s->sender=b->sender;s->nonce=b->nonce;
+    s->context=(u32)b->nonce-1u; /* First OFF context binds the CP ledger nonce. */
     if(configuration(s,0,0))return -5;
-    s->phase=PC_NATIVE_PREPARED;s->stage=0;return 1;
+    phase(s,PC_NATIVE_PREPARED);s->stage=0;return 1;
 }
 int pc_native_confirm(struct pc_native_driver *s,wf_tick nonce) {
     if(!valid(s)||s->nonce!=nonce)return -22;
     if(s->phase!=PC_NATIVE_PREPARED)return s->phase==PC_NATIVE_UNCERTAIN?-5:-16;
     if(snapshot(s,0,0,0))return -5;
-    s->phase=PC_NATIVE_OFF;s->stage=0;return 1;
+    phase(s,PC_NATIVE_OFF);s->stage=0;return 1;
 }
 int pc_native_menu(struct pc_native_driver *s,const u8 *p,u32 n) {
     static const u32 times[20]={5,10,20,30,40,50,60,70,80,90,100,200,300,400,500,600,700,800,900,1000};
@@ -79,12 +81,13 @@ int pc_native_menu(struct pc_native_driver *s,const u8 *p,u32 n) {
     }
     if(s->phase==PC_NATIVE_ON) {
         if(shooting(s,0)||snapshot(s,0,s->trigger,s->duration))return -5;
-        s->phase=PC_NATIVE_DRAINING;s->stage=0;return -16;
+        phase(s,PC_NATIVE_DRAINING);s->stage=0;return -16;
     }
     if(configuration(s,bits,ms)||snapshot(s,0,bits,ms))return -5;
     if(bits) {
+        phase(s,PC_NATIVE_STARTING);
         if(shooting(s,1)||snapshot(s,1,bits,ms))return -5;
-        s->phase=PC_NATIVE_ON;
+        phase(s,PC_NATIVE_ON);
     }
     s->stage=0;return 1;
 }
@@ -94,7 +97,7 @@ int pc_native_terminal(struct pc_native_driver *s,const struct pc_native_termina
     int ended=(p->end_serial==0xffffffffu&&!p->total)||
         ((p->end_serial&0x80000000u)&&(p->end_serial&0x7fffffffu)==p->total);
     if(!ended||p->unresolved||p->ap_outstanding)return -16;
-    s->phase=PC_NATIVE_OFF;return 1;
+    phase(s,PC_NATIVE_OFF);return 1;
 }
 int pc_native_view(const struct pc_native_driver *s,struct pc_native_view *v) {
     if(!valid(s)||!v)return -22;
