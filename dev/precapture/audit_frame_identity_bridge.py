@@ -5,7 +5,7 @@ Liro models is a declared byte-copy fixture,not a completed IPC. Actual original
 pure copies/formatters execute;allocator,mutex,delegate and pixel processing
 remain boundaries. This cannot establish runtime uniqueness or pixel ownership.
 """
-import argparse,hashlib,json,struct
+import argparse,json,struct
 from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc,UcError,UC_ARCH_ARM64,UC_MODE_ARM,UC_HOOK_CODE,UC_HOOK_MEM_WRITE
@@ -29,7 +29,7 @@ def load_elf(u,path,base=0):
         return {s.name:dict(s.entry) for s in e.get_section_by_name('.dynsym').iter_symbols()}
 
 
-def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,native_raw_key=False):
+def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,native_raw_key=False,samples=None):
     if native_raw_key:native_descriptor_copy=True
     cp,liro,ap=(p.read_bytes() for p in (cp_path,liro_path,ap_path))
     assert struct.unpack_from('<Q',liro)[0]==LIRO+0x58 and liro[8:12]==b'ORIL'
@@ -83,13 +83,17 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
               ((2,2),0xfedcba98,100,0xce2a),((2,0),0x11112222,101,0xcf10),
               ((2,0),0x11112222,102,0xcf11))
     if native_raw_key:profiles+=(((2,0),0x22223333,103,0x8400),)
-    for formats,identity,frame_count,handle in profiles:
+    if samples is not None:
+        profiles=tuple(((2,0),struct.unpack_from('<I',s,0x5bec)[0],struct.unpack_from('<I',s,0x208)[0],
+            struct.unpack_from('<I',s,0x5adc)[0])for s in samples)
+    for sample_index,(formats,identity,frame_count,handle) in enumerate(profiles):
         raw_slots=tuple(i for i,v in enumerate(formats) if v==2)
         u.mem_write(RAM,bytes(0x10000));u.mem_write(STACK,bytes(0x10000))
-        frame=bytearray(0x6800)
-        for off,v in ((0x208,frame_count),(0x20c,7),(0x5bec,identity),(0x5adc,handle)):
+        frame=bytearray(0x6800)if samples is None else bytearray(samples[sample_index])
+        subindex=7 if samples is None else struct.unpack_from('<I',frame,0x20c)[0]
+        for off,v in ((0x208,frame_count),(0x20c,subindex),(0x5bec,identity),(0x5adc,handle)):
             struct.pack_into('<I',frame,off,v)
-        if native_raw_key:
+        if native_raw_key and samples is None:
             struct.pack_into('<2H',frame,0x21c,6000,4000)
             struct.pack_into('<I',frame,0x5ec0,0x200)
             struct.pack_into('<I',frame,0x5ec4,0x1800)
@@ -110,7 +114,10 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
                     (A.UC_ARM_REG_SP,0x40008000)),instruction_budget=50000)
                 assert got['address']==BASE+0x39e9e2
                 metadata=bytearray(c.mem_read(CP_FRAME+0x5c58,0x23c))
-                assert struct.unpack_from('<4I',metadata,0xb4)==(handle,0x200,24000000,0x1800)
+                width,height=struct.unpack_from('<2H',frame,0x21c)
+                assert struct.unpack_from('<4I',metadata,0xb4)==(handle,
+                    struct.unpack_from('<I',frame,0x5ec0)[0],width*height,
+                    struct.unpack_from('<I',frame,0x5ec4)[0])
                 assert CP_FRAME+0x5adc in descriptor_reads
             descriptor_reads.clear()
             got=n.run(0x38fa88,(0x38facc,),(
@@ -124,7 +131,7 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
             # upstream pixel-processing producer is NOT made successful.
             frame[0x5c58:0x5c58+0x23c]=metadata
         transferred=bytes(c.mem_read(CP_INPUT,0x448))
-        assert struct.unpack_from('<2I',transferred,0x18)==(frame_count,7)
+        assert struct.unpack_from('<2I',transferred,0x18)==(frame_count,subindex)
         assert struct.unpack_from('<I',transferred,0x1c8)[0]==identity
         assert bytes(c.mem_read(CP_FRAME,0x6800))==frame
         # Explicit transport fixture. Do not invent a successful CP send or
@@ -140,7 +147,7 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
         call_liro(0x1f2294,(CONTEXT+0x80,INPUT))
         call_liro(0x1f22c8,(CONTEXT+0x98,INPUT+0x18))
         run(LIRO+0x1f3438,LIRO+0x1f3440,((X.UC_ARM64_REG_X19,CONTEXT),(X.UC_ARM64_REG_X20,INPUT)))
-        assert word(CONTEXT+0x98)==frame_count and word(CONTEXT+0x9c)==7 and word(CONTEXT+0x7bc)==identity
+        assert word(CONTEXT+0x98)==frame_count and word(CONTEXT+0x9c)==subindex and word(CONTEXT+0x7bc)==identity
         # Whole original metadata formatter;its actual memcpy/memmove leaves
         # and branch tables run. No allocator/logger/driver API can succeed.
         call_liro(0x1f3844,(CONTEXT+0x440,INPUT))
@@ -156,7 +163,7 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
         # Continue only until the first ORIGINAL log function,not through it.
         run(LIRO+0x20359c,LIRO+0x20b5a4)
         assert u.mem_read(WIRE,1)==b'\4' and int.from_bytes(u.mem_read(WIRE+2,2),'little')==0x1006
-        assert word(WIRE+12)==identity and word(WIRE+16)==7
+        assert word(WIRE+12)==identity and word(WIRE+16)==subindex
         assert bytes(u.mem_read(WIRE+20,0x364))==bytes(u.mem_read(CONTEXT+0x440,0x364))
         # Execute the original pre-allocation prefix to its real allocator
         # boundary. The independent continuation uses a declared owned buffer.
@@ -194,27 +201,33 @@ def audit(cp_path,liro_path,ap_path,libc_path,*,native_descriptor_copy=False,nat
         assert actual==selected
         if identity==0x11112222:collision_packets.append(bytes(u.mem_read(PAYLOAD,0x68c)))
         cases.append(dict(RAW_slots=list(raw_slots),format_inputs=list(formats),frame_identity=identity,
-            CP_full_RAW_handle_input=handle,CP_frame_count_input=frame_count,CP_frame_subindex_input=7,
+            CP_full_RAW_handle_input=handle,CP_frame_count_input=frame_count,CP_frame_subindex_input=subindex,
             CP_to_Liro_transport='explicit copied input fixture;no native send/receive',
             native_identity_field_transfer_matches=True,original_RAW_metadata_bytes_preserved=True,
             AP_RawInfo_pointers_reach_RecordStill_input=True,
+            AP_RAW_area_keys=[[word(p+offset) for offset in (0,0x90,0x110,0x130,0xa0,0x120)] for p in ptrs],
             raw_addresses=[hex(p) for p in ptrs]))
         if native_raw_key:
             cases[-1].update(AP_RAW_key_offset=0x120,AP_RAW_keys=[word(p+0x120) for p in ptrs])
-    assert len(collision_packets)==2
-    assert (collision_packets[0]==collision_packets[1])==(not native_raw_key)
+        if samples is not None:
+            cases[-1].update(raw_info_hex=[bytes(u.mem_read(p,0x150)).hex()for p in ptrs],
+                actual_RecordStill_request_hex=bytes(u.mem_read(native_param,0x150)).hex())
+    if samples is None:
+        assert len(collision_packets)==2
+        assert (collision_packets[0]==collision_packets[1])==(not native_raw_key)
     # The earlier RAW-in-second-slot-only fixture is retained as a refusal.
     # Original metadata logic reaches its assert/logger;do not force it past.
-    put(INPUT+0x1b0,0);put(INPUT+0x1bc,2)
-    call_liro(0x1f3844,(CONTEXT+0x440,INPUT),LIRO+0x20b32c)
+    if samples is None:
+        put(INPUT+0x1b0,0);put(INPUT+0x1bc,2)
+        call_liro(0x1f3844,(CONTEXT+0x440,INPUT),LIRO+0x20b32c)
     assert not native_writes,'Original Liro image must remain unchanged'
     assert LIBC+memcpy['st_value'] in executed
     result=dict(schema='OFFLINE_ORIGINAL_CP_LIRO_AP_RAW_IDENTITY/1',camera_IO=False,cases=cases,
-        sources={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (cp_path,liro_path,ap_path,libc_path)},
+        sources={str(p):p.stat().st_size for p in (cp_path,liro_path,ap_path,libc_path)},
         original_pixel_processing_or_transport_executed=False,
         runtime_identity_uniqueness_or_owned_RAW_lifetime_proven=False,
         native_AP_delegate_or_MPR_writer_executed=False,
-        missing_primary_format_reaches_original_assert=True,
+        missing_primary_format_reaches_original_assert=samples is None,
         adversarial_metadata_collision_observed=not native_raw_key,collision_is_a_fixture_not_physical_observation=True,
         need_runtime_witness='CP Frame+208 and Liro context+98 in addition to transmitted5bec/20c',
         original_libc_memcpy_executed=True,original_Liro_formatter_executed=True,

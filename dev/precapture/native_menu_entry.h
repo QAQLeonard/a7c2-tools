@@ -3,6 +3,9 @@
 #include "cp_control_state.h"
 #define PC_MY_MENU_CELLS 42u
 #define PC_MY_MENU_EMPTY 0xb81u
+#define PC_MENU_SWITCH_INDEX 0x118u
+#define PC_MENU_TIME_INDEX 0x119u
+#define PC_MENU_TRIGGER_INDEX 0x11au
 enum pc_menu_phase {PC_MENU_IDLE,PC_MENU_READING,PC_MENU_SNAPSHOT,PC_MENU_ADDING,
     PC_MENU_INSTALLED,PC_MENU_REMOVING,PC_MENU_REMOVED,PC_MENU_REVIEW};
 struct pc_menu_entry_report {u32 abi,phase;int status;u32 operation;unsigned long long nonce;

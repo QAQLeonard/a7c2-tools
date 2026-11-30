@@ -21,16 +21,19 @@ def ordered_windows(ap_layout,cp_layout):
         if any(at+length>next_at for (at,length),(next_at,_) in zip(group,group[1:])):raise ValueError('Overlapping program windows')
     return windows
 
-def build(zig,current,windows,out,*,boot_id,nonce,operation,report_path,self_path='/tmp/jiritsu/libJit.so',fixture=False,abort_after=0):
+def build(zig,current,windows,out,*,boot_id,nonce,operation,report_path,self_path='/tmp/jiritsu/libJit.so',fixture=False,abort_after=0,latch_new_boot=False,job_mode=False):
     if operation not in (0,1,2) or not nonce or not re.fullmatch('[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',boot_id):raise ValueError('Fixed boot/nonce/mode required')
     if abort_after and not fixture:raise ValueError('Abort injection is fixture-only')
     for p in (report_path,self_path):
         if not p.startswith('/') or any(x in ('','.','..') for x in p.split('/')[1:]) or any(ord(c)<32 for c in p):raise ValueError('Fixed canonical output path required')
     out.mkdir(exist_ok=False);root=Path(__file__).parent
     lines=[f'#define PC_JOINT_OPERATION {operation}u',f'#define PC_JOINT_NONCE {nonce}ul',
+        f'#define PC_JOINT_LATCH_NEW_BOOT {int(latch_new_boot)}',
+        f'#define PC_JOINT_WRITE_MASK {sum(1<<f for f in {w[1] for w in windows})}u',
         '#define PC_JOINT_REPORT '+json.dumps(report_path),'#define PC_JOINT_SELF '+json.dumps(self_path),
         '#define PC_JOINT_BOOT_PATH '+json.dumps('/simulation/boot-id' if fixture else '/proc/sys/kernel/random/boot_id'),
         'static const u8 pc_joint_boot_id[]='+json.dumps(boot_id+'\n')+';']
+    if job_mode:lines.append('#define PC_JOINT_JOB_API 1')
     paths=('/simulation/cpapp-b.bin','/simulation/appFw.so') if fixture else ('/cp/cpapp-b.bin','/usr/lib/appFw.so')
     lines+=['static const char *const pc_joint_paths[]={'+','.join(map(json.dumps,paths))+'};',
         'static const u64 pc_joint_sizes[]={'+','.join(str(len(current[i]))+'ul' for i in (0,1))+'};']
@@ -51,16 +54,21 @@ def build(zig,current,windows,out,*,boot_id,nonce,operation,report_path,self_pat
         '-fno-builtin','-fno-stack-protector','-fno-unwind-tables','-fno-asynchronous-unwind-tables','-nostdlib',
         '-Wl,--no-undefined','-I',str(root),'-I',str(out)]
     if fixture:cmd+=['-DPC_JOINT_FIXTURE=1',f'-DPC_JOINT_ABORT_AFTER={abort_after}u']
+    if latch_new_boot:cmd+=['-Wl,-soname,pw-'+format(nonce,'016x')+'-'+str(operation)+'.so']
     cmd += [str(root/'joint_program_worker.c'),'-o',str(target)]
     r=subprocess.run(cmd,capture_output=True,text=True,timeout=120)
     if r.returncode:raise RuntimeError(r.stderr[-4000:])
     with target.open('rb') as f:
         elf=ELFFile(f);check_integer_isa(elf,'aarch64');tags=[t.entry.d_tag for t in elf.get_section_by_name('.dynamic').iter_tags()]
-        assert 'DT_INIT' in tags and 'DT_NEEDED' not in tags and 'DT_INIT_ARRAY' not in tags
+        assert 'DT_NEEDED' not in tags
+        if job_mode:assert 'DT_INIT' not in tags and 'DT_INIT_ARRAY' not in tags
+        else:assert ('DT_INIT_ARRAY' in tags and 'DT_INIT' not in tags) if latch_new_boot else ('DT_INIT' in tags and 'DT_INIT_ARRAY' not in tags)
     report=dict(schema='FIXED_JOINT_PROGRAM_TRANSACTION/1',camera_IO=False,fixture=fixture,abort_after=abort_after,
-        operation=operation,boot_id=boot_id,nonce=nonce,remote_paths=paths,report_path=report_path,
+        operation=operation,boot_id=boot_id,nonce=nonce,remote_paths=paths,report_path=report_path,report_ABI=3 if latch_new_boot else 2,
+        boot_binding='exclude_previous_then_latch_current' if latch_new_boot else 'exact',
+        AP_mount='/dev/nflasha15 /usr ext2',preserve_initial_AP_mount_mode=True,
         no_automatic_inverse=True,windows=len(rows),window_bytes=sum(len(w[3]) for w in windows),
-        worker_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
-        source_sha256=[hashlib.sha256(b).hexdigest() for b in current],target_sha256=[hashlib.sha256(b).hexdigest() for b in wanted])
+        **({} if job_mode else dict(worker_sha256=hashlib.sha256(target.read_bytes()).hexdigest())),job_mode=job_mode,
+        source_file_bytes=[len(b) for b in current],target_file_bytes=[len(b) for b in wanted])
     (out/'worker.private.json').write_text(json.dumps(report,indent=2)+'\n')
     return target,[bytes(b) for b in wanted],report

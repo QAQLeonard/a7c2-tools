@@ -20,7 +20,7 @@ static u32 get(const u8 *p){u32 v;memcpy(&v,p,4);return v;}
 static void put(u8 *p,u32 v){memcpy(p,&v,4);}
 static void check(int yes,const char *what){if(!yes){printf("PIPELINE_FAIL %s\n",what);fflush(stdout);exit(1);}}
 static void sender(u32 route,const void *data,wf_tick bytes,unsigned short cmd,void *out,wf_tick count) {
-    const u8 *p=data;u8 *r=out;peer.calls++;check(route==0x90030001,"native route");
+    const u8 *p=data;u8 *r=out;peer.calls++;check(route==PC_NATIVE_S1_ROUTE,"native route");
     u32 code=p[2]|(u32)p[3]<<8,context=get(p+4);
     if(code==0x4172&&bytes==16) {
         check(!peer.enabled&&!cmd&&!out&&!count,"configuration only while off");

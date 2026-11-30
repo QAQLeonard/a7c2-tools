@@ -9,7 +9,7 @@ import subprocess
 
 from .elf import codegen_flags
 
-TARGETS = {"aarch64": "aarch64-linux-gnu", "thumb": "thumb-linux-gnueabi"}
+TARGETS = {"aarch64": "aarch64-linux-gnu", "thumb": "thumb-linux-gnueabi", "arm": "arm-linux-gnueabi"}
 
 
 def compile_shared(zig, arch, output, sources, *, optimization="-Oz", debug=True,

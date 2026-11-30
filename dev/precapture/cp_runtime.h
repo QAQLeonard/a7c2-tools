@@ -2,6 +2,7 @@
 #define PRECAPTURE_CP_RUNTIME_H
 #include "cp_backend.h"
 #include "cp_retention_lease.h"
+#include "cp_native_retention_config.h"
 
 /* Host-selected exact-source build tags; these are NOT proof of live loading.
  * Addresses come from the pinned images' data ends, not native owner padding.
@@ -21,7 +22,11 @@ struct precapture_runtime {
     u32 magic, abi, source_tag, region_bytes;
     struct precapture_backend_state state;
     struct precapture_native_operations operations;
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    struct pc_native_config_lease retention;
+#else
     struct precapture_retention_lease retention;
+#endif
 };
 _Static_assert(sizeof(void *) == 4, "Exact runtime layout requires ARM32");
 _Static_assert(sizeof(struct precapture_runtime) == PRECAPTURE_RUNTIME_BYTES, "Runtime layout");
@@ -46,6 +51,9 @@ u32 precapture_runtime_reference(struct precapture_runtime *, u32 tag, u32 flags
  * No bootstrap/installer exists. Native current-task query authorizes apply;
  * enqueue acceptance or callback return never implies receipt of its ACK.
  */
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+__attribute__((visibility("hidden")))
+#endif
 int precapture_runtime_retention(u32 generation, u32 duration_ms);
 int precapture_target_retention_enqueue(u32 generation, u32 duration_ms);
 #endif

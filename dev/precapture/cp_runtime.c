@@ -5,6 +5,7 @@
 #include "cp_runtime.h"
 typedef __UINTPTR_TYPE__ uptr;
 
+#ifndef PRECAPTURE_DYNAMIC_RUNTIME
 static uptr expected_address(u32 tag) {
     if (tag == PRECAPTURE_RUNTIME_STOCK_TAG)
         return 0x1208b80u;
@@ -12,8 +13,15 @@ static uptr expected_address(u32 tag) {
         return 0x1209fa0u;
     return 0;
 }
+#endif
 
 struct precapture_runtime *precapture_target_runtime_resolve(struct precapture_runtime *r, u32 tag) {
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    /* Internal calls use loader-owned state after initialize, before native
+     * entry publication. No legacy address/operation scan on every event. */
+    (void)tag;
+    return r;
+#else
     uptr address = expected_address(tag);
     if (!address || (uptr)r != address)
         return 0;
@@ -25,9 +33,11 @@ struct precapture_runtime *precapture_target_runtime_resolve(struct precapture_r
         (uptr)r->operations.reply != 0x8daa15u)
         return 0;
     return r;
+#endif
 }
 
 int precapture_target_runtime_initialize(struct precapture_runtime *r, u32 tag) {
+#ifndef PRECAPTURE_DYNAMIC_RUNTIME
     uptr address = expected_address(tag);
     if (!address || (uptr)r != address)
         return -95;
@@ -36,6 +46,7 @@ int precapture_target_runtime_initialize(struct precapture_runtime *r, u32 tag) 
     for (u32 i = 0; i < PRECAPTURE_RUNTIME_BYTES; ++i)
         if (((const volatile u8 *)r)[i])
             return -16; /* No takeover of an unknown/stale/live object. */
+#endif
     r->abi = PRECAPTURE_RUNTIME_ABI;
     r->source_tag = tag;
     r->region_bytes = PRECAPTURE_RUNTIME_BYTES;

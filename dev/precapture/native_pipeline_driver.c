@@ -20,7 +20,7 @@ static void send(struct pc_native_driver *s,u32 bytes,u32 reply_command,u32 repl
     sender_fn f=(sender_fn)(__UINTPTR_TYPE__)s->sender;
     for(u32 i=0;i<sizeof(s->reply);i++)s->reply[i]=0;
     ++s->submitted;
-    f(0x90030001,s->request,bytes,(unsigned short)reply_command,
+    f(PC_NATIVE_S1_ROUTE,s->request,bytes,(unsigned short)reply_command,
         reply_bytes?s->reply:0,reply_bytes);
 }
 static int configuration(struct pc_native_driver *s,u32 bits,u32 ms) {
@@ -81,7 +81,11 @@ int pc_native_menu(struct pc_native_driver *s,const u8 *p,u32 n) {
     }
     if(s->phase==PC_NATIVE_ON) {
         if(shooting(s,0)||snapshot(s,0,s->trigger,s->duration))return -5;
-        phase(s,PC_NATIVE_DRAINING);s->stage=0;return -16;
+        /* Match A1 II's control completion boundary: the CP stop/config
+         * owner path has completed. RAW/END lifetime diagnostics remain
+         * independent; they do not hold the next menu operation pending.
+         * Retry only the retained menu configuration, not shooting(0). */
+        phase(s,PC_NATIVE_OFF);s->stage=0;return -16;
     }
     if(configuration(s,bits,ms)||snapshot(s,0,bits,ms))return -5;
     if(bits) {

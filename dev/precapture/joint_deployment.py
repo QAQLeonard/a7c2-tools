@@ -11,9 +11,13 @@ from build_native_ap_binding import build as binding_build
 from build_native_bootstrap import build as sdk_build
 from build_native_snapshot import build as snapshot_build
 from support.joint_host import (Device,PROGRAMS,acquire,compact,decode_program,decode_sdk,
-    decode_snapshot,journal,rebase,save,save_json,sha)
+    decode_snapshot,journal,rebase,save,save_json,sha,ProgramTransactionError)
 
 def read_json(path):return json.loads(Path(path).read_text())
+
+def require_not_retired(folder):
+    if (Path(folder)/'retired.private.json').exists():
+        raise ValueError('Retired physical-test candidate;retain evidence,no reload')
 def prepare(snapshot,ap_layout,cp_layout,core,zig,out,*,inverse=False,nonce=None,boot_receipt=None,boot_receipt_nonce=None,target_paths=None):
     snapshot,out=Path(snapshot),Path(out)
     source=read_json(snapshot/('snapshot.private.json' if (snapshot/'snapshot.private.json').exists() else 'source.private.json'))
@@ -81,7 +85,7 @@ def verify_package(folder):
         if sha(target.read_bytes())!=h:raise ValueError('Target program changed')
     return m
 def install(device,folder,confirmed):
-    folder=Path(folder);m=verify_package(folder)
+    folder=Path(folder);require_not_retired(folder);m=verify_package(folder)
     if not confirmed:raise ValueError('Concrete program-write confirmation required')
     if not m['source_boot'] or m.get('boot_binding_required'):raise ValueError('Fresh native boot binding required before program writes')
     if device.identity!=m['identity']:raise ValueError('Wrong body')
@@ -96,6 +100,9 @@ def install(device,folder,confirmed):
             if raw!=local.read_bytes():raise ValueError('Saved read-only preflight receipt differs;no replay')
         else:raw=device.invoke((folder/('program-'+str(op)+'.so')).read_bytes(),report,folder,'program-'+str(op))
         try:proof=decode_program(raw,m['nonce'],op,m['window_count'])
+        except ProgramTransactionError as error:
+            if not error.no_program_write:device.unknown()
+            journal(folder,'NATIVE_PROGRAM_REFUSED',**error.report);raise
         except BaseException:device.unknown();raise
         journal(folder,'PROGRAM_RECEIPT',**proof)
     actual=[device.read(p) for p in PROGRAMS]
@@ -181,7 +188,9 @@ def wait(device,folder,m,op,phase,zig):
         time.sleep(.25)
     raise ValueError('Resident operation still pending;retain and use status,never resend control')
 def load(device,folder,zig):
-    folder=Path(folder);m=verify_package(folder)
+    folder=Path(folder)
+    require_not_retired(folder)
+    m=verify_package(folder)
     if m['operation']!=1 or device.identity!=m['identity']:raise ValueError('Wrong body or inverse package')
     nonce=secrets.randbits(64)|1;tag='load-snapshot-'+secrets.token_hex(4)
     output='/tmp/jiritsu/'+m['prefix']+'-'+tag+'.bin'
@@ -218,6 +227,7 @@ def main():
         nonce=secrets.randbits(64)|1
         with Device('pc-%016x'%nonce) as device:r=acquire(device,args.zig,args.output,nonce)
         print(json.dumps(dict(phase='ACQUIRED_TWO_BACKUPS_VERIFIED',output=str(args.output))));return
+    require_not_retired(args.package)
     m=verify_package(args.package)
     with Device(m['prefix'],m['identity']) as device:
         if args.command=='bind-boot':r=bind_boot(device,args.package,args.zig,args.after_cold_boot)

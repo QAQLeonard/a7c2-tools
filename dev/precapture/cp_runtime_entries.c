@@ -6,6 +6,7 @@
 #include "cp_runtime.h"
 #include "cp_lifetime_trace.h"
 #include "high_module_format.h"
+#include "cp_flight_recorder.h"
 typedef __UINTPTR_TYPE__ uptr;
 
 static int dispatch(struct precapture_runtime *r, int action) {
@@ -22,7 +23,9 @@ static int dispatch(struct precapture_runtime *r, int action) {
 
 int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
                              const u8 *root, const u8 *message) {
+#ifndef PRECAPTURE_DYNAMIC_RUNTIME
     struct precapture_runtime *candidate=r;
+#endif
     struct precapture_owner_view view;
     u32 bytes, command, origin;
     u32 (*native_size)(const void *) = (u32 (*)(const void *))(uptr)0xbec28fu;
@@ -35,23 +38,39 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
     if (bytes < 4 || bytes > 0x1000)
         return -22;
     command = (u32)message[2] | (u32)message[3] << 8;
-    if (message[0] != 5 || (command != 0x4172 && command != 0x4173))
+    if (message[0] != 5 || (command != 0x4172 && command != 0x4173)) {
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+        /* The native message length is already available here. */
+        if(*(const u32*)message!=0u||bytes<8u||*(const u32*)(message+4)!=0x8240u)return 0;
+        if(!r||(uptr)root!=0x1a52b38u)return -95;
+        if(bytes>=16u)precapture_flight_record(PC_FLIGHT_QUEUE,*(const u32*)(message+8),*(const u32*)(message+12),r->state.control.stage,r->state.requested);
+        return dispatch(r,precapture_target_task_event(&r->state,&r->operations,
+            root+0x98,(const u32*)(message+4),bytes-4u));
+#else
         return dispatch(r, precapture_target_queue_event(r ? &r->state : 0,
             r ? &r->operations : 0, root, message));
+#endif
+    }
     /* Known private wire requests must never reach the stock command table. */
     if (message[1])
         return -22;
     if ((uptr)root != 0x1a52b38u)
         return -95;
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    if(!r)return -95;
+#endif
+#ifndef PRECAPTURE_DYNAMIC_RUNTIME
     if (!r && tag != PRECAPTURE_RUNTIME_ACCEPTED_TAG)
         return -95;
-#if PRECAPTURE_HIGH_LIFETIME_TRACE
+#endif
+#if PRECAPTURE_HIGH_LIFETIME_TRACE || defined(PRECAPTURE_FIXED_RESIDENT)
     if(command==0x4172&&bytes==20)
         return precapture_lifetime_query(message,bytes,native_origin(message));
 #endif
     if (bytes != (command == 0x4172 ? 16u : 12u) &&
         !(command == 0x4172 && bytes == 12))
         return -22;
+#ifndef PRECAPTURE_DYNAMIC_RUNTIME
     if (!r) {
         /* The accepted source gets its own declared96-byte data extension.
          * Initialize ONLY in the original serialized S1 queue,after a valid
@@ -84,6 +103,13 @@ int precapture_runtime_queue(struct precapture_runtime *r, u32 tag,
         *(volatile u32 *)(uptr)0x10c6ffcu^=PC_HIGH_ADMISSION_MARKER;
 #endif
     }
+#endif
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    if(command==0x4173&&message[8]){
+        extern __attribute__((visibility("hidden"))) int precapture_feature_ready(void);
+        if(!precapture_feature_ready())return -95;
+    }
+#endif
     result = precapture_target_bind_owner(&view, root + 0x98,
         (const u8 *)(uptr)0x165a720u, (void *)(uptr)0x1a52b34u);
     if (result < 0)

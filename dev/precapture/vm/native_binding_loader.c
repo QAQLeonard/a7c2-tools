@@ -35,7 +35,7 @@ static menu_control_fn menu_control;
 static u32 menu_cells[42];
 static u32 menu_get(void *unused,int group,int slot){(void)unused;return menu_cells[group*7+slot];}
 static void menu_set(void *unused,int group,int slot,u32 value){(void)unused;menu_cells[group*7+slot]=value;}
-static u32 menu_map(u32 item){if(item==925||item==926)return 0x118;if(item>=927&&item<=946)return 0x119;if(item>=947&&item<=949)return 0x11a;return 0xffffffffu;}
+static u32 menu_map(u32 item){if(item>=0x118&&item<=0x11a)return item+1;return 0xffffffffu;}
 static u32 menu_time(void){return 14;}
 static u32 menu_trigger(void){return 0;}
 static void put(unsigned char *p,unsigned v){memcpy(p,&v,4);}
@@ -63,7 +63,7 @@ static void sender(u32 route,const void *data,wf_tick bytes,unsigned short cmd,v
     pthread_mutex_lock(&peer_mutex);
     if(bytes==20){
         unsigned operation=get(p+8),arg=get(p+16);
-        check(route==0x90030001&&cmd==0x4172&&count==72&&
+        check(route==PC_NATIVE_S1_ROUTE&&cmd==0x4172&&count==72&&
             (operation==PC_CP_LIFETIME_QUERY||operation==PC_CP_LIFETIME_ACK)&&get(p+12)==7,"typed CP lifetime observation");
         put(r,0x41720001);put(r+4,get(p+4));put(r+8,PC_CP_LIFETIME_REPLY);put(r+12,7);put(r+16,PC_NATIVE_SOURCE_TAG);
         if(life_busy_once){life_busy_once=0;put(r+20,0);put(r+24,0x80000010u);put(r+28,get(p+16));pthread_mutex_unlock(&peer_mutex);return;}
@@ -89,7 +89,7 @@ static void sender(u32 route,const void *data,wf_tick bytes,unsigned short cmd,v
         peer_entered=1;pthread_cond_broadcast(&peer_condition);
         while(peer_block)pthread_cond_wait(&peer_condition,&peer_mutex);
     }
-    check(route==0x90030001,"native sender route");
+    check(route==PC_NATIVE_S1_ROUTE,"native sender route");
     unsigned code=p[2]|(unsigned)p[3]<<8;
     if(code==0x4172&&bytes==16) {
         check(!peer_enabled&&!cmd&&!out&&!count,"configuration no reply while OFF");

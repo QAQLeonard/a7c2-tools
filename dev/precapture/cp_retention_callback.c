@@ -2,7 +2,8 @@
  * Frozen arguments are supplied by the original28-byte native callback job.
  */
 #include "cp_runtime.h"
-#ifndef PRECAPTURE_RUNTIME_ADDRESS
+#include "cp_flight_recorder.h"
+#if !defined(PRECAPTURE_RUNTIME_ADDRESS) && !defined(PRECAPTURE_DYNAMIC_RUNTIME)
 #error "Exact source runtime address required"
 #endif
 #ifndef PRECAPTURE_RUNTIME_SOURCE_TAG
@@ -28,9 +29,15 @@ int precapture_target_retention_enqueue(u32 generation, u32 duration) {
 }
 
 int precapture_runtime_retention(u32 generation, u32 duration) {
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    extern struct precapture_runtime *precapture_feature_runtime(void);
+    struct precapture_runtime *r = precapture_target_runtime_resolve(
+        precapture_feature_runtime(),PRECAPTURE_RUNTIME_SOURCE_TAG);
+#else
     struct precapture_runtime *r = precapture_target_runtime_resolve(
         (struct precapture_runtime *)(uptr)PRECAPTURE_RUNTIME_ADDRESS,
         PRECAPTURE_RUNTIME_SOURCE_TAG);
+#endif
     int (*is_current)(const void *) = (int (*)(const void *))(uptr)0xb435ffu;
     const volatile u32 *owner = (const volatile u32 *)(uptr)0x1a3aae0u;
     int result;
@@ -43,8 +50,22 @@ int precapture_runtime_retention(u32 generation, u32 duration) {
      */
     if (!is_current((const void *)(uptr)0x1a3aae0u))
         return -1;
+    precapture_flight_record(PC_FLIGHT_RETENTION_BEGIN,generation,duration,r->state.control.stage,r->state.requested);
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    result=precapture_native_config_apply(&r->retention,(u32*)(uptr)0x1a45c70u,generation,duration);
+#else
     result = precapture_retention_owner_apply(&r->retention,
         (u32 *)(uptr)0x1a45c70u, generation, duration);
+#endif
+    precapture_flight_record(PC_FLIGHT_RETENTION_RETURN,generation,duration,(u32)result,r->retention.duration_ms);
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    if(result==-16){
+        /* Empty/idle has not arrived yet. The failed apply changed nothing;
+         * queue the same frozen owner job behind native frames/END. */
+        if(!precapture_target_retention_enqueue(generation,duration))return 0;
+        result=-5;
+    }
+#endif
     {
         /* The receiver must match generation, expected duration/enabled and
          * phase BEFORE using this result. Busy/error is not a drained ACK.

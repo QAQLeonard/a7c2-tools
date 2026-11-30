@@ -35,7 +35,9 @@ int pc_trace_record_reserve(struct pc_trace *s,const u8 *request,u32 *ticket){
         wf_tick raw=pointer(request+0x18+8*i);putptr(p.body+8*i,raw);
         if(raw){
             __UINTPTR_TYPE__ at=(__UINTPTR_TYPE__)raw;
-            if((wf_tick)at!=raw||at&7||at+0x124<=at)return fault(s,4);
+            /* Native RawInfo fields here are 32-bit words; packed AP objects
+             * need not meet an invented 8-byte object alignment. */
+            if((wf_tick)at!=raw||at&3||at+0x124<=at){s->rejected_raw=raw;return fault(s,4);}
             const u8 *info=(const u8 *)at;put(p.body+16+4*i,word(info+0x120));
         }
     }

@@ -7,15 +7,22 @@ from .elf import check_integer_isa
 from .memory import MEM,STACK,STOP
 
 
-def load(path,*,stop=STOP,bias=0x1000000):
+def load(path,*,stop=STOP,bias=0x1000000,constructor=False,entry_symbol=None):
     u=Uc(UC_ARCH_ARM64,UC_MODE_ARM);pages=set()
     with path.open('rb') as stream:
         elf=ELFFile(stream)
         assert elf['e_type']=='ET_DYN' and elf['e_machine']=='EM_AARCH64' and elf.little_endian
         check_integer_isa(elf,'aarch64')
         tags=list(elf.get_section_by_name('.dynamic').iter_tags())
-        assert not any(tag.entry.d_tag in ('DT_NEEDED','DT_INIT_ARRAY') for tag in tags)
+        assert not any(tag.entry.d_tag in (('DT_NEEDED',) if constructor else ('DT_NEEDED','DT_INIT_ARRAY')) for tag in tags)
         entries=[tag.entry.d_ptr for tag in tags if tag.entry.d_tag=='DT_INIT']
+        if entry_symbol:
+            assert not entries and not constructor and all(tag.entry.d_tag!='DT_INIT_ARRAY' for tag in tags)
+            entries=[s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name==entry_symbol]
+        elif constructor:
+            array=elf.get_section_by_name('.init_array');assert array and array['sh_size']==8 and not entries
+            entries=[r['r_addend'] for section in elf.iter_sections() if section['sh_type']=='SHT_RELA'
+                for r in section.iter_relocations() if r['r_offset']==array['sh_addr'] and r['r_info_type']==1027]
         assert len(entries)==1
         start=bias+entries[0]
         assert any(segment['p_type']=='PT_LOAD' and segment['p_flags']&1 and

@@ -56,9 +56,10 @@ def audit(path):
         u.emu_start(at,0xffffffffffffffff,count=10000)
         assert u.reg_read(R.UC_ARM64_REG_PC)==end
     cases=[]
-    for index,target in ((0,RAW0),(1,RAW1)):
+    for index,target in ((0,RAW0),(1,RAW1),(0,RAW0+4)):
         u.mem_write(INPUT,bytes(0x150));u.mem_write(RAW0,bytes(0x2000))
         ptr(INPUT+0x18,RAW0);ptr(INPUT+0x20,RAW1)
+        ptr(INPUT+0x18+8*index,target)
         for off,v in ((0x90,1),(0x98,2),(0x9c,3),(0x120,4),(0x128,5),(0x12c,6)):word(target+off,v)
         reads.clear()
         run(0xe3aa4,0xdf8d4,((R.UC_ARM64_REG_X20,INPUT),(R.UC_ARM64_REG_W1,index),

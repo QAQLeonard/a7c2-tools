@@ -22,6 +22,7 @@ struct pc_trace {
     struct pc_trace_slot slots[PC_TRACE_QUEUE_CAPACITY];
     struct pc_trace_record records[PC_TRACE_CAPACITY];
     u32 cp_total,cp_discarded,cp_end_serial,cp_unresolved,cp_acknowledged,retired_files;
+    wf_tick rejected_raw;
 };
 int pc_trace_begin(struct pc_trace *,wf_tick);
 int pc_trace_record_reserve(struct pc_trace *,const u8 *,u32 *);

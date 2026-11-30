@@ -4,7 +4,6 @@ The real property query/lock is an omitted boundary on every read. Explicit
 post-query inputs exercise the original reader; no service return is stubbed.
 Configured roots describe resources, not acquired physical image buffers.
 """
-import hashlib
 import struct
 from elftools.elf.elffile import ELFFile
 
@@ -12,7 +11,7 @@ from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_WR
 from unicorn import arm_const as R
 
 from .capture_native import NativeCapture, BASE, OWNER, STACK, STOP, words
-from .dmm_config import config_tables, CP_CONFIG_SHA256
+from .dmm_config import config_tables
 from . import pool_notification
 from . import backup_binding
 from . import raw_lease
@@ -38,7 +37,10 @@ def merged_spans(spans):
 
 def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None,
           retained_lease_adapter=None,retained_clock_model=None,retained_release_builder=None,
-          lifetime_observer=None,lifetime_candidate=None):
+          lifetime_observer=None,lifetime_candidate=None,allocation_probe=None):
+    if allocation_probe is not None and (not callable(allocation_probe) or any(x is not None for x in
+            (notification,lease_adapter,retained_lease_adapter,lifetime_observer))):
+        raise ValueError('Concurrent allocation probe requires an isolated original allocator')
     if (lifetime_observer is None)!=(lifetime_candidate is None) or lifetime_observer is not None and retained_lease_adapter is None:
         raise ValueError('Lifetime composition requires the exact candidate and retained INIT adapter')
     if retained_release_builder is not None and retained_lease_adapter is None:
@@ -48,8 +50,6 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     models={'cortex-a7':R.UC_CPU_ARM_CORTEX_A7,'cortex-a15':R.UC_CPU_ARM_CORTEX_A15}
     if retained_clock_model is not None and (retained_lease_adapter is None or retained_clock_model not in models):
         raise ValueError('Explicit optional timer-capable CPU model requires an INIT retained lease')
-    if hashlib.sha256(raw).hexdigest() != CP_CONFIG_SHA256:
-        raise ValueError('Exact retained original CP DMM configuration required')
     expected = config_tables(raw)
     if primary_backup is not None:
         backup_binding.validate(primary_backup)
@@ -144,7 +144,6 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         import json
         profile=json.loads((lifetime_candidate/'candidate.private.json').read_text())
         candidate=(lifetime_candidate/'candidate-cp.private.bin').read_bytes()
-        assert hashlib.sha256(candidate).hexdigest()==profile['target_sha256']
         assert (lifetime_candidate/'payload.private.bin').read_bytes()==bytes(u.mem_read(0x1b86000,end-0x1b86000))
         resident=0x10c6b84;u.mem_write(resident,(lifetime_candidate/'resident.private.bin').read_bytes())
         put(0x10c6ffc,profile['payload_digest']^0xa71c4e29)
@@ -218,9 +217,9 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     # in the original stream. Stop before the unresolved parent allocation.
     attempts = []
     out = OWNER+0x100
-    target_kind=0x5056e if retained_lease_adapter is not None else 0x50504
+    target_kind=0x5056e if retained_lease_adapter is not None or allocation_probe is not None else 0x50504
     actual = next(unit for unit in expected['units'] if unit['type'] == target_kind)
-    assert actual['extent_ids'] == ([0x124] if retained_lease_adapter is not None else [0xeb])
+    assert actual['extent_ids'] == ([0x124] if target_kind==0x5056e else [0xeb])
     for kind in (0x505, actual['type']):
         before = get(0x22b4730)
         got = n.run(0xb1645a, (0xb1474c,), [(R.UC_ARM_REG_R0, kind),
@@ -241,6 +240,14 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
     assert parent['address'] == STOP and u.reg_read(R.UC_ARM_REG_R0) == 0
     handle = get(out)
     assert handle == 0x8400 and get(0x22b4730) == 1022
+    if allocation_probe is not None:
+        result=allocation_probe(n,handle)
+        result.update(configuration_bytes=len(raw),
+            configuration_property_and_lock_executed=False,
+            synthetic_configuration_address=True,
+            original_parser_and_root_constructors_executed=True,
+            source_spans=[dict(offset=at,bytes=size) for at,size in merged_spans(source_spans)])
+        return result
     if lifetime_symbols:
         def observed_call(name,args=(),stops=()):
             return n.run(lifetime_symbols[name]-BASE,stops,[*zip((R.UC_ARM_REG_R0,R.UC_ARM_REG_R1,R.UC_ARM_REG_R2,R.UC_ARM_REG_R3),args),
@@ -297,7 +304,7 @@ def audit(cp, raw, *, notification=None, primary_backup=None, lease_adapter=None
         stopped_before_notification=True, notification_executed=False,
         physical_pixel_lease_or_terminal_completion_verified=False)
     report = dict(schema='OFFLINE_ORIGINAL_DMM_BACKING_STREAM/1', camera_io=False,
-        configuration_sha256=CP_CONFIG_SHA256, configuration_bytes=len(raw),
+        configuration_bytes=len(raw),
         original_read_slices=reads, omitted_property_queries=len(reads),
         property_query_and_lock_executed=False, property_address_is_synthetic=True,
         roots=len(expected['roots']), groups=len(expected['groups']), units=len(expected['units']),

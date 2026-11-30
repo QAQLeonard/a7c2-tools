@@ -1,0 +1,16 @@
+#ifndef PC_CP_FLIGHT_BULK_H
+#define PC_CP_FLIGHT_BULK_H
+/* Diagnostic transport uses the existing native S1 registration/reply API,
+ * independently of the fixed module bootstrap's 64-byte replies. */
+#define PC_FLIGHT_EVENT_CAPACITY 512u
+#define PC_FLIGHT_STATE_BYTES 32768u
+#define PC_FLIGHT_BULK_EVENT 0x8241u
+#define PC_FLIGHT_BULK_MAGIC 0x314c4350u
+#define PC_FLIGHT_BULK_ABI 2u
+#define PC_FLIGHT_BULK_BYTES 4096u
+#define PC_FLIGHT_SNAPSHOT_WORDS 400u
+#define PC_FLIGHT_FRAME_CAPACITY 16u
+#define PC_FLIGHT_BULK_HEADER_WORDS 16u
+#define PC_FLIGHT_BULK_HEADER_BYTES ((PC_FLIGHT_BULK_HEADER_WORDS+PC_FLIGHT_SNAPSHOT_WORDS)*4u)
+#define PC_FLIGHT_BULK_EVENTS ((PC_FLIGHT_BULK_BYTES-PC_FLIGHT_BULK_HEADER_BYTES)/40u)
+#endif

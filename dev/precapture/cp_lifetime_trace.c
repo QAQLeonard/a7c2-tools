@@ -3,10 +3,22 @@
 #include "cp_lifetime_trace.h"
 #include "cp_runtime.h"
 typedef __UINTPTR_TYPE__ ptr;
+#ifdef PRECAPTURE_FIXED_RESIDENT
+extern struct pc_cp_lifetime *precapture_feature_lifetime(void);
+extern struct precapture_runtime *precapture_feature_runtime(void);
+#define trace (*precapture_feature_lifetime())
+#else
 __attribute__((section(".pc_lifetime"),used)) static struct pc_cp_lifetime trace;
+#endif
 extern int precapture_lifetime_original_drop(u32);
-__attribute__((noinline)) static int lock(void){u32 zero=0;return __atomic_compare_exchange_n(&trace.lock,&zero,1,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);}
-__attribute__((noinline)) static void unlock(void){__atomic_store_n(&trace.lock,0,__ATOMIC_RELEASE);}
+extern u32 pc_parameter_native_enter(void);
+extern void pc_parameter_native_leave(u32);
+/* Share the original Frame metadata critical section. A query racing a
+ * capture/drop is ordinary serialization, not a permanent lifetime fault.
+ * The existing lock word holds only the context token; native drop and
+ * reply callbacks remain outside this section. */
+__attribute__((noinline)) static void lock(void){trace.lock=pc_parameter_native_enter()+1u;}
+__attribute__((noinline)) static void unlock(void){u32 token=trace.lock-1u;trace.lock=0;pc_parameter_native_leave(token);}
 __attribute__((noinline)) static void fault(u32 why){u32 zero=0;__atomic_compare_exchange_n(&trace.fault,&zero,why,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);}
 static u32 word(const volatile u8 *p,u32 at){return *(const volatile u32 *)(p+at);}
 __attribute__((noinline)) static volatile u8 *node(u32 handle){
@@ -26,14 +38,21 @@ void precapture_lifetime_initialize(u32 nonce){
     trace.nonce=nonce;trace.end_serial=0xffffffffu;__atomic_store_n(&trace.magic,PC_CP_LIFETIME_MAGIC,__ATOMIC_RELEASE);
 }
 void precapture_lifetime_capture(const u8 *frame,u32 classify){
+#ifdef PRECAPTURE_FIXED_RESIDENT
+    const volatile struct precapture_runtime *r=precapture_feature_runtime();
+#else
     const volatile struct precapture_runtime *r=(void *)(ptr)0x1209fa0u;
+#endif
     if(!frame||__atomic_load_n(&trace.magic,__ATOMIC_ACQUIRE)!=PC_CP_LIFETIME_MAGIC||r->magic!=PRECAPTURE_RUNTIME_MAGIC||
         r->source_tag!=PRECAPTURE_RUNTIME_ACCEPTED_TAG||!r->state.generation)return;
-    if(word(frame,0x66e8)==3&&!classify){if(lock()){trace.end_serial=trace.serial|0x80000000u;unlock();}else fault(1);return;}
+    if(word(frame,0x66e8)==3&&!classify){lock();trace.end_serial=trace.serial|0x80000000u;unlock();return;}
     if(word(frame,0x66e8)!=2)return;
-    u32 handle=word(frame,0x5adc);volatile u8 *p=node(handle);if(!p||word(p,0)!=0x5056eu)return;
+    /* Match this Frame's original primary allocation kind. Native ordinary
+     * RAW buffers can use50505;5056e alone excludes valid C2 allocations. */
+    u32 handle=word(frame,0x5adc);volatile u8 *p=node(handle);
+    if(!p||!word(frame,0x5ec4)||word(p,0)!=word(frame,0x5ec4))return;
     u32 seq=word(p,4),count=word(frame,0x208);if(!p[8]||seq==0xffffffffu)return;
-    if(!lock()){fault(1);return;}
+    lock();
     struct pc_cp_lifetime_entry *row=0;
     for(u32 i=0;i<trace.count;i++)if(trace.records[i].handle==handle){row=&trace.records[i];break;}
     if(row){if(row->sequence!=seq||row->frame_count!=count){fault(2);unlock();return;}}
@@ -43,7 +62,7 @@ void precapture_lifetime_capture(const u8 *frame,u32 classify){
         if(!r->state.control.enabled&&trace.end_serial){unlock();return;}
         if(classify){fault(8);unlock();return;}
         if(trace.count==PC_CP_LIFETIME_CAPACITY||trace.serial>=0x7ffffff0u){fault(3);unlock();return;}
-        row=&trace.records[trace.count++];row->serial=++trace.serial;row->handle=handle;row->sequence=seq;row->kind=0x5056e;
+        row=&trace.records[trace.count++];row->serial=++trace.serial;row->handle=handle;row->sequence=seq;row->kind=word(p,0);
         row->frame_count=count;row->reference_count=0;row->owners_intent=p[8]|(u32)p[9]<<8;row->native_status=0;row->phase=PC_CP_LIFE_CAPTURED;
     }
     if(classify){row->owners_intent=(row->owners_intent&65535u)|(u32)(frame[0x6710]?PC_CP_INTENT_SAVE:PC_CP_INTENT_DISCARD)<<16;row->reference_count=word(frame,0x6714);}
@@ -53,10 +72,10 @@ int precapture_lifetime_drop(u32 handle){
     u32 index=PC_CP_LIFETIME_CAPACITY,serial=0,seq=0,kind=0,before=0,type=0,flags=0;volatile u8 *p=node(handle);
     if(p&&__atomic_load_n(&trace.magic,__ATOMIC_ACQUIRE)==PC_CP_LIFETIME_MAGIC){
         seq=word(p,4);kind=word(p,0);before=p[8]|(u32)p[9]<<8;type=*(const volatile unsigned short *)(p+12);flags=p[10];
-        if(lock()){for(u32 i=0;i<trace.count;i++)if(trace.records[i].handle==handle&&trace.records[i].sequence==seq&&trace.records[i].kind==kind){index=i;serial=trace.records[i].serial;break;}unlock();}else fault(1);
+        lock();for(u32 i=0;i<trace.count;i++)if(trace.records[i].handle==handle&&trace.records[i].sequence==seq&&trace.records[i].kind==kind){index=i;serial=trace.records[i].serial;break;}unlock();
     }
     int status=precapture_lifetime_original_drop(handle);if(index==PC_CP_LIFETIME_CAPACITY)return status;
-    if(!lock()){fault(1);return status;}struct pc_cp_lifetime_entry *row=0;
+    lock();struct pc_cp_lifetime_entry *row=0;
     for(u32 i=0;i<trace.count;i++)if(trace.records[i].serial==serial){row=&trace.records[i];index=i;break;}
     if(!row){fault(5);unlock();return status;}
     row->owners_intent=(row->owners_intent&0xffff0000u)|before;row->native_status=status;
@@ -77,8 +96,8 @@ int precapture_lifetime_query(const u8 *p,u32 bytes,u32 origin){
     u32 reply[18];volatile u32 *clear=reply;for(u32 i=0;i<18;i++)clear[i]=0;
     reply[0]=0x41720001u;reply[1]=word(p,4);reply[2]=PC_CP_LIFETIME_REPLY;reply[3]=word(p,12);reply[4]=0x58389855u;reply[7]=word(p,16);
     if(__atomic_load_n(&trace.magic,__ATOMIC_ACQUIRE)!=PC_CP_LIFETIME_MAGIC||word(p,12)!=trace.nonce)reply[6]=0x80000001u;
-    else if(!lock())reply[6]=0x80000010u;
     else {
+        lock();
         u32 arg=word(p,16);
         if(command==PC_CP_LIFETIME_ACK){
             u32 found=0;for(u32 i=0;i<trace.count;i++)if(trace.records[i].serial==arg){

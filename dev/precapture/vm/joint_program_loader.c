@@ -5,7 +5,8 @@
 #include <string.h>
 #include <dlfcn.h>
 struct result {uint8_t magic[8];uint32_t abi,bytes;uint64_t nonce;uint32_t operation,phase,attempts,completed,closed,unknown;
- int64_t status,pid,euid;uint64_t inode[2],device[2],file_bytes[2];uint8_t reserved[32];};
+ int64_t status,pid,euid;uint64_t inode[2],device[2],file_bytes[2];uint8_t reserved[32];
+ int64_t remount_status,readonly_status;uint32_t usr_initial_ro,restore_required,failed_file,reserved_ext;};
 static uint8_t original[2][8192],wanted[2][8192];
 static void check(int yes,const char *why){if(!yes){printf("PAIR_FAIL %s\n",why);fflush(stdout);exit(1);}}
 static void files(const uint8_t data[2][8192]){
@@ -21,7 +22,8 @@ static struct result run(unsigned id){
  void *h=dlopen(path,RTLD_NOW|RTLD_LOCAL);check(h!=0,"load actual syscall worker");check(!dlclose(h),"worker return/unload");
  snprintf(path,sizeof(path),"/simulation/joint-result-%u.bin",id);FILE *f=fopen(path,"rb");struct result r;
  check(f&&fread(&r,1,sizeof(r),f)==sizeof(r)&&fgetc(f)==EOF&&!fclose(f),"complete worker journal");
- check(!memcmp(r.magic,"PCPAIR01",8)&&r.abi==1&&r.bytes==sizeof(r)&&r.nonce==7&&r.closed==3,"journal identity and both program handles closed");return r;
+ check(!memcmp(r.magic,"PCPAIR02",8)&&r.abi==2&&r.bytes==sizeof(r)&&r.nonce==7&&r.closed==3&&!r.remount_status&&!r.readonly_status,
+    "journal identity,both program handles closed,and mount cleanup");return r;
 }
 int main(void){
  for(unsigned i=0;i<8192;i++){original[0][i]=i%251;original[1][i]=(i*3+7)%256;}

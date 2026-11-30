@@ -10,6 +10,8 @@ static i64 sc(i64 n,i64 a,i64 b,i64 c,i64 d,i64 e,i64 f){
  __asm__ volatile("svc 0":"+r"(x0):"r"(x1),"r"(x2),"r"(x3),"r"(x4),"r"(x5),"r"(x8):"memory","cc");return x0;}
 struct Window {u32 file,length;u64 offset;const u8 *before,*after;};
 #include "identity_manifest.private.h"
+#define PROGRAM_COUNT (sizeof(paths)/sizeof(paths[0]))
+_Static_assert(PROGRAM_COUNT>=1&&PROGRAM_COUNT<=2,"Fixed one/two-program manifest only");
 struct Stat {u64 dev,ino;u32 mode,nlink,uid,gid;u64 rdev,pad1;i64 size;u32 blksize,pad2;u64 blocks,rest[7];};
 struct Report {u8 magic[8];u32 version,mode,phase,writes;i64 status,rollback,cleanup,euid,pid;u64 ino[2],size[2];u8 reserved[32];};
 static struct Report r;
@@ -27,7 +29,7 @@ static i64 mountcheck(void){
   if(n==-4)continue;if(n<0){status=n;break;}if(!n){status=0;break;}if((u64)n>=sizeof(mounts)-done)break;done+=(u32)n;}
  i64 c=closefd(&fd);if(status||c)return status?status:c;
  const char *prefix[2]={"/dev/nflasha8 /cp vfat rw,","/dev/nflasha3 /system vfat rw,"};
- for(u32 file=0;file<2;file++){u32 n=0,count=0;while(prefix[file][n])n++;
+ for(u32 file=0;file<PROGRAM_COUNT;file++){u32 n=0,count=0;while(prefix[file][n])n++;
   for(u32 i=0;i+n<=done;i++)if((!i||mounts[i-1]=='\n')&&same(mounts+i,(const u8*)prefix[file],n))count++;
   if(count!=1)return -30;
  }return 0;
@@ -48,7 +50,7 @@ static i64 inspect(u32 i,int writable){
 static i64 check(int after){
  for(u32 i=0;i<sizeof(windows)/sizeof(windows[0]);i++){
   const struct Window*w=&windows[i];
-  if(w->file>1||!w->length||w->length>sizeof(buffer)||w->offset>sizes[w->file]||w->length>sizes[w->file]-w->offset)return -22;
+  if(w->file>=PROGRAM_COUNT||!w->length||w->length>sizeof(buffer)||w->offset>sizes[w->file]||w->length>sizes[w->file]-w->offset)return -22;
   i64 v=readat(files[w->file],buffer,w->length,w->offset);if(v)return v;
   if(!same(buffer,after?w->after:w->before,w->length))return -84;
  }return 0;
@@ -59,7 +61,7 @@ static i64 patch(int after,int reverse){
   const struct Window*w=&windows[reverse?n-1-j:j];r.writes++;
   i64 v=writeat(files[w->file],after?w->after:w->before,w->length,w->offset);if(v)return v;
  }
- for(u32 i=0;i<2;i++){i64 v=sc(82,files[i],0,0,0,0,0);if(v)return v;}
+ for(u32 i=0;i<PROGRAM_COUNT;i++){i64 v=sc(82,files[i],0,0,0,0,0);if(v)return v;}
  return check(after);
 }
 static void work(void){
@@ -70,15 +72,15 @@ static void work(void){
  if(!same(req.magic,magic,8)||req.mode>2||req.reserved){r.status=-22;return;}
  r.mode=req.mode;if(r.euid){r.status=-13;return;}
  r.status=mountcheck();if(r.status)return;r.phase=1;
- for(u32 i=0;i<2;i++){r.status=inspect(i,0);if(r.status)return;}
+ for(u32 i=0;i<PROGRAM_COUNT;i++){r.status=inspect(i,0);if(r.status)return;}
  r.status=check(req.mode==2);if(r.status)return;r.phase=2;
  if(!req.mode){r.phase=9;return;}
- for(u32 i=0;i<2;i++){r.status=closefd(&files[i]);if(r.status)return;}
- for(u32 i=0;i<2;i++){r.status=inspect(i,1);if(r.status)return;}
+ for(u32 i=0;i<PROGRAM_COUNT;i++){r.status=closefd(&files[i]);if(r.status)return;}
+ for(u32 i=0;i<PROGRAM_COUNT;i++){r.status=inspect(i,1);if(r.status)return;}
  r.status=check(req.mode==2);if(r.status)return;r.phase=3;
  r.status=patch(req.mode==1,0);
  if(r.status){r.rollback=patch(req.mode==2,1);return;}
- for(u32 i=0;i<2;i++){struct Stat st;r.status=sc(80,files[i],(i64)&st,0,0,0,0);if(r.status)return;
+ for(u32 i=0;i<PROGRAM_COUNT;i++){struct Stat st;r.status=sc(80,files[i],(i64)&st,0,0,0,0);if(r.status)return;
   if(st.ino!=original[i].ino||st.dev!=original[i].dev||st.size!=(i64)sizes[i]){r.status=-116;return;}}
  r.status=mountcheck();if(!r.status)r.phase=9;
 }
@@ -88,7 +90,7 @@ __attribute__((visibility("default")))void _init(void){
  const u8 magic[]="ID259RS1";for(u32 i=0;i<8;i++)r.magic[i]=magic[i];r.version=1;
  r.cleanup=sc(35,-100,(i64)"/tmp/jiritsu/libJit.so",0,0,0,0);r.euid=sc(175,0,0,0,0,0,0);r.pid=sc(172,0,0,0,0,0,0);
  if(r.cleanup)r.status=-117;else work();
- for(u32 i=0;i<2;i++){i64 v=closefd(&files[i]);if(v&&!r.status)r.status=-117;}
+ for(u32 i=0;i<PROGRAM_COUNT;i++){i64 v=closefd(&files[i]);if(v&&!r.status)r.status=-117;}
  i64 fd=sc(56,-100,(i64)RESULT_PATH,AP_A64_OPEN_EXCLUSIVE,0600,0,0);if(fd<0)return;
  int v=writeall(fd,&r,sizeof(r));i64 sync=v?v:sc(82,fd,0,0,0,0,0),closed=closefd(&fd);if(v||sync||closed)return;
  struct {u8 magic[8];u32 mode,bytes;i64 wrote,sync,closed;} receipt;

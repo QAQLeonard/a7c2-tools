@@ -41,6 +41,7 @@ int precapture_backend_query(const struct precapture_backend_state *,
 /* Requires verified native pointers; does not install an event interceptor. */
 int precapture_target_bind_owner(struct precapture_owner_view *, const u8 *manager,
                                 const u8 *master, void *message_owner);
+int precapture_target_validate_owner(struct precapture_owner_view *,const u8 *,const u8 *,void *);
 /* Future serialized-manager hook: 0 forwards; nonzero consumes/rejects. */
 int precapture_target_task_event(struct precapture_backend_state *,
     const struct precapture_native_operations *, const u8 *manager,

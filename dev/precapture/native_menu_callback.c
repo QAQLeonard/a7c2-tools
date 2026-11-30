@@ -20,6 +20,9 @@ int precapture_native_menu_callback(u32 command,const u8 *payload,
     if(reserved!=1)return reserved;
     int r=precapture_module_menu_publish(ticket);
     if(r<0)return r;
+#ifdef PRECAPTURE_ASYNC_ONLY
+    return 1;
+#else
     if(precapture_module_async_ingress())return 1;
     r=precapture_module_call(PC_MODULE_ABI,PC_MODULE_MENU_PUMP,0,0,0,0);
     /* Contention leaves the published event in loader-owned storage. The
@@ -27,4 +30,5 @@ int precapture_native_menu_callback(u32 command,const u8 *payload,
      * this return without dropping the event. Reentry cannot pass its parent.
      */
     return r==-16||r==-11||r==0?1:r;
+#endif
 }

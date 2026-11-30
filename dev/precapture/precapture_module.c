@@ -80,6 +80,11 @@ static int writer_result(int r) {
     return r;
 }
 static int pump_receipts(void) {
+    /* In native-driver mode this queue observes original file completions;
+     * it does not own a software writer transaction. Preserve a failed
+     * journal for inspection without blocking independent menu control. */
+    if(storage.driver.magic&&!storage.writer.magic&&
+       __atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE))return 0;
     u8 packet[88];
     for(u32 i=0;i<PC_RECEIPT_CAPACITY;i++) {
         int r=pc_receipt_queue_peek(&storage.receipts,packet);
@@ -101,7 +106,9 @@ static int pump_receipts(void) {
 static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
     if(op==PC_MODULE_NATIVE_TERMINAL){
         if(!in||n!=sizeof(struct pc_native_terminal)||out||m)return -22;
-        if(__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)||__atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE))return -5;
+        if(__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)||
+           (__atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE)&&
+            !(storage.driver.magic&&!storage.writer.magic)))return -5;
         return pc_native_terminal(&storage.driver,in);
     }
     if(op==PC_MODULE_NATIVE_VIEW) {
@@ -148,7 +155,8 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         v->fault=__atomic_load_n(&q->fault,__ATOMIC_ACQUIRE);return 1;
     }
     if((__atomic_load_n(&storage.menus.fault,__ATOMIC_ACQUIRE)||
-        __atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE))&&
+        (__atomic_load_n(&storage.receipts.fault,__ATOMIC_ACQUIRE)&&
+         !(storage.driver.magic&&!storage.writer.magic)))&&
         op!=PC_MODULE_VIEW&&op!=PC_MODULE_WRITER_VIEW&&op!=PC_MODULE_MENU_CALLBACK&&
         op!=PC_MODULE_RECORD_CALLBACK)return -5;
     if(op==PC_MODULE_MENU_PUMP) {
@@ -216,6 +224,7 @@ static int dispatch(u32 op,const void *in,u32 n,void *out,u32 m) {
         const struct pc_module_native_menu_event *p=in;
         if(p->reserved)return -22;
         if(p->command!=0x6c)return -95;
+        if(storage.driver.magic)return pc_native_menu(&storage.driver,p->payload,sizeof(p->payload));
         return precapture_session_native_menu_packet(&session,p->payload,sizeof(p->payload));
     }
     case PC_MODULE_BUTTONS:

@@ -6,7 +6,6 @@ return address. A null callback ALWAYS calls the unmodified native sender.
 No USB,live code patch,loader invocation or capture occurs.
 """
 import argparse
-import hashlib
 import io
 import json
 import struct
@@ -18,8 +17,47 @@ from keystone import Ks,KS_ARCH_ARM64,KS_MODE_LITTLE_ENDIAN
 CALL,SENDER=0x2dfdb00,0x36e9048
 RECORD_CALL,RECORD_ORIGINAL=0x357cbec,0x165e280
 
+# Native C2 model9 fields. Preserve the original exclusion callbacks and
+# shooting restrictions; register only the missing pre-capture declarations.
+PRECAPTURE_PARENTS=(0x5a88910,)
+PRECAPTURE_CONTROLS=(0x59e4108,0x5a31160,0x59fa790)
+PRECAPTURE_OPTIONS=(0x5a50ec0,0x5a50f78,
+    *range(0x5a942b0,0x5a95058+1,184),0x5a62d88,0x5a62e40,0x5a62ef8)
+SWITCH_MODEL,UNREGISTERED,BOOLEAN_RANGE=0x56ccbd8,0x28bbb68,0x1808614
 
-def construct(original,current):
+
+def native_menu_model_writes(original,current):
+    """File edits for the native declarations already exercised in AP RAM."""
+    elf=ELFFile(io.BytesIO(original))
+    def offset(rva,size):
+        segment=next(p for p in elf.iter_segments() if p['p_type']=='PT_LOAD' and
+            p['p_vaddr']<=rva and rva+size<=p['p_vaddr']+p['p_filesz'])
+        return segment['p_offset']+rva-segment['p_vaddr']
+    writes=[]
+    for rows,field in ((PRECAPTURE_PARENTS,76),(PRECAPTURE_CONTROLS,62),(PRECAPTURE_OPTIONS,50)):
+        for row in rows:
+            at=offset(row+field,2)
+            if original[at:at+2]!=b'\0\0' or current[at:at+2] not in (b'\0\0',b'\1\0'):
+                raise ValueError('Native pre-capture model field changed')
+            writes.append((at,b'\1\0'))
+    section=elf.get_section_by_name('.rela.dyn')
+    matches=[(i,r) for i,r in enumerate(section.iter_relocations()) if r['r_offset']==SWITCH_MODEL]
+    if len(matches)!=1:raise ValueError('Native switch relocation differs')
+    index,rel=matches[0]
+    if rel['r_info_type']!=1027 or rel['r_addend']!=UNREGISTERED:
+        raise ValueError('Native switch is not the original relative model relocation')
+    at=section['sh_offset']+index*section['sh_entsize']+16
+    if struct.unpack_from('<q',current,at)[0] not in (UNREGISTERED,BOOLEAN_RANGE):
+        raise ValueError('Native switch model provider changed')
+    # The loader consumes this addend. Editing only the data word would be
+    # overwritten by R_AARCH64_RELATIVE during a real cold start.
+    writes.append((at,struct.pack('<q',BOOLEAN_RANGE)))
+    return writes,dict(parents=len(PRECAPTURE_PARENTS),controls=len(PRECAPTURE_CONTROLS),options=len(PRECAPTURE_OPTIONS),
+        model_index=9,switch_model_RVA=SWITCH_MODEL,relative_addend_file_offset=at,
+        native_boolean_provider_RVA=BOOLEAN_RANGE,original_inhibit_callbacks_preserved=True)
+
+
+def construct(original,current,*,mr_packet=False):
     if len(original)!=len(current):raise ValueError('Source AP file extent differs')
     elf=ELFFile(io.BytesIO(original));live=ELFFile(io.BytesIO(current))
     if elf['e_machine']!='EM_AARCH64' or elf['e_type']!='ET_DYN' or not elf.little_endian:
@@ -65,6 +103,31 @@ def construct(original,current):
     if len(record_stub)!=52:raise ValueError('Unexpected RecordStill bridge extent')
     record_stub+=bytes(record_owned-record_start-len(record_stub))+bytes(8)
     end=record_start+len(record_stub)
+    mr_windows=[];mr_owned=mr_start=capture_start=0
+    if mr_packet:
+        # The original96-byte frame has reply40..4B, unused4C..4F and
+        # packet50..5F. Save just the real input58 flag in that unused word;
+        # never append past the original16-byte packet or change unwind/SP.
+        capture_call,send_call,send_original=0x353dffc,0x353e0e8,0x35358b8
+        if current[capture_call:capture_call+4]!=asm('mov x19,x0',capture_call):raise ValueError('MR native input capture differs')
+        if current[send_call:send_call+4]!=asm(f'bl {send_original:#x}',send_call):raise ValueError('MR native sender differs')
+        capture_start=(end+15)&~15
+        capture=asm(';'.join(('stp x12,x13,[sp,#-16]!','ldrb w12,[x0,#0x58]',
+            'strb w12,[x29,#0x4c]','ldp x12,x13,[sp],#16','mov x19,x0',
+            f'b {capture_call+4:#x}')),capture_start)
+        mr_start=(capture_start+len(capture)+15)&~15;mr_owned=(mr_start+56+7)&~7
+        source=';'.join(('ldrb w6,[x29,#0x4c]','stp x29,x30,[sp,#-16]!','mov x29,sp',
+            f'adrp x16,{mr_owned&~4095:#x}',f'add x16,x16,#{mr_owned&4095}',
+            'ldar x17,[x16]','cbz x17,fallback',
+            f'adrp x7,{send_original&~4095:#x}',f'add x7,x7,#{send_original&4095}',
+            'blr x17','b done','fallback:',f'bl {send_original:#x}','done:',
+            'ldp x29,x30,[sp],#16','ret'))
+        mr_stub=asm(source,mr_start)
+        if len(capture)!=24 or len(mr_stub)!=56:raise ValueError('MR trampoline extent differs')
+        mr_stub+=bytes(mr_owned-mr_start-len(mr_stub))+bytes(8)
+        end=mr_start+len(mr_stub)
+        mr_windows=[(capture_call,asm(f'b {capture_start:#x}',capture_call)),
+            (capture_start,capture),(send_call,asm(f'bl {mr_start:#x}',send_call)),(mr_start,mr_stub)]
     if current[start:end]!=original[start:end] or any(original[start:end]):
         raise ValueError('Declared extension has conflicting source bytes')
     for page_size in (4096,65536):
@@ -79,7 +142,9 @@ def construct(original,current):
     writes=[(CALL,asm(f'bl {start:#x}',CALL)),(start,stub),
         (RECORD_CALL,asm(f'bl {record_start:#x}',RECORD_CALL)),(record_start,record_stub),
         (elf['e_phoff']+ri*elf['e_phentsize']+32,struct.pack('<Q',end)),
-        (elf['e_phoff']+ri*elf['e_phentsize']+40,struct.pack('<Q',end))]
+        (elf['e_phoff']+ri*elf['e_phentsize']+40,struct.pack('<Q',end)),*mr_windows]
+    model_writes,model_report=native_menu_model_writes(original,current)
+    writes.extend(model_writes)
     ordered=sorted(writes)
     if any(at+len(data)>following for (at,data),(following,_) in zip(ordered,ordered[1:])):
         raise ValueError('AP candidate windows overlap')
@@ -89,12 +154,16 @@ def construct(original,current):
     for at,data in writes:inverse[at:at+len(data)]=current[at:at+len(data)]
     assert bytes(inverse)==current and len(target)==len(current)
     return bytes(target),dict(schema='OFFLINE_DECLARED_AP_MENU_INTEGRATION/1',camera_IO=False,
-        source_sha256=hashlib.sha256(current).hexdigest(),target_sha256=hashlib.sha256(target).hexdigest(),
+        source_bytes=len(current),target_bytes=len(target),
         call_RVA=CALL,sender_RVA=SENDER,trampoline_RVA=start,trampoline_bytes=len(stub),
         owned_callback_RVA=owned,owned_callback_bytes=8,default_null_forwards_original=True,
         record_call_RVA=RECORD_CALL,record_original_RVA=RECORD_ORIGINAL,
         record_trampoline_RVA=record_start,record_trampoline_bytes=len(record_stub),
         record_callback_RVA=record_owned,record_observer_only=True,
+        MR_packet_hooked=mr_packet,MR_capture_RVA=capture_start,MR_trampoline_RVA=mr_start,
+        MR_callback_RVA=mr_owned,MR_native_frame_and_unwind_unchanged=True,
+        MR_forced_input_offset=0x58,MR_request_bytes_if_callback=20,
+        native_menu_models=model_report,
         callback_slot_requires_mprotect=True,original_RW_and_BSS_unchanged=True,
         file_extent_unchanged=True,original_mapping_page_extent_unchanged=True,exact_inverse=True,
         loaded_or_installed=False,complete_precapture=False,
@@ -104,7 +173,8 @@ def construct(original,current):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('original-ap','current-ap','output'):p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();target,report=construct(a.original_ap.read_bytes(),a.current_ap.read_bytes())
+    p.add_argument('--mr-packet',action='store_true')
+    a=p.parse_args();target,report=construct(a.original_ap.read_bytes(),a.current_ap.read_bytes(),mr_packet=a.mr_packet)
     a.output.mkdir(exist_ok=False)
     (a.output/'candidate-ap.private.bin').write_bytes(target)
     (a.output/'inverse-ap.private.bin').write_bytes(a.current_ap.read_bytes())

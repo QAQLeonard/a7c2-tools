@@ -4,6 +4,7 @@ Original instructions execute; this never opens USB or substitutes successful
 firmware-service returns. Keep the old verifier import as a replay export.
 """
 import struct
+from elftools.elf.elffile import ELFFile
 from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_READ,UC_HOOK_MEM_WRITE,UC_MEM_WRITE
 from unicorn import arm_const as R
 from .elf import image_loader
@@ -20,10 +21,30 @@ SPANS=((0x4e9f24,0x9c),(0x4e66f0,0xdc),(0x4e68a8,0xe0),
 
 class Fixture:
     def __init__(self,elf,cp,*,memory_guard=True,component_names=NAMES,
-                 extra_regions=(),image_state=(),extra_spans=(),extra_entries=(),extra_stops=()):
-        self.u,self.symbols=image_loader(elf,'thumb',component_names,cpu_model=R.UC_CPU_ARM_CORTEX_A9)
+                 extra_regions=(),image_state=(),extra_spans=(),extra_entries=(),extra_stops=(),component_overlay=False,component_arch='thumb',component_bias=0,guard_only_violations=False):
+        self.u,self.symbols=image_loader(elf,component_arch,component_names,cpu_model=R.UC_CPU_ARM_CORTEX_A9,bias=component_bias)
+        with elf.open('rb') as stream:
+            component=ELFFile(stream)
+            component_readonly=tuple((component_bias+s['sh_addr'],s['sh_size']) for s in component.iter_sections()
+                if s['sh_flags']&2 and not s['sh_flags']&1 and s['sh_size'])
         u=self.u
-        u.mem_map(BASE,(len(cp)+4095)&~4095);u.mem_write(BASE,cp)
+        cp_end=BASE+((len(cp)+4095)&~4095)
+        if component_overlay:
+            with elf.open('rb') as stream:
+                image=ELFFile(stream)
+                for section in image.iter_sections():
+                    start,size=section['sh_addr'],section['sh_size']
+                    if section['sh_flags']&2 and size and BASE<=start<start+size<=BASE+len(cp):
+                        if section['sh_type']=='SHT_NOBITS' or cp[start-BASE:start-BASE+size]!=section.data():
+                            raise ValueError('Component overlay differs from its declared ELF bytes')
+            cursor=BASE
+            for lo,hi,_ in sorted(u.mem_regions()):
+                if hi<BASE or lo>=cp_end:continue
+                if cursor<lo:u.mem_map(cursor,lo-cursor)
+                cursor=max(cursor,hi+1)
+            if cursor<cp_end:u.mem_map(cursor,cp_end-cursor)
+        else:u.mem_map(BASE,cp_end-BASE)
+        u.mem_write(BASE,cp)
         self.regions=((CONTEXT,0x5000),(POOL&~4095,0x12000),
             (CPU_TABLE&~4095,4096),(LOCK_TABLE&~4095,4096),(0x1a8c000,4096),*extra_regions)
         for at,size in self.regions:u.mem_map(at,size)
@@ -43,6 +64,8 @@ class Fixture:
             if BASE<=at<at+size<=BASE+len(cp):
                 assert kind!=UC_MEM_WRITE or any(a<=at<at+size<=a+n for a,n in image_state),'Original image write'
                 self.code_spans.add((at-BASE,size))
+            elif any(a<=at<at+size<=a+n for a,n in component_readonly):
+                assert kind!=UC_MEM_WRITE,'Compiled component readonly section write'
             elif any(a<=at<at+size<=a+n for a,n in (*self.regions,(MEM,4096),(STACK,0x4000))):
                 pass
             elif at==0x1b30d30 and size==4:
@@ -51,7 +74,22 @@ class Fixture:
                 self.pixel_reads.append((at,size))
                 raise AssertionError('Unexpected memory/pixel access: '+hex(at))
         u.hook_add(UC_HOOK_CODE,code)
-        if memory_guard:u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,access)
+        if memory_guard and guard_only_violations:
+            # A callback on a permitted Thumb conditional read can corrupt
+            # Unicorn ITSTATE. The admitted address sets stay identical:
+            # install observers on their complements, where access must fail.
+            def observe_forbidden(kind,allowed):
+                cursor=0
+                for start,length in sorted(allowed):
+                    end=start+length
+                    if end<=cursor:continue
+                    if start>cursor:u.hook_add(kind,access,begin=cursor,end=start-1)
+                    cursor=max(cursor,end)
+                if cursor<1<<32:u.hook_add(kind,access,begin=cursor,end=0xffffffff)
+            common=(*self.regions,(MEM,4096),(STACK,0x4000))
+            observe_forbidden(UC_HOOK_MEM_READ,((BASE,len(cp)),*component_readonly,*common,(0x1b30d30,4)))
+            observe_forbidden(UC_HOOK_MEM_WRITE,(*image_state,*common))
+        elif memory_guard:u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,access)
         self.reset()
 
     def put(self,at,value):self.u.mem_write(at,struct.pack('<I',value))

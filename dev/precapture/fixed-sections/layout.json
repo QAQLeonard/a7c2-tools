@@ -1,0 +1,2302 @@
+{
+  "ELF_origin": 65536,
+  "runtime_origin": 40895488,
+  "source": "installed fixed19; raw readonly retained, not a digest",
+  "legacy_functions": {
+    "native_reference_notice": {
+      "address": 66188,
+      "bytes": 44
+    },
+    "cp_precapture_queue_configure_native": {
+      "address": 66668,
+      "bytes": 28
+    },
+    "resident_reply": {
+      "address": 66696,
+      "bytes": 108
+    },
+    "publish_bridges": {
+      "address": 67976,
+      "bytes": 256
+    },
+    "precapture_feature_runtime": {
+      "address": 65536,
+      "bytes": 16
+    },
+    "precapture_feature_lifetime": {
+      "address": 65552,
+      "bytes": 20
+    },
+    "precapture_feature_parameters": {
+      "address": 65572,
+      "bytes": 20
+    },
+    "precapture_feature_mr": {
+      "address": 65592,
+      "bytes": 20
+    },
+    "precapture_feature_bridge": {
+      "address": 65876,
+      "bytes": 20
+    },
+    "precapture_feature_controller_vtable": {
+      "address": 65896,
+      "bytes": 20
+    },
+    "precapture_feature_ready": {
+      "address": 65916,
+      "bytes": 60
+    },
+    "cp_precapture_select_native": {
+      "address": 65976,
+      "bytes": 212
+    },
+    "cp_precapture_legacy_notice": {
+      "address": 66232,
+      "bytes": 40
+    },
+    "cp_precapture_queue": {
+      "address": 66272,
+      "bytes": 32
+    },
+    "cp_precapture_replay": {
+      "address": 66304,
+      "bytes": 32
+    },
+    "cp_precapture_button": {
+      "address": 66336,
+      "bytes": 28
+    },
+    "cp_precapture_reference": {
+      "address": 66364,
+      "bytes": 60
+    },
+    "precapture_target_runtime_initialize": {
+      "address": 68836,
+      "bytes": 108
+    },
+    "precapture_target_runtime_resolve": {
+      "address": 68832,
+      "bytes": 4
+    },
+    "dispatch": {
+      "address": 69668,
+      "bytes": 96
+    },
+    "precapture_runtime_queue": {
+      "address": 68944,
+      "bytes": 724
+    },
+    "precapture_runtime_replay": {
+      "address": 69764,
+      "bytes": 140
+    },
+    "precapture_runtime_button": {
+      "address": 69904,
+      "bytes": 52
+    },
+    "precapture_runtime_reference": {
+      "address": 69956,
+      "bytes": 44
+    },
+    "fail": {
+      "address": 71204,
+      "bytes": 140
+    },
+    "complete": {
+      "address": 73248,
+      "bytes": 172
+    },
+    "precapture_backend_begin": {
+      "address": 71344,
+      "bytes": 340
+    },
+    "precapture_backend_query": {
+      "address": 70000,
+      "bytes": 548
+    },
+    "precapture_backend_owner_failure": {
+      "address": 71016,
+      "bytes": 188
+    },
+    "precapture_native_request": {
+      "address": 70548,
+      "bytes": 212
+    },
+    "precapture_native_stop_query": {
+      "address": 70760,
+      "bytes": 116
+    },
+    "precapture_backend_query_after_stop": {
+      "address": 70876,
+      "bytes": 140
+    },
+    "precapture_backend_event": {
+      "address": 71684,
+      "bytes": 1564
+    },
+    "precapture_backend_buttons": {
+      "address": 73420,
+      "bytes": 264
+    },
+    "precapture_cp_setting": {
+      "address": 73684,
+      "bytes": 144
+    },
+    "precapture_cp_begin": {
+      "address": 73828,
+      "bytes": 152
+    },
+    "precapture_cp_apply_if_idle": {
+      "address": 73980,
+      "bytes": 76
+    },
+    "precapture_target_bind_owner": {
+      "address": 74412,
+      "bytes": 32
+    },
+    "precapture_target_validate_owner": {
+      "address": 74056,
+      "bytes": 356
+    },
+    "precapture_target_task_event": {
+      "address": 74444,
+      "bytes": 232
+    },
+    "precapture_target_replay_event": {
+      "address": 74676,
+      "bytes": 108
+    },
+    "precapture_target_button_event": {
+      "address": 74784,
+      "bytes": 112
+    },
+    "precapture_target_reference_flags": {
+      "address": 74896,
+      "bytes": 84
+    },
+    "precapture_frame_gate": {
+      "address": 75044,
+      "bytes": 84
+    },
+    "precapture_enable_gate": {
+      "address": 74980,
+      "bytes": 64
+    },
+    "precapture_target_s1_active": {
+      "address": 75128,
+      "bytes": 200
+    },
+    "precapture_runtime_retention": {
+      "address": 75528,
+      "bytes": 448
+    },
+    "precapture_target_retention_enqueue": {
+      "address": 75328,
+      "bytes": 200
+    },
+    "precapture_native_queue_reconfigure": {
+      "address": 75976,
+      "bytes": 112
+    },
+    "precapture_native_config_apply": {
+      "address": 76088,
+      "bytes": 276
+    },
+    "precapture_release_query_build": {
+      "address": 76364,
+      "bytes": 164
+    },
+    "precapture_release_query_parse": {
+      "address": 76528,
+      "bytes": 268
+    },
+    "precapture_release_task_valid": {
+      "address": 76796,
+      "bytes": 16
+    },
+    "precapture_release_observe": {
+      "address": 76812,
+      "bytes": 668
+    },
+    "replay7": {
+      "address": 78664,
+      "bytes": 64
+    },
+    "replay5": {
+      "address": 78600,
+      "bytes": 64
+    },
+    "s1_dispatch": {
+      "address": 78436,
+      "bytes": 132
+    },
+    "destroy": {
+      "address": 78568,
+      "bytes": 16
+    },
+    "delete_proxy": {
+      "address": 78584,
+      "bytes": 16
+    },
+    "precapture_native_bridge_attach": {
+      "address": 77480,
+      "bytes": 956
+    },
+    "precapture_native_bridge_detach": {
+      "address": 78728,
+      "bytes": 200
+    },
+    "cp_precapture_reference_native": {
+      "address": 78928,
+      "bytes": 80
+    },
+    "precapture_release_query_dispatch": {
+      "address": 79012,
+      "bytes": 268
+    },
+    "precapture_release_native_message": {
+      "address": 79280,
+      "bytes": 116
+    },
+    "precapture_arbitration_preserve": {
+      "address": 79396,
+      "bytes": 76
+    },
+    "precapture_arbitration_edges": {
+      "address": 79472,
+      "bytes": 420
+    },
+    "precapture_arbitration_step": {
+      "address": 79892,
+      "bytes": 564
+    },
+    "cp_precapture_release_native": {
+      "address": 80456,
+      "bytes": 48
+    },
+    "cp_precapture_arbitration_native": {
+      "address": 80512,
+      "bytes": 24
+    },
+    "final_parameter_header": {
+      "address": 82192,
+      "bytes": 188
+    },
+    "pc_parameter_capture": {
+      "address": 80536,
+      "bytes": 48
+    },
+    "pc_parameter_snapshot": {
+      "address": 80584,
+      "bytes": 64
+    },
+    "pc_parameter_header_enabled": {
+      "address": 80648,
+      "bytes": 76
+    },
+    "pc_parameter_bind_header": {
+      "address": 80724,
+      "bytes": 272
+    },
+    "pc_parameter_bind_auxiliary": {
+      "address": 80996,
+      "bytes": 272
+    },
+    "pc_parameter_bind_display": {
+      "address": 81268,
+      "bytes": 256
+    },
+    "pc_parameter_display_pending": {
+      "address": 81524,
+      "bytes": 76
+    },
+    "pc_parameter_display_store": {
+      "address": 81600,
+      "bytes": 68
+    },
+    "pc_parameter_read_auxiliary": {
+      "address": 81668,
+      "bytes": 92
+    },
+    "pc_parameter_store_pressure": {
+      "address": 81760,
+      "bytes": 84
+    },
+    "pc_parameter_read_pressure": {
+      "address": 81844,
+      "bytes": 96
+    },
+    "pc_parameter_prepared_count_store": {
+      "address": 81940,
+      "bytes": 48
+    },
+    "pc_parameter_prepared_count_take": {
+      "address": 81988,
+      "bytes": 60
+    },
+    "pc_parameter_store_allocated_count": {
+      "address": 82048,
+      "bytes": 68
+    },
+    "pc_parameter_allocated_count": {
+      "address": 82116,
+      "bytes": 76
+    },
+    "pc_parameter_native_sync_initialize": {
+      "address": 82456,
+      "bytes": 36
+    },
+    "pc_parameter_native_enter": {
+      "address": 82380,
+      "bytes": 52
+    },
+    "pc_parameter_native_leave": {
+      "address": 82432,
+      "bytes": 24
+    },
+    "pc_native_frame_parameter": {
+      "address": 82492,
+      "bytes": 132
+    },
+    "pc_native_header_parameter": {
+      "address": 82624,
+      "bytes": 48
+    },
+    "pc_native_processing_parameter": {
+      "address": 82672,
+      "bytes": 56
+    },
+    "pc_native_timeshift_classification": {
+      "address": 82728,
+      "bytes": 84
+    },
+    "pc_native_type_parameter": {
+      "address": 82952,
+      "bytes": 132
+    },
+    "cp_precapture_parameter_dispatch_native": {
+      "address": 83096,
+      "bytes": 1148
+    },
+    "cp_precapture_frame_parameter_native": {
+      "address": 83084,
+      "bytes": 12
+    },
+    "pc_native_retention_original_prune": {
+      "address": 84244,
+      "bytes": 16
+    },
+    "precapture_type_missing_decision": {
+      "address": 84404,
+      "bytes": 84
+    },
+    "precapture_native_type_missing_decision": {
+      "address": 84488,
+      "bytes": 84
+    },
+    "precapture_queue_configuration_policy": {
+      "address": 84572,
+      "bytes": 92
+    },
+    "precapture_native_timeshift_notify": {
+      "address": 84664,
+      "bytes": 308
+    },
+    "precapture_native_pre_cap_end": {
+      "address": 84972,
+      "bytes": 144
+    },
+    "precapture_native_first_single_sequence": {
+      "address": 85116,
+      "bytes": 316
+    },
+    "precapture_native_first_multi_sequence": {
+      "address": 85432,
+      "bytes": 332
+    },
+    "precapture_native_special_sequence": {
+      "address": 85764,
+      "bytes": 148
+    },
+    "recording_start_callback": {
+      "address": 86072,
+      "bytes": 140
+    },
+    "recording_stop_callback": {
+      "address": 86368,
+      "bytes": 128
+    },
+    "precapture_native_record_request_start": {
+      "address": 85912,
+      "bytes": 160
+    },
+    "precapture_native_record_request_stop": {
+      "address": 86212,
+      "bytes": 156
+    },
+    "pc_native_mode_end_snapshot": {
+      "address": 86496,
+      "bytes": 36
+    },
+    "pc_native_mode_end_notifications": {
+      "address": 86532,
+      "bytes": 176
+    },
+    "pc_timeshift_special_wait": {
+      "address": 87120,
+      "bytes": 228
+    },
+    "pc_timeshift_construct_auxiliary": {
+      "address": 86708,
+      "bytes": 140
+    },
+    "pc_timeshift_publish_auxiliary": {
+      "address": 86848,
+      "bytes": 272
+    },
+    "precapture_timeshift_C2_marker_route": {
+      "address": 87348,
+      "bytes": 72
+    },
+    "pc_native_timeshift_construct": {
+      "address": 87420,
+      "bytes": 68
+    },
+    "pc_native_timeshift_store": {
+      "address": 87488,
+      "bytes": 64
+    },
+    "pc_native_timeshift_select": {
+      "address": 87552,
+      "bytes": 300
+    },
+    "register_wait": {
+      "address": 88728,
+      "bytes": 36
+    },
+    "set_event": {
+      "address": 88764,
+      "bytes": 12
+    },
+    "clear_event": {
+      "address": 88776,
+      "bytes": 12
+    },
+    "reply_cached": {
+      "address": 88788,
+      "bytes": 36
+    },
+    "ready": {
+      "address": 88060,
+      "bytes": 92
+    },
+    "pc_native_mr_request_reply": {
+      "address": 88264,
+      "bytes": 304
+    },
+    "pc_native_mr_mode_clear": {
+      "address": 88152,
+      "bytes": 112
+    },
+    "pc_native_mr_parameter_applied": {
+      "address": 88568,
+      "bytes": 108
+    },
+    "pc_native_mr_parameter_latch": {
+      "address": 88676,
+      "bytes": 52
+    },
+    "pc_native_mr_initialize": {
+      "address": 87852,
+      "bytes": 80
+    },
+    "pc_native_mr_mode_begin": {
+      "address": 87932,
+      "bytes": 128
+    },
+    "pc_native_mr_publish_second": {
+      "address": 88920,
+      "bytes": 32
+    },
+    "pc_native_mr_publish_first": {
+      "address": 88824,
+      "bytes": 96
+    },
+    "pc_native_mr_latch_update": {
+      "address": 89028,
+      "bytes": 136
+    },
+    "pc_native_mr_wait_register": {
+      "address": 88952,
+      "bytes": 76
+    },
+    "pc_mr_reflected": {
+      "address": 89164,
+      "bytes": 132
+    },
+    "pc_native_mr_wait_update": {
+      "address": 89296,
+      "bytes": 240
+    },
+    "pc_mr_native_image_flag": {
+      "address": 89536,
+      "bytes": 188
+    },
+    "pc_mr_native_image_copy": {
+      "address": 89724,
+      "bytes": 408
+    },
+    "pc_mr_native_images_clear": {
+      "address": 90132,
+      "bytes": 392
+    },
+    "pc_native_mr_parameter_wait": {
+      "address": 90524,
+      "bytes": 220
+    },
+    "pc_mr_mode_begin": {
+      "address": 90744,
+      "bytes": 88
+    },
+    "pc_mr_mode_clear": {
+      "address": 90832,
+      "bytes": 124
+    },
+    "pc_mr_gateway_reply": {
+      "address": 90956,
+      "bytes": 120
+    },
+    "pc_mr_gateway_latch": {
+      "address": 91896,
+      "bytes": 44
+    },
+    "pc_mr_gateway_cycle": {
+      "address": 91940,
+      "bytes": 64
+    },
+    "pc_mr_gateway_applied": {
+      "address": 91076,
+      "bytes": 52
+    },
+    "pc_mr_gateway_copy": {
+      "address": 91128,
+      "bytes": 140
+    },
+    "pc_mr_gateway_first_result": {
+      "address": 91268,
+      "bytes": 180
+    },
+    "pc_mr_gateway_first_complete": {
+      "address": 91448,
+      "bytes": 216
+    },
+    "pc_mr_gateway_second_complete": {
+      "address": 91664,
+      "bytes": 116
+    },
+    "pc_mr_gateway_mode_clear": {
+      "address": 91780,
+      "bytes": 116
+    },
+    "pc_retention_allocated_count": {
+      "address": 92004,
+      "bytes": 112
+    },
+    "pc_retention_raw_remaining": {
+      "address": 92116,
+      "bytes": 164
+    },
+    "pc_retention_prune": {
+      "address": 92280,
+      "bytes": 436
+    },
+    "pc_native_retention_history": {
+      "address": 93048,
+      "bytes": 124
+    },
+    "pc_native_retention_raw_account": {
+      "address": 93172,
+      "bytes": 128
+    },
+    "pc_native_retention_dmm_reply": {
+      "address": 92716,
+      "bytes": 40
+    },
+    "pc_native_retention_prepared_publish": {
+      "address": 92856,
+      "bytes": 32
+    },
+    "pc_native_retention_allocate": {
+      "address": 92756,
+      "bytes": 100
+    },
+    "pc_native_retention_take_prepared": {
+      "address": 92888,
+      "bytes": 160
+    },
+    "pc_native_retention_raw_account_second": {
+      "address": 93300,
+      "bytes": 160
+    },
+    "pc_native_retention_prune": {
+      "address": 93620,
+      "bytes": 12
+    },
+    "node": {
+      "address": 94452,
+      "bytes": 96
+    },
+    "lock": {
+      "address": 94392,
+      "bytes": 24
+    },
+    "unlock": {
+      "address": 94416,
+      "bytes": 36
+    },
+    "fault": {
+      "address": 94548,
+      "bytes": 68
+    },
+    "erase": {
+      "address": 95280,
+      "bytes": 136
+    },
+    "export": {
+      "address": 96148,
+      "bytes": 84
+    },
+    "precapture_lifetime_initialize": {
+      "address": 93632,
+      "bytes": 80
+    },
+    "precapture_lifetime_query": {
+      "address": 95416,
+      "bytes": 732
+    },
+    "precapture_lifetime_capture": {
+      "address": 93712,
+      "bytes": 680
+    },
+    "precapture_lifetime_drop": {
+      "address": 94616,
+      "bytes": 664
+    },
+    "precapture_lifetime_original_drop": {
+      "address": 96324,
+      "bytes": 16
+    },
+    "pc_native_display_acquire": {
+      "address": 96352,
+      "bytes": 172
+    },
+    "pc_native_display_cleanup": {
+      "address": 96524,
+      "bytes": 96
+    },
+    "pc_native_display_complete": {
+      "address": 96620,
+      "bytes": 200
+    },
+    "cp_precapture_mr_reply": {
+      "address": 65612,
+      "bytes": 4
+    },
+    "cp_precapture_mr_clear": {
+      "address": 65616,
+      "bytes": 4
+    },
+    "cp_precapture_mr_parameter_wait": {
+      "address": 65620,
+      "bytes": 20
+    },
+    "cp_precapture_mr_parameter_applied": {
+      "address": 65640,
+      "bytes": 24
+    },
+    "cp_precapture_mr_parameter_latch": {
+      "address": 65664,
+      "bytes": 24
+    },
+    "cp_precapture_mr_publish": {
+      "address": 65688,
+      "bytes": 104
+    },
+    "cp_precapture_mr_copy": {
+      "address": 65792,
+      "bytes": 56
+    },
+    "cp_precapture_mr_images_clear": {
+      "address": 65848,
+      "bytes": 28
+    },
+    "cp_precapture_initialize": {
+      "address": 66424,
+      "bytes": 244
+    },
+    "cp_precapture_request": {
+      "address": 66804,
+      "bytes": 1172
+    },
+    "cp_precapture_fixed_initialize": {
+      "address": 68232,
+      "bytes": 168
+    },
+    "cp_precapture_fixed_ingress": {
+      "address": 68400,
+      "bytes": 432
+    },
+    "cp_resident_sensor_profile": {
+      "address": 82812,
+      "bytes": 140
+    },
+    "cp_precapture_retention_prune": {
+      "address": 93460,
+      "bytes": 160
+    },
+    "cp_resident_capture_lifetime": {
+      "address": 96232,
+      "bytes": 44
+    },
+    "cp_resident_saved_lifetime": {
+      "address": 96276,
+      "bytes": 44
+    },
+    "cp_resident_drop_lifetime": {
+      "address": 96320,
+      "bytes": 4
+    },
+    "cp_resident_display_acquire": {
+      "address": 96820,
+      "bytes": 8
+    },
+    "cp_resident_display_complete": {
+      "address": 96828,
+      "bytes": 28
+    },
+    "cp_resident_display_cleanup_view": {
+      "address": 96856,
+      "bytes": 28
+    },
+    "cp_resident_display_cleanup_processed": {
+      "address": 96884,
+      "bytes": 44
+    },
+    "cp_resident_display_cleanup_error": {
+      "address": 96928,
+      "bytes": 20
+    },
+    "cp_resident_classification_gate": {
+      "address": 96956,
+      "bytes": 44
+    },
+    "cp_resident_sensor_gate": {
+      "address": 97000,
+      "bytes": 212
+    }
+  },
+  "legacy_readonly_address": 97240,
+  "legacy_readonly_sections": {
+    "cp_precapture_feature.o:.rodata.pc_state": 97240,
+    "cp_backend.o:.rodata.cst32": 98704,
+    "cp_retention_callback.o:.rodata..L__const.precapture_target_retention_enqueue.job": 98736,
+    "cp_precapture_native_bridge.o:.rodata.native_configure_code": 98756,
+    "cp_native_timeshift_sequence.o:.rodata.str1.1": 98826,
+    "cp_native_timeshift_recording.o:.rodata..L__const.precapture_native_record_request_start.job": 99088,
+    "cp_native_timeshift_recording.o:.rodata..L__const.precapture_native_record_request_stop.job": 99112,
+    "cp_native_timeshift_auxiliary.o:.rodata..L__const.pc_timeshift_publish_auxiliary.job": 99136
+  },
+  "legacy_code": [
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_runtime",
+      "address": 65536,
+      "capacity": 16
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_lifetime",
+      "address": 65552,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_parameters",
+      "address": 65572,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_mr",
+      "address": 65592,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_reply",
+      "address": 65612,
+      "capacity": 4
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_clear",
+      "address": 65616,
+      "capacity": 4
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_parameter_wait",
+      "address": 65620,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_parameter_applied",
+      "address": 65640,
+      "capacity": 24
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_parameter_latch",
+      "address": 65664,
+      "capacity": 24
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_publish",
+      "address": 65688,
+      "capacity": 104
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_copy",
+      "address": 65792,
+      "capacity": 56
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_mr_images_clear",
+      "address": 65848,
+      "capacity": 28
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_bridge",
+      "address": 65876,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_controller_vtable",
+      "address": 65896,
+      "capacity": 20
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.precapture_feature_ready",
+      "address": 65916,
+      "capacity": 60
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_select_native",
+      "address": 65976,
+      "capacity": 212
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.native_reference_notice",
+      "address": 66188,
+      "capacity": 44
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_legacy_notice",
+      "address": 66232,
+      "capacity": 40
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_queue",
+      "address": 66272,
+      "capacity": 32
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_replay",
+      "address": 66304,
+      "capacity": 32
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_button",
+      "address": 66336,
+      "capacity": 28
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_reference",
+      "address": 66364,
+      "capacity": 60
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_initialize",
+      "address": 66424,
+      "capacity": 244
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_queue_configure_native",
+      "address": 66668,
+      "capacity": 28
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.resident_reply",
+      "address": 66696,
+      "capacity": 108
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_request",
+      "address": 66804,
+      "capacity": 1172
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.publish_bridges",
+      "address": 67976,
+      "capacity": 256
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_fixed_initialize",
+      "address": 68232,
+      "capacity": 168
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_feature.o",
+      "section": ".text.cp_precapture_fixed_ingress",
+      "address": 68400,
+      "capacity": 432
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime.o",
+      "section": ".text.precapture_target_runtime_resolve",
+      "address": 68832,
+      "capacity": 4
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime.o",
+      "section": ".text.precapture_target_runtime_initialize",
+      "address": 68836,
+      "capacity": 108
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime_entries.o",
+      "section": ".text.precapture_runtime_queue",
+      "address": 68944,
+      "capacity": 724
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime_entries.o",
+      "section": ".text.dispatch",
+      "address": 69668,
+      "capacity": 96
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime_entries.o",
+      "section": ".text.precapture_runtime_replay",
+      "address": 69764,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime_entries.o",
+      "section": ".text.precapture_runtime_button",
+      "address": 69904,
+      "capacity": 52
+    },
+    {
+      "kind": "code",
+      "object": "cp_runtime_entries.o",
+      "section": ".text.precapture_runtime_reference",
+      "address": 69956,
+      "capacity": 44
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_query",
+      "address": 70000,
+      "capacity": 548
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_native_request",
+      "address": 70548,
+      "capacity": 212
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_native_stop_query",
+      "address": 70760,
+      "capacity": 116
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_query_after_stop",
+      "address": 70876,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_owner_failure",
+      "address": 71016,
+      "capacity": 188
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.fail",
+      "address": 71204,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_begin",
+      "address": 71344,
+      "capacity": 340
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_event",
+      "address": 71684,
+      "capacity": 1564
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.complete",
+      "address": 73248,
+      "capacity": 172
+    },
+    {
+      "kind": "code",
+      "object": "cp_backend.o",
+      "section": ".text.precapture_backend_buttons",
+      "address": 73420,
+      "capacity": 264
+    },
+    {
+      "kind": "code",
+      "object": "cp_control_state.o",
+      "section": ".text.precapture_cp_setting",
+      "address": 73684,
+      "capacity": 144
+    },
+    {
+      "kind": "code",
+      "object": "cp_control_state.o",
+      "section": ".text.precapture_cp_begin",
+      "address": 73828,
+      "capacity": 152
+    },
+    {
+      "kind": "code",
+      "object": "cp_control_state.o",
+      "section": ".text.precapture_cp_apply_if_idle",
+      "address": 73980,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_owner_binding.o",
+      "section": ".text.precapture_target_validate_owner",
+      "address": 74056,
+      "capacity": 356
+    },
+    {
+      "kind": "code",
+      "object": "cp_owner_binding.o",
+      "section": ".text.precapture_target_bind_owner",
+      "address": 74412,
+      "capacity": 32
+    },
+    {
+      "kind": "code",
+      "object": "cp_task_adapter.o",
+      "section": ".text.precapture_target_task_event",
+      "address": 74444,
+      "capacity": 232
+    },
+    {
+      "kind": "code",
+      "object": "cp_entry_adapters.o",
+      "section": ".text.precapture_target_replay_event",
+      "address": 74676,
+      "capacity": 108
+    },
+    {
+      "kind": "code",
+      "object": "cp_entry_adapters.o",
+      "section": ".text.precapture_target_button_event",
+      "address": 74784,
+      "capacity": 112
+    },
+    {
+      "kind": "code",
+      "object": "cp_frame_gate_adapter.o",
+      "section": ".text.precapture_target_reference_flags",
+      "address": 74896,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "capture_gate.o",
+      "section": ".text.precapture_enable_gate",
+      "address": 74980,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "capture_gate.o",
+      "section": ".text.precapture_frame_gate",
+      "address": 75044,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "s1_trigger.o",
+      "section": ".text.precapture_target_s1_active",
+      "address": 75128,
+      "capacity": 200
+    },
+    {
+      "kind": "code",
+      "object": "cp_retention_callback.o",
+      "section": ".text.precapture_target_retention_enqueue",
+      "address": 75328,
+      "capacity": 200
+    },
+    {
+      "kind": "code",
+      "object": "cp_retention_callback.o",
+      "section": ".text.precapture_runtime_retention",
+      "address": 75528,
+      "capacity": 448
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_config.o",
+      "section": ".text.precapture_native_queue_reconfigure",
+      "address": 75976,
+      "capacity": 112
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_config.o",
+      "section": ".text.precapture_native_config_apply",
+      "address": 76088,
+      "capacity": 276
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_observer.o",
+      "section": ".text.precapture_release_query_build",
+      "address": 76364,
+      "capacity": 164
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_observer.o",
+      "section": ".text.precapture_release_query_parse",
+      "address": 76528,
+      "capacity": 268
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_observer.o",
+      "section": ".text.precapture_release_task_valid",
+      "address": 76796,
+      "capacity": 16
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_observer.o",
+      "section": ".text.precapture_release_observe",
+      "address": 76812,
+      "capacity": 668
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.precapture_native_bridge_attach",
+      "address": 77480,
+      "capacity": 956
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.s1_dispatch",
+      "address": 78436,
+      "capacity": 132
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.destroy",
+      "address": 78568,
+      "capacity": 16
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.delete_proxy",
+      "address": 78584,
+      "capacity": 16
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.replay5",
+      "address": 78600,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.replay7",
+      "address": 78664,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".text.precapture_native_bridge_detach",
+      "address": 78728,
+      "capacity": 200
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_reference_native.o",
+      "section": ".text.fixed.cp_precapture_reference_native",
+      "address": 78928,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_binding.o",
+      "section": ".text.precapture_release_query_dispatch",
+      "address": 79012,
+      "capacity": 268
+    },
+    {
+      "kind": "code",
+      "object": "cp_release_binding.o",
+      "section": ".text.precapture_release_native_message",
+      "address": 79280,
+      "capacity": 116
+    },
+    {
+      "kind": "code",
+      "object": "cp_arbitration_policy.o",
+      "section": ".text.precapture_arbitration_preserve",
+      "address": 79396,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_arbitration_policy.o",
+      "section": ".text.precapture_arbitration_edges",
+      "address": 79472,
+      "capacity": 420
+    },
+    {
+      "kind": "code",
+      "object": "cp_arbitration_runtime.o",
+      "section": ".text.precapture_arbitration_step",
+      "address": 79892,
+      "capacity": 564
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_release_native.o",
+      "section": ".text.fixed.cp_precapture_release_native",
+      "address": 80456,
+      "capacity": 56
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_arbitration_native.o",
+      "section": ".text.fixed.cp_precapture_arbitration_native",
+      "address": 80512,
+      "capacity": 24
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_capture",
+      "address": 80536,
+      "capacity": 48
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_snapshot",
+      "address": 80584,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_header_enabled",
+      "address": 80648,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_bind_header",
+      "address": 80724,
+      "capacity": 272
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_bind_auxiliary",
+      "address": 80996,
+      "capacity": 272
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_bind_display",
+      "address": 81268,
+      "capacity": 256
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_display_pending",
+      "address": 81524,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_display_store",
+      "address": 81600,
+      "capacity": 68
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_read_auxiliary",
+      "address": 81668,
+      "capacity": 92
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_store_pressure",
+      "address": 81760,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_read_pressure",
+      "address": 81844,
+      "capacity": 96
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_prepared_count_store",
+      "address": 81940,
+      "capacity": 48
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_prepared_count_take",
+      "address": 81988,
+      "capacity": 60
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_store_allocated_count",
+      "address": 82048,
+      "capacity": 68
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.pc_parameter_allocated_count",
+      "address": 82116,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_parameter_bindings.o",
+      "section": ".text.final_parameter_header",
+      "address": 82192,
+      "capacity": 188
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_sync.o",
+      "section": ".text.pc_parameter_native_enter",
+      "address": 82380,
+      "capacity": 52
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_sync.o",
+      "section": ".text.pc_parameter_native_leave",
+      "address": 82432,
+      "capacity": 24
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_sync.o",
+      "section": ".text.pc_parameter_native_sync_initialize",
+      "address": 82456,
+      "capacity": 36
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.pc_native_frame_parameter",
+      "address": 82492,
+      "capacity": 132
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.pc_native_header_parameter",
+      "address": 82624,
+      "capacity": 48
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.pc_native_processing_parameter",
+      "address": 82672,
+      "capacity": 56
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.pc_native_timeshift_classification",
+      "address": 82728,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.cp_resident_sensor_profile",
+      "address": 82812,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_parameter_bridge.o",
+      "section": ".text.pc_native_type_parameter",
+      "address": 82952,
+      "capacity": 132
+    },
+    {
+      "kind": "code",
+      "object": "cp_precapture_parameter_native.o",
+      "section": ".text.fixed.cp_precapture_parameter_native",
+      "address": 83084,
+      "capacity": 1320
+    },
+    {
+      "kind": "code",
+      "object": "cp_type_policy.o",
+      "section": ".text.precapture_type_missing_decision",
+      "address": 84404,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_type_policy.o",
+      "section": ".text.precapture_native_type_missing_decision",
+      "address": 84488,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_queue_configuration_policy.o",
+      "section": ".text.precapture_queue_configuration_policy",
+      "address": 84572,
+      "capacity": 92
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".text.precapture_native_timeshift_notify",
+      "address": 84664,
+      "capacity": 308
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".text.precapture_native_pre_cap_end",
+      "address": 84972,
+      "capacity": 144
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".text.precapture_native_first_single_sequence",
+      "address": 85116,
+      "capacity": 316
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".text.precapture_native_first_multi_sequence",
+      "address": 85432,
+      "capacity": 332
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".text.precapture_native_special_sequence",
+      "address": 85764,
+      "capacity": 148
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".text.precapture_native_record_request_start",
+      "address": 85912,
+      "capacity": 160
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".text.recording_start_callback",
+      "address": 86072,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".text.precapture_native_record_request_stop",
+      "address": 86212,
+      "capacity": 156
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".text.recording_stop_callback",
+      "address": 86368,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_mode_end.o",
+      "section": ".text.pc_native_mode_end_snapshot",
+      "address": 86496,
+      "capacity": 36
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_mode_end.o",
+      "section": ".text.pc_native_mode_end_notifications",
+      "address": 86532,
+      "capacity": 176
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_auxiliary.o",
+      "section": ".text.pc_timeshift_construct_auxiliary",
+      "address": 86708,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_auxiliary.o",
+      "section": ".text.pc_timeshift_publish_auxiliary",
+      "address": 86848,
+      "capacity": 272
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_auxiliary.o",
+      "section": ".text.pc_timeshift_special_wait",
+      "address": 87120,
+      "capacity": 228
+    },
+    {
+      "kind": "code",
+      "object": "cp_timeshift_sequence_policy.o",
+      "section": ".text.precapture_timeshift_C2_marker_route",
+      "address": 87348,
+      "capacity": 72
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_selection.o",
+      "section": ".text.pc_native_timeshift_construct",
+      "address": 87420,
+      "capacity": 68
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_selection.o",
+      "section": ".text.pc_native_timeshift_store",
+      "address": 87488,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_timeshift_selection.o",
+      "section": ".text.pc_native_timeshift_select",
+      "address": 87552,
+      "capacity": 300
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_initialize",
+      "address": 87852,
+      "capacity": 80
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_mode_begin",
+      "address": 87932,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.ready",
+      "address": 88060,
+      "capacity": 92
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_mode_clear",
+      "address": 88152,
+      "capacity": 112
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_request_reply",
+      "address": 88264,
+      "capacity": 304
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_parameter_applied",
+      "address": 88568,
+      "capacity": 108
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.pc_native_mr_parameter_latch",
+      "address": 88676,
+      "capacity": 52
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.register_wait",
+      "address": 88728,
+      "capacity": 36
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.set_event",
+      "address": 88764,
+      "capacity": 12
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.clear_event",
+      "address": 88776,
+      "capacity": 12
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_runtime.o",
+      "section": ".text.reply_cached",
+      "address": 88788,
+      "capacity": 36
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_native_mr_publish_first",
+      "address": 88824,
+      "capacity": 96
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_native_mr_publish_second",
+      "address": 88920,
+      "capacity": 32
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_native_mr_wait_register",
+      "address": 88952,
+      "capacity": 76
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_native_mr_latch_update",
+      "address": 89028,
+      "capacity": 136
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_mr_reflected",
+      "address": 89164,
+      "capacity": 132
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_wait.o",
+      "section": ".text.pc_native_mr_wait_update",
+      "address": 89296,
+      "capacity": 240
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_buffers.o",
+      "section": ".text.pc_mr_native_image_flag",
+      "address": 89536,
+      "capacity": 188
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_buffers.o",
+      "section": ".text.pc_mr_native_image_copy",
+      "address": 89724,
+      "capacity": 408
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_buffers.o",
+      "section": ".text.pc_mr_native_images_clear",
+      "address": 90132,
+      "capacity": 392
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_parameters.o",
+      "section": ".text.pc_native_mr_parameter_wait",
+      "address": 90524,
+      "capacity": 220
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_mode.o",
+      "section": ".text.pc_mr_mode_begin",
+      "address": 90744,
+      "capacity": 88
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_mode.o",
+      "section": ".text.pc_mr_mode_clear",
+      "address": 90832,
+      "capacity": 124
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_reply",
+      "address": 90956,
+      "capacity": 120
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_applied",
+      "address": 91076,
+      "capacity": 52
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_copy",
+      "address": 91128,
+      "capacity": 140
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_first_result",
+      "address": 91268,
+      "capacity": 180
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_first_complete",
+      "address": 91448,
+      "capacity": 216
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_second_complete",
+      "address": 91664,
+      "capacity": 116
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_mode_clear",
+      "address": 91780,
+      "capacity": 116
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_latch",
+      "address": 91896,
+      "capacity": 44
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_mr_gateways.o",
+      "section": ".text.pc_mr_gateway_cycle",
+      "address": 91940,
+      "capacity": 64
+    },
+    {
+      "kind": "code",
+      "object": "cp_retention_pressure.o",
+      "section": ".text.pc_retention_allocated_count",
+      "address": 92004,
+      "capacity": 112
+    },
+    {
+      "kind": "code",
+      "object": "cp_retention_pressure.o",
+      "section": ".text.pc_retention_raw_remaining",
+      "address": 92116,
+      "capacity": 164
+    },
+    {
+      "kind": "code",
+      "object": "cp_retention_pressure.o",
+      "section": ".text.pc_retention_prune",
+      "address": 92280,
+      "capacity": 436
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_dmm_reply",
+      "address": 92716,
+      "capacity": 40
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_allocate",
+      "address": 92756,
+      "capacity": 100
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_prepared_publish",
+      "address": 92856,
+      "capacity": 32
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_take_prepared",
+      "address": 92888,
+      "capacity": 160
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_history",
+      "address": 93048,
+      "capacity": 124
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_raw_account",
+      "address": 93172,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_raw_account_second",
+      "address": 93300,
+      "capacity": 160
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.cp_precapture_retention_prune",
+      "address": 93460,
+      "capacity": 160
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_retention_pressure.o",
+      "section": ".text.pc_native_retention_prune",
+      "address": 93620,
+      "capacity": 12
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.precapture_lifetime_initialize",
+      "address": 93632,
+      "capacity": 80
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.precapture_lifetime_capture",
+      "address": 93712,
+      "capacity": 680
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.lock",
+      "address": 94392,
+      "capacity": 24
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.unlock",
+      "address": 94416,
+      "capacity": 36
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.node",
+      "address": 94452,
+      "capacity": 96
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.fault",
+      "address": 94548,
+      "capacity": 68
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.precapture_lifetime_drop",
+      "address": 94616,
+      "capacity": 664
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.erase",
+      "address": 95280,
+      "capacity": 136
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.precapture_lifetime_query",
+      "address": 95416,
+      "capacity": 732
+    },
+    {
+      "kind": "code",
+      "object": "cp_lifetime_trace.o",
+      "section": ".text.export",
+      "address": 96148,
+      "capacity": 84
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_lifetime.o",
+      "section": ".text.fixed.cp_resident_lifetime",
+      "address": 96232,
+      "capacity": 120
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_display_completion.o",
+      "section": ".text.pc_native_display_acquire",
+      "address": 96352,
+      "capacity": 172
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_display_completion.o",
+      "section": ".text.pc_native_display_cleanup",
+      "address": 96524,
+      "capacity": 96
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_display_completion.o",
+      "section": ".text.pc_native_display_complete",
+      "address": 96620,
+      "capacity": 200
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_display.o",
+      "section": ".text.fixed.cp_resident_display",
+      "address": 96820,
+      "capacity": 136
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_classification.o",
+      "section": ".text.fixed.cp_resident_classification",
+      "address": 96956,
+      "capacity": 280
+    }
+  ],
+  "legacy_readonly_slots": [
+    {
+      "kind": "readonly",
+      "object": "cp_precapture_feature.o",
+      "section": ".rodata.pc_state",
+      "address": 97240,
+      "capacity": 4
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_backend.o",
+      "section": ".rodata.cst32",
+      "address": 98704,
+      "capacity": 32
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_retention_callback.o",
+      "section": ".rodata..L__const.precapture_target_retention_enqueue.job",
+      "address": 98736,
+      "capacity": 20
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_precapture_native_bridge.o",
+      "section": ".rodata.native_configure_code",
+      "address": 98756,
+      "capacity": 70
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_timeshift_sequence.o",
+      "section": ".rodata.str1.1",
+      "address": 98826,
+      "capacity": 260
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".rodata..L__const.precapture_native_record_request_start.job",
+      "address": 99088,
+      "capacity": 20
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_timeshift_recording.o",
+      "section": ".rodata..L__const.precapture_native_record_request_stop.job",
+      "address": 99112,
+      "capacity": 20
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_timeshift_auxiliary.o",
+      "section": ".rodata..L__const.pc_timeshift_publish_auxiliary.job",
+      "address": 99136,
+      "capacity": 20
+    }
+  ],
+  "extension_code": [
+    131072,
+    139264
+  ],
+  "extension_readonly": [
+    139264,
+    147456
+  ],
+  "extension_slots": [
+    {
+      "kind": "code",
+      "object": "cp_resident_primary_parameter.o",
+      "section": ".text.cp_resident_primary_parameter",
+      "address": 135680,
+      "capacity": 512
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_s2_release.o",
+      "section": ".text.pc_native_s2_release_early",
+      "address": 131072,
+      "capacity": 1024
+    },
+    {
+      "kind": "code",
+      "object": "cp_native_s2_release.o",
+      "section": ".text.pc_native_s2_release_late",
+      "address": 132096,
+      "capacity": 512
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_display.o",
+      "section": ".text.cp_resident_display_cleanup_view",
+      "address": 132608,
+      "capacity": 256
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_s2_release.o",
+      "section": ".text.cp_resident_s2_release_initialize",
+      "address": 132864,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_s2_release.o",
+      "section": ".text.cp_resident_s2_release_early",
+      "address": 132992,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_s2_release.o",
+      "section": ".text.cp_resident_s2_release_late",
+      "address": 133120,
+      "capacity": 128
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_precapture_feature.o",
+      "section": ".rodata.pc_gateway_windows",
+      "address": 139264,
+      "capacity": 1024
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_precapture_feature.o",
+      "section": ".rodata.pc_gateway_bytes",
+      "address": 140288,
+      "capacity": 2040
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_s2_release.o",
+      "section": ".rodata.pc_release_fatal_format",
+      "address": 142336,
+      "capacity": 128
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_s2_release.o",
+      "section": ".rodata.pc_release_fatal_file",
+      "address": 142464,
+      "capacity": 128
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_native_s2_release.o",
+      "section": ".rodata.pc_release_empty_credit",
+      "address": 142592,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_delegate_copy.o",
+      "section": ".text.cp_resident_delegate_copy_A",
+      "address": 138752,
+      "capacity": 128
+    },
+    {
+      "kind": "code",
+      "object": "cp_resident_delegate_copy.o",
+      "section": ".text.cp_resident_delegate_copy_B",
+      "address": 138880,
+      "capacity": 128
+    },
+    {
+      "kind": "readonly",
+      "object": "cp_resident_delegate_copy.o",
+      "section": ".rodata.pc_delegate_copy_returns",
+      "address": 142328,
+      "capacity": 8
+    }
+  ],
+  "moved_function": "cp_resident_display_cleanup_view"
+}

@@ -10,7 +10,8 @@
  * Tests stop at native boundaries and never fake successful OS delivery.
  */
 #include "cp_backend.h"
-#if PRECAPTURE_HIGH_LIFETIME_TRACE
+#include "cp_flight_recorder.h"
+#if PRECAPTURE_HIGH_LIFETIME_TRACE || defined(PRECAPTURE_FIXED_RESIDENT)
 #include "cp_lifetime_trace.h"
 #endif
 #if PRECAPTURE_RELEASE_OBSERVER
@@ -74,12 +75,22 @@ int precapture_native_request(const struct precapture_native_operations *ops, u3
     } else {
         packet[8] = 13; /* original native pre-capture request subtype */
     }
-#if PRECAPTURE_HIGH_LIFETIME_TRACE
+#if PRECAPTURE_HIGH_LIFETIME_TRACE || defined(PRECAPTURE_FIXED_RESIDENT)
     /* A real start attempt invalidates an old END marker before enqueue.
      * Native END-frame delivery,not a send return,re-establishes the fence. */
-    if(command==0x4038u)*(volatile u32 *)(__UINTPTR_TYPE__)(PC_CP_LIFETIME_BASE+28u)=0;
+    if(command==0x4038u){
+#ifdef PRECAPTURE_FIXED_RESIDENT
+        extern struct pc_cp_lifetime *precapture_feature_lifetime(void);
+        precapture_feature_lifetime()->end_serial=0;
+#else
+        *(volatile u32 *)(__UINTPTR_TYPE__)(PC_CP_LIFETIME_BASE+28u)=0;
 #endif
-    return ops->send(packet, sizeof(packet), 0x90040193u);
+    }
+#endif
+    precapture_flight_record(PC_FLIGHT_SEND_BEGIN,command,value,packet[8],0);
+    int sent=ops->send(packet, sizeof(packet), 0x90040193u);
+    precapture_flight_record(PC_FLIGHT_SEND_RETURN,command,value,(u32)sent,0);
+    return sent;
 }
 
 #if PRECAPTURE_RELEASE_OBSERVER
@@ -161,6 +172,8 @@ int precapture_backend_begin(struct precapture_backend_state *s, const struct pr
     if (result < 0)
         return result;
     ++s->generation;
+    if(s->control.pending_enabled)precapture_flight_arm();
+    precapture_flight_record(PC_FLIGHT_CONTROL,s->control.pending_context,s->control.pending_enabled,s->control.stage,s->generation);
     if (post(s, ops, owner, 1))
         return fail(s, ops);
     return 1; /* request pending; actual native completion is still required */

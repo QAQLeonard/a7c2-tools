@@ -1,7 +1,9 @@
 /* Adds actual native setting items to free My Menu cells. It does not
  * replace a shooting menu,change a custom key,or reset existing entries. */
 #include "native_menu_entry.h"
-static const u32 target_menu[3]={0x118,0x119,0x11a}; /* native zero-based menu IDs */
+/* My Menu stores logical menu indices. Native map(index) returns the
+ * registered descriptor ID,not the enum-value row IDs925..949. */
+static const u32 target_menu[3]={0x119,0x11a,0x11b};
 static int fail(struct pc_menu_entry_report *r,int error){r->phase=PC_MENU_REVIEW;r->status=error;return error;}
 static int read_all(const struct pc_menu_entry_api *a,u32 *out){
     if(!a||!a->get||!a->map)return -22;

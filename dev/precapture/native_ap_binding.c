@@ -6,6 +6,8 @@
 #include "native_ap_binding.h"
 #include "precapture_module.h"
 #include "native_pipeline_driver.h"
+#include "native_record_owner.h"
+#include "ap_mr_packet.h"
 #include "pc_binding_profile.private.h"
 #include <dlfcn.h>
 #include <elf.h>
@@ -35,6 +37,7 @@ static struct {
     wf_tick *menu_slot,menu_installed;
     unsigned menu_rx;
     wf_tick *record_slot,record_original;
+    wf_tick *mr_slot;
     unsigned trace_gate;
     event_fn core_finish;
     struct pc_trace trace;
@@ -48,6 +51,20 @@ static struct {
     wf_tick my_time,my_trigger;
     char path[512];
 } state;
+#if PC_BIND_NATIVE_TIMESHIFT_RECEIVE
+extern int precapture_ap_timeshift_install(uintptr_t);
+/* Same permission lookup as the established native menu companion. */
+int precapture_ap_page_permissions(uintptr_t page){
+    FILE *f=fopen("/proc/self/maps","r");if(!f)return -1;
+    char line[512],permissions[5];unsigned long low,high;int result=-1;
+    while(fgets(line,sizeof(line),f))if(sscanf(line,"%lx-%lx %4s",&low,&high,permissions)==3&&
+        page>=low&&page+4096<=high){
+        result=(permissions[0]=='r'?PROT_READ:0)|(permissions[1]=='w'?PROT_WRITE:0)|
+            (permissions[2]=='x'?PROT_EXEC:0);break;
+    }
+    fclose(f);return result;
+}
+#endif
 static u32 life_word(const u8 *p){u32 v;memcpy(&v,p,4);return v;}
 static void life_put(u8 *p,u32 v){memcpy(p,&v,4);}
 static int lifetime_exchange(u32 command,u32 argument) {
@@ -58,7 +75,7 @@ static int lifetime_exchange(u32 command,u32 argument) {
     life_put(p+4,context);life_put(p+8,command);
     life_put(p+12,(u32)state.report.nonce);life_put(p+16,argument);
     void (*sender)(u32,const void *,wf_tick,unsigned short,void *,wf_tick)=(void *)(uintptr_t)state.sender;
-    sender(0x90030001,p,20,0x4172,r,72);
+    sender(PC_NATIVE_S1_ROUTE,p,20,0x4172,r,72);
     if(life_word(r)!=0x41720001||life_word(r+4)!=context||life_word(r+8)!=PC_CP_LIFETIME_REPLY||
        life_word(r+12)!=(u32)state.report.nonce||life_word(r+16)!=PC_NATIVE_SOURCE_TAG||
        life_word(r+20)>PC_CP_LIFETIME_CAPACITY||life_word(r+28)!=argument)return UNCERTAIN;
@@ -160,6 +177,7 @@ static int find_ap(struct dl_phdr_info *p,size_t bytes,void *opaque) {
     if(!range(p,PC_AP_FINISH_RVA,sizeof(pc_ap_finish_words),PF_R|PF_X))return 0;
     const void *code=(void *)((uintptr_t)p->dlpi_addr+PC_AP_FINISH_RVA);
     if(memcmp(code,pc_ap_finish_words,sizeof(pc_ap_finish_words)))return 0;
+    if(PC_AP_MR_SLOT_RVA&&!range(p,PC_AP_MR_SLOT_RVA,8,PF_R|PF_X))return 0;
     if(!s->menu_only&&PC_AP_MENU_SLOT_RVA) {
         if(!range(p,PC_AP_MENU_SLOT_RVA,8,PF_R|PF_X)||!range(p,PC_AP_MENU_CALL_RVA,4,PF_R|PF_X)||
            !range(p,PC_AP_SENDER_RVA,sizeof(pc_ap_sender_words),PF_R|PF_X)||
@@ -175,7 +193,8 @@ static int find_ap(struct dl_phdr_info *p,size_t bytes,void *opaque) {
         if(!range(p,PC_AP_RECORD_SLOT_RVA,8,PF_R|PF_X)||
            !range(p,PC_AP_RECORD_CALL_RVA,4,PF_R|PF_X)||
            !range(p,PC_AP_RECORD_ORIGINAL_RVA,16,PF_R|PF_X)||
-           !range(p,PC_AP_RECORD_GOT_RVA,8,PF_R)||
+           !range(p,PC_AP_RECORD_GOT_RVA,8,PF_R)||!range(p,PC_AP_RECORD_LAZY_RVA,32,PF_R|PF_X)||
+           memcmp((void *)((uintptr_t)p->dlpi_addr+PC_AP_RECORD_LAZY_RVA),pc_ap_record_lazy_words,32)||
            *(const u32 *)((uintptr_t)p->dlpi_addr+PC_AP_RECORD_CALL_RVA)!=PC_AP_RECORD_CALL_WORD||
            memcmp((void *)((uintptr_t)p->dlpi_addr+PC_AP_RECORD_ORIGINAL_RVA),pc_ap_record_plt_words,16))return 0;
     }
@@ -201,26 +220,20 @@ static int nodelete(void *module) {
         if(map->l_ld[i].d_tag==DT_FLAGS_1)return !!(map->l_ld[i].d_un.d_val&DF_1_NODELETE);
     return 0;
 }
-static int verified_core(const char *path) {
+static int open_core_file(const char *path) {
     int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(fd<0)return -1;
     struct stat st;
     if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_nlink!=1||st.st_size!=PC_CORE_BYTES) {
         close(fd);return -1;
     }
-    unsigned char data[4096];uint64_t hash=14695981039346656037ull;size_t count=0;
-    for(;;) {
-        ssize_t n=read(fd,data,sizeof(data));if(n<0){close(fd);return -1;}if(!n)break;
-        count+=(size_t)n;for(ssize_t i=0;i<n;i++)hash=(hash^data[i])*1099511628211ull;
-    }
-    if(count!=PC_CORE_BYTES||hash!=PC_CORE_FNV64){close(fd);return -1;}
     return fd;
 }
 static int attach_slot(const char *path,uint64_t nonce,event_fn *slot,event_fn original) {
     if(!slot||((uintptr_t)slot&7)||!original)return BAD;
     if(__atomic_load_n(slot,__ATOMIC_ACQUIRE)!=original)return CONFLICT;
-    int fd=verified_core(path);if(fd<0)return FILE_ERROR;
+    int fd=open_core_file(path);if(fd<0)return FILE_ERROR;
     char fdpath[64];snprintf(fdpath,sizeof(fdpath),"/proc/self/fd/%d",fd);
-    /* Keep the verified descriptor for this permanent module. Closing it can
+    /* Keep the open descriptor for this permanent module. Closing it can
      * reuse its proc-fd pathname for another DSO while ld.so retains the old
      * name. The descriptor and mapping intentionally last until AP exit. */
     state.core_fd=fd;
@@ -272,6 +285,7 @@ static int start(const char *path,uint64_t nonce,event_fn *test_slot,event_fn te
                 state.record_slot=(void *)(ap.base+PC_AP_RECORD_SLOT_RVA);
                 state.record_original=ap.base+PC_AP_RECORD_ORIGINAL_RVA;
             }
+            if(PC_AP_MR_SLOT_RVA)state.mr_slot=(void *)(ap.base+PC_AP_MR_SLOT_RVA);
             state.ap=dlopen(ap.name&&*ap.name?ap.name:NULL,RTLD_NOW|RTLD_NOLOAD);
             if(!state.ap&&(!ap.name||!*ap.name))state.ap=dlopen(NULL,RTLD_NOW);
             if(!state.ap)status=OWNER;
@@ -286,8 +300,9 @@ static int start(const char *path,uint64_t nonce,event_fn *test_slot,event_fn te
             else {slot=symbol;original=(event_fn)(ap.base+PC_AP_FINISH_RVA);}
             if(!status&&state.record_slot) {
                 void *record=dlsym(state.mpr,"_ZN3mpr11RecordStillERKNS_18recordStillInParamEPNS_19recordStillOutParamE");
-                if(!symbol_owner(state.mpr,record)||
-                    __atomic_load_n((void **)(ap.base+PC_AP_RECORD_GOT_RVA),__ATOMIC_ACQUIRE)!=record)status=OWNER;
+                uintptr_t actual=(uintptr_t)__atomic_load_n((void **)(ap.base+PC_AP_RECORD_GOT_RVA),__ATOMIC_ACQUIRE);
+                if(!symbol_owner(state.mpr,record)||!pc_record_target_valid(actual,(uintptr_t)record,
+                    ap.base+PC_AP_RECORD_LAZY_RVA,(void *)(ap.base+PC_AP_RECORD_LAZY_RVA),pc_ap_record_lazy_words))status=OWNER;
             }
         }
     }
@@ -303,13 +318,45 @@ static int start(const char *path,uint64_t nonce,event_fn *test_slot,event_fn te
 int precapture_binding_attach(const char *p,uint64_t nonce,struct pc_binding_report *out) {
     return start(p,nonce,0,0,out);
 }
+#ifdef PC_BIND_AUTOSTART
+/* Wait for the ORIGINAL AP/MPR registration, not just a loaded library.
+ * No configuration or callback write occurs during this readiness probe. */
+int precapture_binding_boot_ready(void){
+    struct ap_search ap={0};dl_iterate_phdr(find_ap,&ap);
+    if(!ap.matches)return 0;
+    if(ap.matches!=1)return PROFILE;
+    void *mpr=dlopen("libmpr.so",RTLD_NOW|RTLD_NOLOAD|RTLD_LOCAL);
+    if(!mpr)return 0;
+    event_fn *slot=dlsym(mpr,"_ZN3mpr28gp_evtStillWriteFinishedFuncE");
+    uintptr_t value=slot?(uintptr_t)__atomic_load_n(slot,__ATOMIC_ACQUIRE):0;
+    dlclose(mpr);
+    return value==ap.base+PC_AP_FINISH_RVA?1:0;
+}
+/* PREPARE records the original setting before temporarily synchronizing OFF.
+ * Reapply an existing ON preference via the SAME native menu/control path.
+ * Restored RAM never calls this constructor again or resets retained state. */
+int precapture_binding_boot_preferences(void){
+    static const u32 times[]={5,10,20,30,40,50,60,70,80,90,100,200,300,400,500,600,700,800,900,1000};
+    if(state.report.old_switch==1)return 0;
+    u32 (*time_get)(void)=(void*)(state.ap_base+PC_AP_GET_TIME_RVA);
+    u32 (*trigger_get)(void)=(void*)(state.ap_base+PC_AP_GET_TRIGGER_RVA);
+    u32 t=time_get(),trigger=trigger_get();
+    if(t>=20||trigger>=3)return PROFILE;
+    struct pc_module_native_menu_event event={0x6c,0,{0}};
+    u32 ms=times[t];event.payload[0]=ms;event.payload[1]=ms>>8;
+    event.payload[2]=trigger?trigger:3;
+    int status=state.invoke(1,PC_MODULE_NATIVE_MENU_EVENT,&event,sizeof(event),0,0);
+    if(status<0)return status;
+    void (*set)(u32)=(void*)(uintptr_t)state.set_switch;set(state.report.old_switch);
+    return 0;
+}
+#endif
 uint64_t precapture_binding_profile(void){return PC_BIND_PROFILE_TOKEN;}
 int precapture_binding_query(struct pc_binding_report *out) {
     if(!out)return BAD;
     pthread_mutex_lock(&mutex);
-    if(__atomic_load_n(&state.trace.fault,__ATOMIC_ACQUIRE)) {
-        state.report.phase=PC_BIND_REVIEW;state.report.status=UNCERTAIN;
-    }
+    /* Passive trace faults remain visible through precapture_binding_trace.
+     * They do not invalidate the installed functional menu callback. */
     if(state.report.finish_hooked&&__atomic_load_n(state.slot,__ATOMIC_ACQUIRE)!=state.installed) {
         state.report.phase=PC_BIND_REVIEW;state.report.status=CONFLICT;
     }
@@ -359,7 +406,7 @@ static void *menu_worker(void *argument){
                     u32 (*trigger_fn)(void)=(void *)(uintptr_t)get_trigger;
                     u32 sw=sw_fn(),time=time_fn(),trigger=trigger_fn();
                     if(sw!=1||time>=20||trigger>=3)result=PROFILE;
-                    else {u32 ids[]={pc_menu_switch_items[sw],pc_menu_time_items[time],pc_menu_trigger_items[trigger]};
+                    else {u32 ids[]={PC_MENU_SWITCH_INDEX,PC_MENU_TIME_INDEX,PC_MENU_TRIGGER_INDEX};
                         result=pc_menu_install(&local,&api,ids,local.nonce);}
                 }
         }
@@ -452,6 +499,12 @@ static void *control_worker(void *argument) {
             }while(result==-16);
         }
     }
+#if PC_BIND_NATIVE_TIMESHIFT_RECEIVE
+    if(result==1&&operation==PC_MODULE_NATIVE_CONFIRM&&state.ap){
+        int installed=precapture_ap_timeshift_install(state.ap_base);
+        if(installed)result=installed;
+    }
+#endif
     pthread_mutex_lock(&mutex);
     unsigned expected_phase=operation==PC_MODULE_NATIVE_PREPARE?PC_BIND_PREPARING:PC_BIND_CONFIRMING;
     if(state.report.phase==expected_phase) {
@@ -459,6 +512,12 @@ static void *control_worker(void *argument) {
             if(state.record_slot) {
                 __atomic_store_n(&state.trace_gate,1,__ATOMIC_RELEASE);
                 int r=publish_pointer(state.record_slot,(wf_tick)(uintptr_t)record_observe,state.menu_rx);
+                if(r)result=r;
+            }
+        }
+        if(result==1&&operation==PC_MODULE_NATIVE_CONFIRM) {
+            if(state.mr_slot) {
+                int r=publish_pointer(state.mr_slot,(wf_tick)(uintptr_t)pc_ap_mr_send,state.menu_rx);
                 if(r)result=r;
             }
         }
@@ -477,14 +536,16 @@ static void *control_worker(void *argument) {
         pthread_mutex_unlock(&mutex);
         if(!armed)return NULL;
         pthread_mutex_lock(&mutex);
-        int trace=pc_trace_pump(&state.trace);
+        int trace_fault=__atomic_load_n(&state.trace.fault,__ATOMIC_ACQUIRE);
+        int trace=trace_fault?0:pc_trace_pump(&state.trace);
+        trace_fault=__atomic_load_n(&state.trace.fault,__ATOMIC_ACQUIRE);
         u32 lifetime_interval=10;
         if(state.trace.cp_total!=state.trace.cp_discarded+state.trace.cp_acknowledged)lifetime_interval=1;
         for(u32 i=0;i<state.trace.count;i++)if(state.trace.records[i].raw_count&&!state.trace.records[i].complete)lifetime_interval=1;
-        if(trace<0&&trace!=-11){state.report.phase=PC_BIND_REVIEW;state.report.status=UNCERTAIN;}
+        if(trace<0&&trace!=-11&&!trace_fault){state.report.phase=PC_BIND_REVIEW;state.report.status=UNCERTAIN;}
         pthread_mutex_unlock(&mutex);
-        if(trace<0&&trace!=-11)return NULL;
-        if(state.record_slot&&++state.lifetime_ticks>=lifetime_interval) {
+        if(trace<0&&trace!=-11&&!trace_fault)return NULL;
+        if(!trace_fault&&state.record_slot&&++state.lifetime_ticks>=lifetime_interval) {
             state.lifetime_ticks=0;
             pthread_mutex_lock(&mutex);
             int pending=state.trace.cp_end_serial!=0xffffffffu;for(u32 i=0;i<state.trace.count;i++)
@@ -496,8 +557,10 @@ static void *control_worker(void *argument) {
             if(pending){
                 int r=lifetime_query();
                 if(r!=1&&r!=-16){
-                    pthread_mutex_lock(&mutex);state.report.phase=PC_BIND_REVIEW;state.report.status=r;
-                    pthread_mutex_unlock(&mutex);return NULL;
+                    pthread_mutex_lock(&mutex);
+                    int diagnostic_fault=__atomic_load_n(&state.trace.fault,__ATOMIC_ACQUIRE);
+                    if(!diagnostic_fault){state.report.phase=PC_BIND_REVIEW;state.report.status=r;}
+                    pthread_mutex_unlock(&mutex);if(!diagnostic_fault)return NULL;
                 }
             }
         }

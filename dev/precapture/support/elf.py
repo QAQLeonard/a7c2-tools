@@ -55,7 +55,7 @@ def codegen_flags(arch):
     common = ["-fno-vectorize", "-fno-slp-vectorize"]
     return common + (
         ["-mcpu=cortex_a9-neon-vfp2-vfp3-d32-fpregs"]
-        if arch == "thumb"
+        if arch in ("thumb", "arm")
         # Zig0.13 appends its target features after Clang's general-regs
         # switch. Explicitly remove FP/NEON from that target too; otherwise
         # aggregate copies can still lower to ldr/str q registers.
@@ -63,19 +63,22 @@ def codegen_flags(arch):
     )
 
 
-def check_integer_isa(elf, arch):
+def check_integer_isa(elf, arch, *, thumb_functions=()):
     """Validate code mapping symbols, excluding embedded data/literal pools."""
-    from capstone import Cs, CS_ARCH_ARM, CS_ARCH_ARM64, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
+    from capstone import Cs, CS_ARCH_ARM, CS_ARCH_ARM64, CS_MODE_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
 
     md = (
         Cs(CS_ARCH_ARM, CS_MODE_THUMB)
         if arch == "thumb"
-        else Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
+        else Cs(CS_ARCH_ARM, CS_MODE_ARM) if arch == "arm" else Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
     )
     mappings = {}
     table = elf.get_section_by_name(".symtab")
     if table is None:
         raise ValueError("Research ELF must retain symbols for ISA verification")
+    thumb_ranges=[(sym['st_value']&~1,(sym['st_value']&~1)+sym['st_size'])
+                  for sym in table.iter_symbols() if sym.name in thumb_functions
+                  and sym['st_info']['type']=='STT_FUNC' and sym['st_value']&1]
     for sym in table.iter_symbols():
         if sym.name.startswith(("$t", "$a", "$x", "$d")) and isinstance(sym["st_shndx"], int):
             section = elf.get_section(sym["st_shndx"])
@@ -92,14 +95,17 @@ def check_integer_isa(elf, arch):
         for (start, kind), (end, _) in zip(points, points[1:]):
             if kind == "d" or start == end:
                 continue
-            if kind != ("t" if arch == "thumb" else "x"):
+            native_thumb=(arch=='arm' and kind=='t' and
+                          any(lo<=start and end<=hi for lo,hi in thumb_ranges))
+            if kind != {"thumb":"t","arm":"a","aarch64":"x"}[arch] and not native_thumb:
                 raise ValueError("Unexpected code ISA in generated ELF")
             part = raw[start - base : end - base]
-            decoded = list(md.disasm(part, start))
+            decoder=Cs(CS_ARCH_ARM,CS_MODE_THUMB) if native_thumb else md
+            decoded = list(decoder.disasm(part, start))
             if sum(i.size for i in decoded) != len(part):
                 raise ValueError("Undecodable generated code")
             for ins in decoded:
-                if (arch == "thumb" and ins.mnemonic.startswith("v")) or (
+                if (arch in ("thumb", "arm") and ins.mnemonic.startswith("v")) or (
                     arch == "aarch64" and re.search(r"\b[vsdqhb][0-9]+\b", ins.op_str)
                 ):
                     raise ValueError("FP/SIMD dependency in integer-only research ELF")
@@ -107,13 +113,13 @@ def check_integer_isa(elf, arch):
     return instructions
 
 
-def image_loader(path, arch, wanted=("encode_setting", "encode_shooting"), *, cpu_model=None, emulator=None):
+def image_loader(path, arch, wanted=("encode_setting", "encode_shooting"), *, cpu_model=None, emulator=None, bias=0):
     from unicorn import Uc, UC_ARCH_ARM64, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_THUMB
 
     if emulator is not None and cpu_model is not None:
         raise ValueError('Configure a composed CPU model before loading either image')
     u = emulator if emulator is not None else (
-        Uc(UC_ARCH_ARM64, UC_MODE_ARM) if arch == "aarch64" else Uc(UC_ARCH_ARM, UC_MODE_THUMB))
+        Uc(UC_ARCH_ARM64, UC_MODE_ARM) if arch == "aarch64" else Uc(UC_ARCH_ARM, UC_MODE_ARM if arch == "arm" else UC_MODE_THUMB))
     if cpu_model is not None:
         u.ctl_set_cpu_model(cpu_model)
     symbols = {}
@@ -131,22 +137,22 @@ def image_loader(path, arch, wanted=("encode_setting", "encode_shooting"), *, cp
         for seg in elf.iter_segments():
             if seg["p_type"] != "PT_LOAD" or not seg["p_memsz"]:
                 continue
-            start = seg["p_vaddr"] & ~4095
-            end = (seg["p_vaddr"] + seg["p_memsz"] + 4095) & ~4095
+            start = (bias + seg["p_vaddr"]) & ~4095
+            end = (bias + seg["p_vaddr"] + seg["p_memsz"] + 4095) & ~4095
             for page in range(start, end, 4096):
                 if page not in pages:
                     if any(a<=page<=b for a,b,_ in u.mem_regions()):
                         raise ValueError('Generated component overlaps existing image storage')
                     u.mem_map(page, 4096)
                     pages.add(page)
-            u.mem_write(seg["p_vaddr"], seg.data())
+            u.mem_write(bias + seg["p_vaddr"], seg.data())
         for sym in elf.get_section_by_name(".symtab").iter_symbols():
             if sym.name in wanted:
                 assert sym["st_info"]["type"] == "STT_FUNC"
                 assert bool(sym["st_value"] & 1) == (
                     arch == "thumb"
                 ), "ELF function ISA does not match requested architecture"
-                symbols[sym.name] = sym["st_value"]
+                symbols[sym.name] = bias + sym["st_value"]
     assert set(symbols) == set(wanted)
     for address, size in [(MEM, 0x1000), (STOP, 0x1000), (STACK, 0x4000)]:
         regions=list(u.mem_regions())

@@ -4,7 +4,7 @@ The actual AP loader must still be verified. NODELETE prevents ordinary dlclose
 from releasing callbacks/state,including after an uncertain transaction. It is
 not a boot hook,menu registration,CP bridge or complete pre-capture candidate.
 """
-import argparse,hashlib,json
+import argparse,json
 from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from support.build import compile_shared
@@ -49,12 +49,12 @@ def build(zig,output):
             'writer_receipt.h','capture_workflow.h','cp_control_state.h','menu_event_queue.h',
             'receipt_event_queue.h','bounded_event_queue.inc','native_pipeline_driver.h','precapture_query_wire.h')]
         report=dict(schema='OFFLINE_PROCESS_LIFETIME_PRECAPTURE_MODULE/1',camera_IO=False,
-            module_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),file_bytes=target.stat().st_size,
+            file_bytes=target.stat().st_size,
             state_bytes=storage['st_size'],state_RVA=hex(storage['st_value']),
             own_ELF_BSS=True,required_loader_flags=['DF_1_NODELETE'],
             constructor_or_native_hooks=False,external_dependencies=[],segments=loads,
             integer_instructions=integer,physical_loader_verified=False,
-            sources={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs})
+            sources={p.name:p.stat().st_size for p in inputs})
     (output/'module.private.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     return target,report
 

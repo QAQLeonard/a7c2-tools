@@ -1,11 +1,24 @@
 """Host transaction guards;synthetic filesystem/receipts,no camera access."""
 import json,struct,tempfile,unittest,zlib
 from pathlib import Path
-from support.joint_host import backups,decode_program,decode_sdk,decode_snapshot,rebase
+from support.joint_host import backups,decode_program,decode_sdk,decode_snapshot,rebase,ProgramTransactionError
 from support.joint_host import sha
-from joint_deployment import install
+from joint_deployment import install,load,main
+from unittest.mock import patch
 
 class Host(unittest.TestCase):
+    def test_retired_candidate_stops_before_manifest_or_device_access(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/'retired.private.json').write_text('{}')
+            with self.assertRaisesRegex(ValueError,'Retired'):
+                load(None,p,None)
+            with self.assertRaisesRegex(ValueError,'Retired'):
+                install(None,p,True)
+            for command in ('load','install','status'):
+                argv=['joint_deployment.py',command,'--package',str(p),'--zig','unused']
+                with patch('sys.argv',argv),patch('joint_deployment.Device') as device,patch('joint_deployment.verify_package') as verify:
+                    with self.assertRaisesRegex(ValueError,'Retired'):main()
+                    device.assert_not_called();verify.assert_not_called()
     def test_rebase_preserves_later_unrelated_edits_and_exact_inverse(self):
         old=[b'AAoriginalZZ-later-voice',b'BBotherCC'];w=[(0,0,2,b'original',b'precapt!')]
         new=rebase(old,w);self.assertEqual(new[0],b'AAprecapt!ZZ-later-voice')
@@ -31,6 +44,16 @@ class Host(unittest.TestCase):
         self.assertFalse(decode_snapshot(raw,7)['binding_loaded'])
         with self.assertRaises(ValueError):decode_snapshot(raw,8)
         with self.assertRaises(ValueError):decode_sdk(bytes(7824),7,1)
+    def test_mount_report_and_known_zero_write_refusal(self):
+        prefix=struct.pack('<8sIIQ6I3q6Q32s',b'PCPAIR02',2,184,7,1,6,4,4,3,0,0,519,0,1,2,3,4,8192,8192,bytes(32))
+        raw=prefix+struct.pack('<qq4I',0,0,1,1,0,0)
+        self.assertEqual(decode_program(raw,7,1,4)['usr_initial_ro'],1)
+        failed=bytearray(raw);struct.pack_into('<I',failed,28,2);struct.pack_into('<II',failed,32,0,0);struct.pack_into('<q',failed,48,-30)
+        with self.assertRaises(ProgramTransactionError) as error:decode_program(bytes(failed),7,1,4)
+        self.assertTrue(error.exception.no_program_write)
+        struct.pack_into('<q',failed,160,-5)
+        with self.assertRaises(ProgramTransactionError) as error:decode_program(bytes(failed),7,1,4)
+        self.assertFalse(error.exception.no_program_write)
     def test_trace_export_keeps_real_file_and_cp_fields_after_ABI_change(self):
         raw=bytearray(8344);struct.pack_into('<8sIIQiI',raw,0,b'PCBOOT04',4,5,7,1,1)
         struct.pack_into('<4IiIQ4I',raw,32,1,6,1,1,0,0,7,1,1,1,0)

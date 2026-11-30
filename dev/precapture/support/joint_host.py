@@ -10,6 +10,9 @@ from elftools.elf.elffile import ELFFile
 ROOT=Path(__file__).resolve().parents[3]
 PROGRAMS=('/cp/cpapp-b.bin','/usr/lib/appFw.so')
 SDK_BYTES=8344
+class ProgramTransactionError(ValueError):
+    def __init__(self,report,no_program_write=False):
+        super().__init__('Program transaction refused: '+str(report));self.report=report;self.no_program_write=no_program_write
 def sha(blob):return hashlib.sha256(blob).hexdigest()
 def save(path,data):
     path=Path(path)
@@ -28,15 +31,28 @@ def decode_snapshot(raw,nonce):
     if str(uuid.UUID(boot))!=boot or bound>3:raise ValueError('Invalid native snapshot')
     return dict(boot_id=boot,AP_pid=pid,binding_loaded=bool(bound),resident_flags=bound)
 def decode_program(raw,nonce,operation,windows):
-    if len(raw)!=152:raise ValueError('Incomplete program receipt;retain unknown outcome')
-    values=struct.unpack('<8sIIQ6I3q6Q32s',raw)
+    if len(raw) not in (152,184,224):raise ValueError('Incomplete program receipt;retain unknown outcome')
+    values=struct.unpack_from('<8sIIQ6I3q6Q32s',raw)
     magic,abi,size,actual=values[:4]
     op,phase,attempts,completed,closed,unknown=values[4:10]
     status,pid,euid=values[10:13];reserved=values[-1]
-    if (magic,abi,size,actual,op)!=(b'PCPAIR01',1,152,nonce,operation) or any(reserved):raise ValueError('Program receipt identity mismatch')
+    expected=(b'PCPAIR03',3,224,nonce,operation) if len(raw)==224 else (b'PCPAIR02',2,184,nonce,operation) if len(raw)==184 else (b'PCPAIR01',1,152,nonce,operation)
+    if (magic,abi,size,actual,op)!=expected or any(reserved):raise ValueError('Program receipt identity mismatch')
+    extra={}
+    if abi>=2:
+        remount,readonly,initial,restore,failed,reserved_ext=struct.unpack_from('<qq4I',raw,152)
+        if reserved_ext or initial not in (0,1,0xffffffff) or restore>1 or failed>2:raise ValueError('Invalid mount receipt')
+        extra=dict(remount_status=remount,readonly_status=readonly,usr_initial_ro=initial,restore_required=restore,failed_file=failed)
+    if abi==3 and any(raw[184:224]):
+        boot=raw[184:224]
+        if boot[36:]!=b'\n\0\0\0' or str(uuid.UUID(boot[:36].decode('ascii')))!=boot[:36].decode('ascii'):raise ValueError('Invalid latched boot receipt')
+        extra['actual_boot']=boot[:36].decode('ascii')
     if status or euid or pid<=0 or phase!=6 or closed!=3 or unknown or completed!=(windows if operation else 0):
-        raise ValueError('Program transaction not terminal-success;no inverse or replay')
-    return dict(operation=op,phase=phase,attempts=attempts,completed=completed,pid=pid)
+        report=dict(operation=op,phase=phase,attempts=attempts,completed=completed,closed=closed,unknown=unknown,status=status,**extra)
+        raise ProgramTransactionError(report,not attempts and not completed and closed==3 and not unknown and not extra.get('readonly_status'))
+    if abi>=2 and (remount or readonly or initial==0xffffffff or failed):raise ValueError('Mount transition did not qualify')
+    if abi==3 and 'actual_boot' not in extra:raise ValueError('Successful writer omitted actual boot')
+    return dict(operation=op,phase=phase,attempts=attempts,completed=completed,pid=pid,**extra)
 def decode_sdk(raw,nonce,operation):
     if len(raw)!=SDK_BYTES:raise ValueError('Incomplete SDK receipt;no replay')
     magic,abi,op,actual,status,called=struct.unpack_from('<8sIIQiI',raw)

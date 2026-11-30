@@ -4,13 +4,16 @@
  * wire input must never be used as a pointer. No OS operation is issued.
  */
 #include "cp_backend.h"
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+#include "cp_precapture_native_bridge.h"
+#endif
 typedef __UINTPTR_TYPE__ uptr;
 
 static u32 value(const u8 *p) {
     return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
 }
 
-int precapture_target_bind_owner(struct precapture_owner_view *out,
+int precapture_target_validate_owner(struct precapture_owner_view *out,
     const u8 *manager, const u8 *master, void *message_owner) {
     uptr at = (uptr)manager, output = (uptr)out, root;
     const u8 *controller, *context;
@@ -27,7 +30,14 @@ int precapture_target_bind_owner(struct precapture_owner_view *out,
         return -95;
     controller = (const u8 *)(root + 0xdc);
     context = (const u8 *)(root + 0x108);
-    if (value(controller) != 0xe77b40u || value(controller + 4) != root + 0x398 ||
+    u32 controller_vtable=value(controller);
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    extern u32 precapture_feature_controller_vtable(void);
+    int known_controller=controller_vtable==0xe77b40u||controller_vtable==precapture_feature_controller_vtable();
+#else
+    int known_controller=controller_vtable==0xe77b40u;
+#endif
+    if (!known_controller || value(controller + 4) != root + 0x398 ||
         value(controller + 8) != root + 0x34 || value(controller + 12) != (uptr)context ||
         value(controller + 0x1c) != root + 0xac || value(context) != 0xe77f08u)
         return -95;
@@ -37,4 +47,14 @@ int precapture_target_bind_owner(struct precapture_owner_view *out,
     out->deferred_ring = (void *)(root + 0x398);
     out->message_owner = message_owner;
     return 1;
+}
+int precapture_target_bind_owner(struct precapture_owner_view *out,
+    const u8 *manager,const u8 *master,void *message_owner){
+#ifdef PRECAPTURE_DYNAMIC_RUNTIME
+    (void)manager;(void)master;(void)message_owner;
+    *out=precapture_feature_bridge()->owner;
+    return 1;
+#else
+    return precapture_target_validate_owner(out,manager,master,message_owner);
+#endif
 }
