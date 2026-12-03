@@ -9,21 +9,27 @@ MAGIC=b'uxd\x07\0\0\0\0'
 
 
 def inspect(source,group):
-    if source[:8]!=MAGIC:raise ValueError('Unsupported image-bank header')
+    if len(source)<16 or source[:8]!=MAGIC:raise ValueError('Unsupported image-bank header')
     version,actual,descriptor=struct.unpack_from('<HHI',source,8)
     count=descriptor&8191
     if version!=8 or actual!=group or descriptor!=count|(((count+1)&~1)<<12):
         raise ValueError('Unsupported image-bank layout')
     base=16+((descriptor>>11)&0x7ffc)
+    if base>len(source) or 16+2*count>len(source):
+        raise ValueError('Truncated image-bank index')
     records={};unused=[]
     for index in range(count):
         pointer=struct.unpack_from('<H',source,16+2*index)[0]
         if pointer==65535:
             unused.append(index);continue
         at=base+4*pointer
+        if at<base or at+12>len(source):
+            raise ValueError('Image record outside bank')
         rid,flags,width,height=struct.unpack_from('<IIHH',source,at)
         if rid!=0x1a000000+group*8192+index:raise ValueError('Image index differs from record ID')
         field=32 if flags&0x08000000 else 12
+        if at+field+8>len(source):
+            raise ValueError('Image record outside bank')
         size,offset=struct.unpack_from('<II',source,at+field)
         start=at+4+offset
         if not base<=at<at+field+8<=start<=start+size<=len(source):
@@ -50,7 +56,7 @@ def add(source,group,images):
     record_sizes=[20+len(option) for option in options]
     starts=[];needed=0
     for size in record_sizes:starts.append(needed);needed+=size
-    metadata_end=max(row['at']+row['field']+8 for row in records.values())
+    metadata_end=max((row['at']+row['field']+8 for row in records.values()),default=base)
     donors=[]
     ordered=sorted(records.items(),key=lambda item:item[1]['start'])
     for index,row in ordered:
@@ -106,7 +112,9 @@ def apply(source,plan,*,reverse=False):
     if len(source)!=(target_size if reverse else original_size):raise ValueError('Image-bank size differs')
     old_key,new_key=('after_hex','before_hex') if reverse else ('before_hex','after_hex')
     for row in plan['windows']:
-        before=bytes.fromhex(row[old_key]);at=row['offset']
+        before=bytes.fromhex(row[old_key]);after=bytes.fromhex(row[new_key]);at=row['offset']
+        if len(before)!=len(after) or at<0 or at+len(before)>len(source):
+            raise ValueError('Image-bank edit range outside bank')
         if source[at:at+len(before)]!=before:raise ValueError('Image-bank edit bytes differ')
     target=bytearray(source)
     if not reverse:target.extend(bytes.fromhex(plan['append_hex']))

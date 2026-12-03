@@ -27,10 +27,14 @@ def read_json(path):return json.loads(Path(path).read_text(encoding='utf-8'))
 def save_json(path,data):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     temp=path.with_suffix(path.suffix+'.tmp')
-    with temp.open('w',encoding='utf-8') as f:
-        json.dump(data,f,ensure_ascii=False,indent=2);f.flush()
-        __import__('os').fsync(f.fileno())
-    temp.replace(path)
+    try:
+        with temp.open('w',encoding='utf-8') as f:
+            json.dump(data,f,ensure_ascii=False,indent=2);f.flush()
+            __import__('os').fsync(f.fileno())
+        temp.replace(path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 def assets():
     manifest=read_json(BASE/'assets/manifest.json')
@@ -44,6 +48,7 @@ def backup_records(raw):
     from pmca.backup import BackupFile
     result=[]
     for m in re.finditer(b'BK4\0',raw):
+        if m.start()<12:continue
         try:b=BackupFile(io.BytesIO(raw[m.start()-12:]))
         except Exception:continue
         result.append(dict(b.listProperties()))

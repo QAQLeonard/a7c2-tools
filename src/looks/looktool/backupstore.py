@@ -15,15 +15,19 @@ def sha(raw):return hashlib.sha256(raw).hexdigest()
 def write_json(path,value):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.new')
-    with temporary.open('x',encoding='utf-8',newline='\n') as stream:
-        json.dump(value,stream,sort_keys=True,separators=(',',':'));stream.write('\n');stream.flush();os.fsync(stream.fileno())
-    for attempt in range(6):
-        try:
-            os.replace(temporary,path)
-            return
-        except PermissionError:
-            if attempt==5:raise
-            time.sleep(.05*2**attempt)
+    try:
+        with temporary.open('x',encoding='utf-8',newline='\n') as stream:
+            json.dump(value,stream,sort_keys=True,separators=(',',':'));stream.write('\n');stream.flush();os.fsync(stream.fileno())
+        for attempt in range(6):
+            try:
+                os.replace(temporary,path)
+                return
+            except PermissionError:
+                if attempt==5:raise
+                time.sleep(.05*2**attempt)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 def body_key(identity):
     serial=identity.get('usb_serial_sha256') or identity.get('serial_sha256')
@@ -55,8 +59,12 @@ class Store:
             return digest
         path.parent.mkdir(parents=True,exist_ok=True);packed=zlib.compress(raw,9)
         temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.new')
-        with temporary.open('xb') as stream:stream.write(packed);stream.flush();os.fsync(stream.fileno())
-        os.replace(temporary,path)
+        try:
+            with temporary.open('xb') as stream:stream.write(packed);stream.flush();os.fsync(stream.fileno())
+            os.replace(temporary,path)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
         if self._read(digest,len(raw))!=raw:raise ValueError('Backup object write verification failed')
         self.new_bytes+=len(packed);self.new_objects+=1
         return digest

@@ -17,8 +17,14 @@ static int equal(const u8*a,const u8*b,u32 n) {
     for(u32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;
 }
 static i64 get(i64 fd,u64 at,void*out,u32 n) {
-    i64 r=sc(67,fd,(i64)out,n,report.base+at,0,0);
-    return r==(i64)n?0:(r<0?r:-5);
+    u32 done=0,retries=0;
+    while(done<n) {
+        i64 r=sc(67,fd,(i64)((u8*)out+done),n-done,report.base+at+done,0,0);
+        if(r==-4&&retries++<3)continue;
+        if(r<=0||(u64)r>n-done)return r<0?r:-5;
+        done+=(u32)r;
+    }
+    return 0;
 }
 __attribute__((visibility("default"))) void _init(void) {
     sound_base_init();
@@ -28,7 +34,7 @@ __attribute__((visibility("default"))) void _init(void) {
     if(!sound.status&&(report.index!=16||report.euid))sound.status=-22;
     i64 fd=-1;
     if(!sound.status) {
-        fd=op("/proc/self/mem",0);if(fd<0)sound.status=fd;
+        fd=op("/proc/self/mem",0x80000);if(fd<0)sound.status=fd;
     }
     if(!sound.status) {
         u8 code[64];
@@ -50,6 +56,6 @@ __attribute__((visibility("default"))) void _init(void) {
     cl(fd);
     i64 n=read_all("/sys/power/image_mode",sound.image_mode,sizeof(sound.image_mode));
     if(n<0&&!sound.status)sound.status=n;
-    fd=op("/tmp/jiritsu/shutter.probe.result",0x241);
+    fd=op("/tmp/jiritsu/shutter.probe.result",0x88241);
     if(fd>=0) {write_all(fd,&sound,sizeof(sound));sc(82,fd,0,0,0,0,0);cl(fd);}
 }

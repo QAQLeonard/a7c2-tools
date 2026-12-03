@@ -42,24 +42,30 @@ def write(path,values,identity,*,provenance,limitations=()):
         'files':sorted(values)}
     path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_name(path.name+'.new')
-    with temporary.open('xb') as stream:
-        with ZipFile(stream,'w',compression=ZIP_DEFLATED,compresslevel=6) as archive:
-            archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
-            for name in sorted(values):archive.writestr(name,values[name])
-        stream.flush();os.fsync(stream.fileno())
-    # Read compressed data once before publishing the original point.
-    _,actual=read(temporary)
-    if actual!=values:raise ValueError('Checkpoint storage readback differs')
-    os.replace(temporary,path)
+    try:
+        with temporary.open('xb') as stream:
+            with ZipFile(stream,'w',compression=ZIP_DEFLATED,compresslevel=6) as archive:
+                archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
+                for name in sorted(values):archive.writestr(name,values[name])
+            stream.flush();os.fsync(stream.fileno())
+        # Read compressed data once before publishing the original point.
+        _,actual=read(temporary)
+        if actual!=values:raise ValueError('Checkpoint storage readback differs')
+        os.replace(temporary,path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
     return manifest
 
 def read(path):
     path=archive_path(path)
     with ZipFile(path) as archive:
+        names=archive.namelist()
+        if len(names)!=len(set(names)):raise ValueError('Checkpoint contains duplicate archive entries')
         manifest=json.loads(archive.read('manifest.json'))
         if manifest.get('schema')!=SCHEMA or manifest.get('version')!='2.01':raise ValueError('Unsupported checkpoint format/version')
         expected=inventory()
-        if set(manifest['files'])!=expected or set(archive.namelist())!=expected|{'manifest.json'}:
+        if set(manifest['files'])!=expected or set(names)!=expected|{'manifest.json'}:
             raise ValueError('Incomplete checkpoint; Recovery also accepts the original raw FL23 backup directory')
         same_body(manifest['identity'],manifest['identity'])
         values={name:archive.read(name) for name in expected}
@@ -68,9 +74,18 @@ def read(path):
 def copy(path,destination):
     destination=Path(destination)
     if destination.exists():raise ValueError('Preserve the existing checkpoint copy')
-    shutil.copyfile(path,destination)
-    # The ZIP reader checks storage CRC, without a separate SHA inventory.
-    read(destination)
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    temporary=destination.with_name(destination.name+'.new')
+    try:
+        with Path(path).open('rb') as src, temporary.open('xb') as dst:
+            shutil.copyfileobj(src,dst)
+            dst.flush();os.fsync(dst.fileno())
+        # The ZIP reader checks storage CRC, without a separate SHA inventory.
+        read(temporary)
+        os.replace(temporary,destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 def capture(session,programs,ram,saved):
     values=dict(programs,**{'settings-ram.bin':ram,'settings-saved.bin':saved})

@@ -20,7 +20,8 @@ class StaleProbeTests(unittest.TestCase):
 
     def test_probe_beside_any_other_worker_file_or_preload_is_kept(self):
         for other in ('libJit.so','lut-names-staged.so','a7c2.runtime.result','checkpoint.program.request',
-                      'a7c2-preview-staged.so','shutter.staged.so','portrait.request'):
+                      'a7c2-preview-staged.so','shutter.staged.so','portrait.request',
+                      'a7c2.api.request','a7c2.api.result','a7c2.api.staged.so'):
             with self.subTest(other=other):
                 camera=Camera({'a7c2.probe.result':b'x',other:b'y'});events=[]
                 devicesession.clear_stale_probe(camera,lambda event,**kw:events.append(event))

@@ -1,39 +1,47 @@
 """LZ77 decompressor"""
 # Kernel source: lib/lz77/lz77_inflate.c
 
+def _readExact(file, n):
+ data = file.read(n)
+ if len(data) != n:
+  raise ValueError('Truncated LZ77 stream')
+ return data
+
 def inflateLz77(file):
  """Decodes LZ77 compressed data"""
- type = ord(file.read(1))
+ type = _readExact(file, 1)[0]
 
  if type == 0x0f:
-  file.read(1)
-  data = file.read(2)
-  l = ord(data[0:1]) | ord(data[1:2]) << 8
-  return file.read(l)
+  _readExact(file, 1)
+  data = _readExact(file, 2)
+  l = data[0] | data[1] << 8
+  return _readExact(file, l)
  elif type == 0xf0:
-  out = b''
-  lengths = list(range(3, 17)) + [32, 64]
+  out = bytearray()
+  lengths = tuple(range(3, 17)) + (32, 64)
 
   while True:
-   flags = ord(file.read(1))
+   flags = _readExact(file, 1)[0]
 
    if flags == 0:
     # special case to improve performance
-    out += file.read(8)
+    out.extend(_readExact(file, 8))
    else:
     for i in range(8):
      if (flags >> i) & 0x1:
-      data = file.read(2)
-      l = lengths[ord(data[0:1]) >> 4]
-      bd = (ord(data[0:1]) & 0xf) << 8 | ord(data[1:2])
+      data = _readExact(file, 2)
+      l = lengths[data[0] >> 4]
+      bd = ((data[0] & 0xf) << 8) | data[1]
 
       if bd == 0:
-       return out
+       return bytes(out)
+      if bd > len(out):
+       raise ValueError('LZ77 back-reference exceeds output size')
 
-      d = out[-bd:]
-      d *= l // len(d) + 1
-      out += d[:l]
+      start = len(out) - bd
+      for j in range(l):
+       out.append(out[start + (j % bd)])
      else:
-      out += file.read(1)
+      out.extend(_readExact(file, 1))
  else:
-  raise Exception('Unknown type')
+  raise ValueError('Unknown LZ77 type')

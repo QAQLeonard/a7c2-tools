@@ -57,9 +57,10 @@ class SonySenserDevice(PmcaSenserDevice):
         if self._pending:
             data=bytes(self._pending[:length]);del self._pending[:length]
             return data
-        while True:
+        for _ in range(16):
             data=self.driver.read(length)
             if data:return data
+        raise SenserProtocolError('Senser transfer stalled with repeated empty USB reads')
 
     def _readAll(self,length):
         chunks=[];done=0
@@ -98,9 +99,12 @@ class SonySenserDevice(PmcaSenserDevice):
                 raise SenserProtocolError('Wrong senser sequence or function: expected_sequence=%d actual_sequence=%d '
                     'expected_pfunc=%#x actual_pfunc=%#x declared_bytes=%d'%(
                     self._sequence,header.sequence,pFunc,header.pFunc,header.size))
-            outData.write(d[self.SenserPacketHeader.size:])
-            done=l
+            first_payload=d[self.SenserPacketHeader.size:]
+            done=len(first_payload)
             dataLen=min(header.size,self.SenserMaxSize)
+            if done>dataLen:
+                raise SenserProtocolError('Senser initial payload exceeds declared length')
+            outData.write(first_payload)
             chunkLen=self.SenserChunkSize-minSize
             while done<dataLen:
                 l=min(dataLen-done,chunkLen)
@@ -109,7 +113,7 @@ class SonySenserDevice(PmcaSenserDevice):
                 if finish_cp_read and not (l&(self.SenserMinSize-1)):self._end_packet()
                 chunkLen=self.SenserChunkSize
             if header.size<=self.SenserMaxSize:break
-        self._sequence+=1
+        self._sequence=(self._sequence+1)&0xffff
         return header.response,outData.getvalue() if oData is None else None
 
 
@@ -133,8 +137,21 @@ def get_device(pid):
     backend=usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
     if backend is None:raise RuntimeError('找不到 libusb 程式庫')
     found=list(usb.core.find(find_all=True,idVendor=0x054c,idProduct=pid,backend=backend))
-    if len(found)!=1:raise RuntimeError(f'需要且只能連接一台目標相機（USB {pid:04x}）；請確認大量儲存模式及驅動')
-    if not list(found[0]):raise RuntimeError('無法讀取 USB 配置')
+    if len(found)!=1:
+        for dev in found:
+            try:usb.util.dispose_resources(dev)
+            except Exception:pass
+        raise RuntimeError(f'需要且只能連接一台目標相機（USB {pid:04x}）；請確認大量儲存模式及驅動')
+    try:
+        has_cfg=bool(list(found[0]))
+    except BaseException:
+        try:usb.util.dispose_resources(found[0])
+        except Exception:pass
+        raise
+    if not has_cfg:
+        try:usb.util.dispose_resources(found[0])
+        except Exception:pass
+        raise RuntimeError('無法讀取 USB 配置')
     return found[0]
 
 # Initial USB startup fix v1: only the pre-authentication information query.
@@ -285,7 +302,14 @@ def _cool_down():
 
 def _sony_pids():
     backend=usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
-    return ['%04x'%d.idProduct for d in usb.core.find(find_all=True,idVendor=0x054c,backend=backend)]
+    if backend is None:raise RuntimeError('找不到 libusb 程式庫')
+    found=list(usb.core.find(find_all=True,idVendor=0x054c,backend=backend))
+    try:
+        return ['%04x'%d.idProduct for d in found]
+    finally:
+        for d in found:
+            try:usb.util.dispose_resources(d)
+            except Exception:pass
 
 
 def wait_normal_return(seconds=10):
@@ -400,8 +424,10 @@ class Session:
             print('认证后相机未进入服务模式（期间出现的 Sony USB 身份：%s）。'%('、'.join(seen) or '无'),flush=True)
             if attempt==SERVICE_ATTEMPTS:
                 raise RuntimeError('服務身份未出現；若是第一次，請依文件安裝0336驅動（已嘗試 %d 次）'%attempt)
-            if _wait_for(0x0e8a,60,seen) is None:
+            returned=_wait_for(0x0e8a,60,seen)
+            if returned is None:
                 raise RuntimeError('服務身份未出現，相機也未回到普通 USB；請在相機選擇「影像傳輸（MSC）」後重新連接')
+            usb.util.dispose_resources(returned)
             _service_exit=time.monotonic()
             print('相机已回到普通 USB，冷却后自动重试（第 %d/%d 次）。'%(attempt+1,SERVICE_ATTEMPTS),flush=True)
         time.sleep(2)

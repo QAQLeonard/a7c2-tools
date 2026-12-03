@@ -110,8 +110,10 @@ def pin_library(raw: bytes, public: bytes):
     patched[at:at+len(patch)] = patch
     sig_at = offset(signature_symbol['st_value'])
     sig_size = signature_symbol['st_size']
-    assert patched[sig_at:sig_at+sig_size] == raw[sig_at:sig_at+sig_size]
-    assert patched[:at] == raw[:at] and patched[at+len(patch):] == raw[at+len(patch):]
+    if patched[sig_at:sig_at+sig_size] != raw[sig_at:sig_at+sig_size]:
+        raise ValueError('Key pin unexpectedly modified VerifySignature')
+    if patched[:at] != raw[:at] or patched[at+len(patch):] != raw[at+len(patch):]:
+        raise ValueError('Key pin modified bytes outside verifyKey lookup window')
     return bytes(patched), dict(file_offset=at, bytes=len(patch),
         verify_key_address=start, entry_address=entry, reject_address=reject,
         cleanup_address=success, public_key_sha1=hashlib.sha1(public).hexdigest(),

@@ -15,6 +15,12 @@ def curve():
 
 
 class PhotoFormatTests(unittest.TestCase):
+    def test_extra_early_nodes_cannot_cut_off_the_highlights(self):
+        record = bytearray(curve())
+        record[0x204 + 7] += 1
+        with self.assertRaisesRegex(ValueError, '65535'):
+            photo.gamma_coordinates(record)
+
     def test_gamma_edit_retains_nonuniform_sampling_and_metadata(self):
         original = curve()
         values = tuple(v + j * 2 for j, v in enumerate(photo.gamma_values(original)))

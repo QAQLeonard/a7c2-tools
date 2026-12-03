@@ -116,11 +116,22 @@ class BlockCrypter(Crypter):
  def _calcSum(self, data):
   return sum(parse16leArr(data)) & 0xffff
 
+ def decrypt(self, file):
+  def decryptChecked(data):
+   if len(data) != self._decryptBlockSize:
+    raise BlockCryptException('Wrong block size')
+   return self.unpackBlock(self.decryptBlock(data))
+  return self._crypt(file, self._decryptBlockSize, decryptChecked)
+
  def unpackBlock(self, data):
+  if len(data) != self._decryptBlockSize:
+   raise BlockCryptException('Wrong block size')
   checksum = parse16le(data[:2])
   sizeAndEndFlag = parse16le(data[2:4])
   size = sizeAndEndFlag & 0x7fff
   endFlag = (sizeAndEndFlag & 0x8000) != 0
+  if size > self._encryptBlockSize:
+   raise BlockCryptException('Wrong block payload size')
   if self._calcSum(data[2:]) != checksum:
    raise BlockCryptException('Wrong checksum')
   if endFlag != self.isLastBlock:
@@ -202,9 +213,15 @@ class AesCbcCrypter(AesCrypter):
    return self._cipher2.decrypt(data)
 
  def decrypt(self, file):
-  file.seek(-0x110, 2)
-  size = file.tell()
+  file.seek(0, io.SEEK_END)
+  total = file.tell()
+  if total < 0x110 + self._decryptBlockSize or (total - 0x110) % self._decryptBlockSize != 0:
+   raise BlockCryptException('Invalid FDAT size')
+  size = total - 0x110
+  file.seek(size)
   self._iv = file.read(0x10)
+  if len(self._iv) != 0x10:
+   raise BlockCryptException('Truncated FDAT IV')
   file = FilePart(file, 0, size)
   return super(AesCbcCrypter, self).decrypt(file)
 
@@ -260,10 +277,12 @@ def _calcCrc(file):
  return crc32(FilePart(file, 12, FdatHeader.size - 12))
 
 
-def readFdat(file):
- """Reads a decrypted FDAT file and returns its contents"""
+def readFdat(file, *, fileSize=None):
+ """Read a decrypted FDAT. Header-only callers supply the measured stream size."""
  header = FdatHeader.unpack(file)
 
+ if header is None:
+  raise ValueError('Truncated FDAT header')
  if header.magic != fdatHeaderMagic:
   raise Exception('Wrong magic')
 
@@ -279,12 +298,23 @@ def readFdat(file):
  if header.luwFlag != luwFlagNormal:
   raise Exception('Unsupported LUW flag')
 
+ if fileSize is None:
+  file.seek(0, io.SEEK_END)
+  fileSize = file.tell()
+
+ def checkExtent(offset, size):
+  if offset + size > fileSize or (size and offset < FdatHeader.size):
+   raise ValueError('FDAT section outside payload bounds')
+
+ checkExtent(header.firmwareOffset, header.firmwareSize)
+ if not 1 <= header.numFileSystems <= maxNumFileSystems:
+  raise ValueError('Invalid FDAT filesystem count')
  fileSystem = None
- for i in range(0, len(header.fileSystemHeaders), FdatFileSystemHeader.size):
-  fs = FdatFileSystemHeader.unpack(header.fileSystemHeaders, i)
-  if fs.modeType == fsModeTypeUser:
+ for i in range(header.numFileSystems):
+  fs = FdatFileSystemHeader.unpack(header.fileSystemHeaders, i * FdatFileSystemHeader.size)
+  checkExtent(fs.offset, fs.size)
+  if fileSystem is None and fs.modeType == fsModeTypeUser:
    fileSystem = fs
-   break
  if not fileSystem:
   raise Exception('No file system found')
 
@@ -312,7 +342,7 @@ def writeFdat(fdat, outFile):
  shutil.copyfileobj(fdat.firmware, outFile)
  endOffset = outFile.tell()
 
- version = re.match('^(\d)\.(\d{2})$', fdat.version)
+ version = re.match(r'^(\d)\.(\d{2})$', fdat.version)
  if not version:
   raise Exception('Cannot parse version string')
 

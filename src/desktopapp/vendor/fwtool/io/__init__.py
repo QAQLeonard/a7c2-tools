@@ -3,9 +3,13 @@ import os
 class FilePart(object):
  """A view of a part of a file. Can be used like a regular file"""
  def __init__(self, file, offset=0, size=-1):
+  if offset < 0:
+   raise ValueError('Negative FilePart offset')
   if size < 0:
+   if size != -1:
+    raise ValueError('Negative FilePart size')
    file.seek(0, os.SEEK_END)
-   size = file.tell() - offset
+   size = max(0, file.tell() - offset)
   self.file = file
   self.offset = offset
   self.size = size
@@ -15,22 +19,26 @@ class FilePart(object):
   return True
 
  def seek(self, pos, ref=os.SEEK_SET):
-  if ref == os.SEEK_SET:
-   self.pos = pos
-  elif ref == os.SEEK_CUR:
-   self.pos += pos
+  if ref == os.SEEK_CUR:
+   pos += self.pos
   elif ref == os.SEEK_END:
-   self.pos = self.size + pos
-  pos = min(max(pos, 0), self.size)
+   pos += self.size
+  elif ref != os.SEEK_SET:
+   raise ValueError('Invalid seek origin')
+  self.pos = min(max(pos, 0), self.size)
+  return self.pos
 
  def tell(self):
   return self.pos
 
  def read(self, size=-1):
+  remaining = self.size - self.pos
+  if remaining <= 0:
+   return b''
   if size < 0:
-   size = self.size
+   size = remaining
   self.file.seek(self.offset + self.pos)
-  data = self.file.read(min(size, self.size - self.pos))
+  data = self.file.read(min(size, remaining))
   self.pos += len(data)
   return data
 

@@ -13,9 +13,13 @@ PROGRAM_PATHS={'appFw.so':'/usr/lib/appFw.so','cpapp-b.bin':'/cp/cpapp-b.bin'}
 
 def write_json(path,value):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True);temporary=path.with_name(path.name+'.new')
-    with temporary.open('w',encoding='utf-8',newline='\n') as stream:
-        json.dump(value,stream,indent=2,ensure_ascii=False,allow_nan=False);stream.write('\n');stream.flush();os.fsync(stream.fileno())
-    os.replace(temporary,path)
+    try:
+        with temporary.open('w',encoding='utf-8',newline='\n') as stream:
+            json.dump(value,stream,indent=2,ensure_ascii=False,allow_nan=False);stream.write('\n');stream.flush();os.fsync(stream.fileno())
+        os.replace(temporary,path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 class Job:
     def __init__(self,folder,*,factory=Camera,zig=None):

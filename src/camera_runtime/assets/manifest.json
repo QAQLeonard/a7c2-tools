@@ -6,12 +6,12 @@
   "files": {
     "colors.json": "4b40c7b5c8a5d47ef3df0002086b7c8e1d4aaff33bc80a51ae279387573e7eed",
     "fx2_fl23_donor.json": "3025ead729c9e4d73ff71a2b95a4448b4d7cce627451bcdab84f3e57c4d72768",
-    "installer.so": "68c19f096f42381a0dcdc9d7b0029452164bf43fe5eaeb89ec889d9f058df206",
+    "installer.so": "164a5f8c55af4698b7b30d1aaef722b2b101ff7b4f3c6e376a73ec37066316b7",
     "patches.json": "92931b700112c5b906dc255f79be9943df1d0f7d28ea9b366e6f74f00cb16a9d",
     "probe.so": "fea02971a2d7ad2e1661fef924de99624fd4182ed6283e8037499f60bbc8de30",
     "r5_fl23_reference.json": "1553c8d42c89a43c13e9618faab04aaa3a9c068f5b841efa6c0ab76ed61f303f",
     "runtime.so": "e8a5efa72a6c6f3126247e838a65001ea2c6987f97cf4fb25d896e8de79b7700",
-    "wbi.so": "8d73d55bf89a8400b1c00130b514405d850553536f222fca0eb3959eb0a0be25"
+    "wbi.so": "ade8fdbb21ef5377c692d09a35dc3b46a01c55410e433fcb98c6e09c9b26692c"
   },
   "hardware_scope": "One body; user confirmed FL2, FL3, ST photography and playback after battery removal. Portable frontend not independently hardware-tested.",
   "normal_signed_memory_card_updater": false,

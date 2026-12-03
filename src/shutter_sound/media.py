@@ -10,6 +10,7 @@ import wave
 import native_codec
 
 MAX_SECONDS = 2.0
+MAX_NATIVE_BYTES = 51136  # Native buffer is 51200 bytes; reserve 64 bytes for mechanical closing silence.
 SILENT = 8  # PCM16 peak at or below about -72 dBFS
 
 
@@ -84,7 +85,7 @@ def convert(source, output, *, start=0, duration=None, peak=0.4, ffmpeg=None):
 
 def _encode_selected(root, peak, *, clip=False):
     payload, preview, report = native_codec.candidate(root / 'selected.private.wav', target_rate=24000, peak=peak,clip=clip)
-    if not 0 < len(payload) <= 51200:
+    if not 0 < len(payload) <= MAX_NATIVE_BYTES:
         raise ValueError('Encoded clip exceeds the native buffer capacity')
     (root / 'custom-native.private.bin').write_bytes(payload)
     native_codec.write_wav(root / 'preview.private.wav', preview, 24000)
@@ -100,7 +101,7 @@ def _convert(source, root, *, start, duration, peak, ffmpeg):
         # Many files open with silence; normalizing it would only amplify noise.
         raise ValueError('所选片段（起点 %.3f 秒，长度 %.3f 秒）几乎没有声音。很多音频开头是一段静音，'
                          '请把起点移到声音出现的位置，或加长片段后重新转换。' % (start, frames / rate))
-    fade = min(round(rate * 0.002), len(samples) // 2)
+    fade = min(round(rate * 0.002), (len(samples) - 1) // 2)
     for i in range(fade):
         scale = i / fade
         samples[i] = round(samples[i] * scale)
@@ -119,11 +120,15 @@ def adjust_volume(conversion, output, *, decibels=0, reset=False):
     source, root = Path(conversion), Path(output)
     previous = json.loads((source / 'conversion.private.json').read_text(encoding='utf-8'))
     base_peak = previous.get('volume_base_peak', previous['requested_peak'])
+    if not math.isfinite(decibels):
+        raise ValueError('Use a finite volume adjustment')
     gain_db = 0 if reset else previous.get('volume_gain_db', 0) + decibels
     if not math.isfinite(gain_db):
         raise ValueError('Use a finite volume adjustment')
-    gain_db = max(-30,gain_db)
+    gain_db = max(-30.0, min(60.0, gain_db))
     peak = base_peak * 10 ** (gain_db / 20)
+    if not math.isfinite(peak) or peak <= 0:
+        raise ValueError('Use a finite volume adjustment')
     root.mkdir(parents=True, exist_ok=False)
     try:
         wav = root / 'selected.private.wav'

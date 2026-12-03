@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from . import VERSION
 
@@ -67,10 +68,50 @@ class Connection:
             client.connect(self.ip,port=2222,username='root',password=self.password,allow_agent=False,
                 look_for_keys=False,timeout=10,auth_timeout=10,banner_timeout=10)
             stdin,stdout,stderr=client.exec_command(command,timeout=120)
-            if data is not None:stdin.write(data);stdin.flush()
-            stdin.channel.shutdown_write()
-            output=stdout.read();error=stderr.read();code=stdout.channel.recv_exit_status()
-            return subprocess.CompletedProcess([],code,output,error)
+            channel=stdout.channel;channel.settimeout(120)
+            out_buf=bytearray();err_buf=bytearray()
+            deadline=time.monotonic()+120
+            def drain():
+                progressed=False
+                while channel.recv_ready():
+                    chunk=channel.recv(65536)
+                    if not chunk:break
+                    out_buf.extend(chunk);progressed=True
+                while channel.recv_stderr_ready():
+                    chunk=channel.recv_stderr(65536)
+                    if not chunk:break
+                    err_buf.extend(chunk);progressed=True
+                return progressed
+            if data is not None:
+                view=memoryview(data);sent=0
+                while sent<len(view) and not channel.closed and not channel.exit_status_ready():
+                    drain()
+                    if time.monotonic()>=deadline:raise TimeoutError('SSH command timed out while sending input')
+                    if channel.send_ready():
+                        n=channel.send(view[sent:sent+32768])
+                        if n<=0:break
+                        sent+=n
+                    else:
+                        time.sleep(.01)
+                if sent<len(view) and not channel.exit_status_ready():
+                    drain()
+                    if not channel.exit_status_ready():
+                        raise RuntimeError('SSH connection closed while sending command input')
+            channel.shutdown_write()
+            while True:
+                progressed=drain()
+                if channel.exit_status_ready():
+                    drain()
+                    if not channel.recv_ready() and not channel.recv_stderr_ready():break
+                elif channel.closed:
+                    drain()
+                    if not channel.exit_status_ready():
+                        raise RuntimeError('SSH connection closed before camera command exited')
+                    break
+                if time.monotonic()>=deadline:raise TimeoutError('SSH command timed out waiting for camera response')
+                if not progressed:time.sleep(.01)
+            code=channel.recv_exit_status()
+            return subprocess.CompletedProcess([],code,bytes(out_buf),bytes(err_buf))
         finally:client.close()
 
     def execute(self,command,data=None):
@@ -85,7 +126,7 @@ class Connection:
         try:result=json.loads(done.stdout.decode('utf-8'))
         except (ValueError,UnicodeError) as exc:
             raise RuntimeError('Camera command did not return a result: '+done.stderr.decode(errors='replace')[-1200:]) from exc
-        if not isinstance(result,dict) or (done.returncode and result.get('state')!='failed'):
+        if not isinstance(result,dict) or done.returncode not in (0,1) or (done.returncode and result.get('state')!='failed'):
             raise RuntimeError('Camera command result differs from its exit status')
         return result
 
@@ -159,7 +200,8 @@ def compile_sound(folder,payload,selection,csv,output):
     if programs['appFw.so']!=current['appFw.so']:
         raise ValueError('基础固件尚未加入自定义音效读取器；请先在电脑重新生成固件候选')
     raw=Path(payload).read_bytes()
-    audio,configuration,name,rows=targeted_sound.configuration(csv,raw,selection,installed=bool(csv))
+    audio,configuration,name,rows=targeted_sound.configuration(csv,raw,selection,installed=bool(csv),
+        initialize_missing=csv==targeted_sound.encode({}))
     updates={'/usr/share/avsystemsound/'+name:(None,audio),
              '/usr/share/avsystemsound/custom.txt':(csv or None,configuration)}
     if programs['cpapp-b.bin']!=current['cpapp-b.bin']:
@@ -222,6 +264,7 @@ def apply(folder,connection):
     def record(event,**data):
         state['journal'].append(dict(event=event,**data));write_json(folder/'update.private.json',state)
     record('intent_saved_before_ssh')
+    mounted_rw=[]
     try:
         boot=connection.read('/proc/sys/kernel/random/boot_id').decode().strip()
         if not re.fullmatch(r'[a-f0-9-]{36}',boot):raise ValueError('Missing SSH boot identity')
@@ -244,7 +287,9 @@ def apply(folder,connection):
                   and (part:=parts[1]) in affected and 'ro' in parts[3].split(',')}
         # One root-owned lock per active boot. An unknown result leaves it in
         # place for review; no automatic force-unlock or repeated publication.
-        for part in sorted(readonly):connection.execute('mount -o remount,rw '+part);record('remounted_rw',path=part)
+        for part in sorted(readonly):
+            connection.execute('mount -o remount,rw '+part)
+            mounted_rw.append(part);record('remounted_rw',path=part)
         nonce=uuid.uuid4().hex[:12]
         for row in state['rows']:
             target=row['path'];staged=target+'.a7c2-'+nonce+'.new';after=(folder/row['after']).read_bytes()
@@ -259,7 +304,9 @@ def apply(folder,connection):
             connection.execute('mv -f '+shlex.quote(staged)+' '+shlex.quote(target)+' && sync')
             if connection.read(target)!=after:raise ValueError('SSH published file readback differs: '+target)
             record('published_bytes_verified',path=target)
-        for part in sorted(readonly):connection.execute('mount -o remount,ro '+part);record('remounted_ro',path=part)
+        for part in list(reversed(mounted_rw)):
+            connection.execute('mount -o remount,ro '+part)
+            mounted_rw.remove(part);record('remounted_ro',path=part)
         connection.execute('rmdir '+lock);record('remote_lock_removed')
         state.update(phase='AWAITING_RELOAD',camera_io=True)
         if state['kind']=='looks':
@@ -269,6 +316,12 @@ def apply(folder,connection):
         write_json(folder/'update.private.json',state)
         return dict(state,workspace=str(folder))
     except BaseException as exc:
+        for part in reversed(mounted_rw):
+            try:
+                connection.execute('mount -o remount,ro '+part)
+                state['journal'].append(dict(event='remounted_ro_after_error',path=part))
+            except Exception as remount_exc:
+                state['journal'].append(dict(event='remount_ro_failed',path=part,error=str(remount_exc)))
         state.update(phase='NEEDS_REVIEW',error=type(exc).__name__+': '+str(exc))
         write_json(folder/'update.private.json',state)
         raise
@@ -291,16 +344,20 @@ def verify_reload(folder,connection):
     old=Path(state['source_baseline']);next_baseline=folder/'next-baseline'
     if not next_baseline.exists():
         staging=folder/('next-baseline-'+uuid.uuid4().hex[:8]+'.new')
-        shutil.copytree(old,staging)
-        for row in state['rows']:
-            from .iconresources import NAMES
-            name=('cpapp-b.bin' if row['path']=='/cp/cpapp-b.bin' else
-                  'images/'+Path(row['path']).name if Path(row['path']).name in NAMES else
-                  'resources/'+Path(row['path']).name if row['path'].startswith('/usr/share/app/') else
-                  'audio/'+Path(row['path']).name)
-            path=staging/name;path.parent.mkdir(parents=True,exist_ok=True)
-            path.write_bytes((folder/row['after']).read_bytes())
-        staging.rename(next_baseline)
+        try:
+            shutil.copytree(old,staging)
+            for row in state['rows']:
+                from .iconresources import NAMES
+                name=('cpapp-b.bin' if row['path']=='/cp/cpapp-b.bin' else
+                      'images/'+Path(row['path']).name if Path(row['path']).name in NAMES else
+                      'resources/'+Path(row['path']).name if row['path'].startswith('/usr/share/app/') else
+                      'audio/'+Path(row['path']).name)
+                path=staging/name;path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes((folder/row['after']).read_bytes())
+            staging.rename(next_baseline)
+        except BaseException:
+            if staging.exists():shutil.rmtree(staging,ignore_errors=True)
+            raise
     state.update(phase='LOADED',verified_boot_id=boot,next_baseline=str(next_baseline),
                  runtime_verified=False,physical_photo_verified=False,
                  message='重开后的文件读回一致；请在相机中确认颜色、名称和图标。文件核对不代表运行数据已核验。')
@@ -367,13 +424,17 @@ def run_sound(action,args,job):
 def sound_baseline(source,output,connection):
     """Advance host sound references after reload; retain look/resource references."""
     target=Path(output)/'next-baseline'
-    staging=Path(output)/'next-baseline.pending'
-    shutil.copytree(source,staging)
-    (staging/'cpapp-b.bin').write_bytes(connection.read('/cp/cpapp-b.bin'))
-    audio=staging/'audio';audio.mkdir(exist_ok=True)
-    for name in ('custom.txt','custom-shutter.bin','custom-shutter-a.bin','custom-shutter-b.bin'):
-        raw=connection.read('/usr/share/avsystemsound/'+name,missing=True)
-        if raw:(audio/name).write_bytes(raw)
-        else:(audio/name).unlink(missing_ok=True)
-    staging.rename(target)
+    staging=Path(output)/('next-baseline-'+uuid.uuid4().hex[:8]+'.pending')
+    try:
+        shutil.copytree(source,staging)
+        (staging/'cpapp-b.bin').write_bytes(connection.read('/cp/cpapp-b.bin'))
+        audio=staging/'audio';audio.mkdir(exist_ok=True)
+        for name in ('custom.txt','custom-shutter.bin','custom-shutter-a.bin','custom-shutter-b.bin'):
+            raw=connection.read('/usr/share/avsystemsound/'+name,missing=True)
+            if raw:(audio/name).write_bytes(raw)
+            else:(audio/name).unlink(missing_ok=True)
+        staging.rename(target)
+    except BaseException:
+        if staging.exists():shutil.rmtree(staging,ignore_errors=True)
+        raise
     return str(target)

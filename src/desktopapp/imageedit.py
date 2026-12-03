@@ -1,7 +1,8 @@
 """Edit copies of firmware filesystem images; never opens block devices."""
 import os
-from pathlib import Path
+from pathlib import Path,PurePosixPath
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -38,30 +39,51 @@ def fat_cp(image,replacement):
     """Replace the same-length CP file along its existing FAT12 chain."""
     payload=Path(replacement).read_bytes()
     with Path(image).open('r+b') as stream:
+        image_size=stream.seek(0,os.SEEK_END)
+        stream.seek(0)
         head=stream.read(512)
-        if head[54:59]!=b'FAT12':raise ValueError('Expected original FAT12 CP image')
-        sector=struct.unpack_from('<H',head,11)[0];cluster_bytes=sector*head[13]
-        fat_at=sector*struct.unpack_from('<H',head,14)[0]
-        fat_size=sector*struct.unpack_from('<H',head,22)[0]
-        root_at=fat_at+head[16]*fat_size;root_size=32*struct.unpack_from('<H',head,17)[0]
+        if len(head)<512 or head[54:59]!=b'FAT12':raise ValueError('Expected original FAT12 CP image')
+        sector=struct.unpack_from('<H',head,11)[0];per_cluster=head[13];fats=head[16]
+        reserved=struct.unpack_from('<H',head,14)[0];fat_sectors=struct.unpack_from('<H',head,22)[0]
+        total_sectors=struct.unpack_from('<H',head,19)[0] or struct.unpack_from('<I',head,32)[0]
+        if not (sector and per_cluster and fats and fat_sectors and reserved and total_sectors):
+            raise ValueError('Invalid FAT12 CP geometry')
+        if total_sectors*sector>image_size:raise ValueError('FAT12 CP sector count exceeds image bounds')
+        cluster_bytes=sector*per_cluster
+        fat_at=sector*reserved
+        fat_size=sector*fat_sectors
+        root_at=fat_at+fats*fat_size;root_size=32*struct.unpack_from('<H',head,17)[0]
         data_at=root_at+((root_size+sector-1)//sector)*sector
+        if fat_at+fats*fat_size>image_size or root_at+root_size>image_size or data_at>image_size:
+            raise ValueError('FAT12 CP layout exceeds image bounds')
         stream.seek(fat_at);table=stream.read(fat_size)
         stream.seek(root_at);directory=stream.read(root_size);entry=None
-        for at in range(0,len(directory),32):
+        for at in range(0,len(directory)-31,32):
             row=directory[at:at+32]
+            if row[0]==0:break
+            if row[0]==0xe5 or (row[11]&0x18):continue
             if row[:11]==b'CPAPP-B BIN':entry=row;break
         if entry is None:raise ValueError('CPAPP-B.BIN missing from original CP image')
         cluster=struct.unpack_from('<H',entry,26)[0];size=struct.unpack_from('<I',entry,28)[0]
         if size!=len(payload):raise ValueError('CP image update must retain original file size')
-        seen=set();done=0
-        while 2<=cluster<0xff8:
+        # Resolve and validate the entire chain before writing any byte.
+        chain=[];seen=set();remaining=size
+        while 2<=cluster<0xff7:
             if cluster in seen:raise ValueError('Cyclic CP FAT chain')
-            seen.add(cluster);count=min(cluster_bytes,size-done)
+            seen.add(cluster);count=min(cluster_bytes,remaining)
             if count<=0:raise ValueError('CP FAT chain exceeds original file size')
-            stream.seek(data_at+(cluster-2)*cluster_bytes);stream.write(payload[done:done+count]);done+=count
-            at=cluster*3//2;word=int.from_bytes(table[at:at+2],'little')
+            offset=data_at+(cluster-2)*cluster_bytes
+            if offset+count>image_size:raise ValueError('CP FAT cluster exceeds image bounds')
+            at=cluster*3//2
+            if at+2>len(table):raise ValueError('CP FAT cluster exceeds FAT table')
+            chain.append((offset,count));remaining-=count
+            word=int.from_bytes(table[at:at+2],'little')
             cluster=(word>>4 if cluster&1 else word)&0xfff
-        if done!=size:raise ValueError('Incomplete original CP FAT chain')
+        if cluster==0xff7:raise ValueError('Bad cluster in original CP FAT chain')
+        if remaining!=0 or (size and cluster<0xff8):raise ValueError('Incomplete original CP FAT chain')
+        done=0
+        for offset,count in chain:
+            stream.seek(offset);stream.write(payload[done:done+count]);done+=count
         stream.flush();os.fsync(stream.fileno())
 
 
@@ -72,6 +94,21 @@ def edit_images(originals,files,output):
         source=Path(originals)/(role+'.img');dest=output/(role+'.img')
         if not rows:result[role]=source;continue
         shutil.copyfile(source,dest);result[role]=dest
+        original_meta={}
+        created_dirs=set()
+        if role!='cp':
+            from .firmwarelocal import tools
+            _,_,ext2,_=tools()
+            with source.open('rb') as image:
+                for entry in ext2.readExt2(image):
+                    original_meta[entry.path]=(entry.mode,entry.uid,entry.gid)
+            for target_path,row in rows.items():
+                if row.get('delete'):continue
+                parent=PurePosixPath(target_path).parent
+                current=''
+                for part in parent.parts[1:]:
+                    current+='/'+part
+                    if current not in original_meta:created_dirs.add(current)
         if role=='cp':
             if set(rows)!={'/cpapp-b.bin'}:raise ValueError('Unexpected CP image file')
             fat_cp(dest,rows['/cpapp-b.bin']['source'])
@@ -101,18 +138,32 @@ def edit_images(originals,files,output):
                 stdout,stderr=decode_output(done.stdout),decode_output(done.stderr)
                 logfile.write_text(stdout+'\n'+stderr,encoding='utf-8')
                 if done.returncode:raise ValueError('离线镜像编辑失败：'+(stderr or stdout)[-2000:])
-        # Independent reader must find every requested file with exact bytes.
+        # Independent reader must find every requested file with exact bytes and metadata.
         from .firmwarelocal import tools,stream_bytes
         _,_,ext2,fat=tools()
-        found=set()
+        found=set();found_dirs=set()
         with dest.open('rb') as image:
             for entry in (fat.readFat if role=='cp' else ext2.readExt2)(image):
+                if role!='cp' and entry.path in created_dirs:
+                    if not stat.S_ISDIR(entry.mode) or (stat.S_IMODE(entry.mode),entry.uid,entry.gid)!=(0o755,0,0):
+                        raise ValueError('Edited image created directory metadata differs: '+entry.path)
+                    found_dirs.add(entry.path)
                 if entry.path in rows:
                     if rows[entry.path].get('delete'):raise ValueError('Deleted resource remains in edited image: '+entry.path)
+                    if not stat.S_ISREG(entry.mode):raise ValueError('Edited image target is not a regular file: '+entry.path)
+                    if role!='cp':
+                        if entry.path in original_meta:
+                            orig_mode,orig_uid,orig_gid=original_meta[entry.path]
+                            expected_meta=(stat.S_IMODE(orig_mode),orig_uid,orig_gid)
+                        else:
+                            expected_meta=(int(rows[entry.path]['mode'])&0o7777,0,0)
+                        if (stat.S_IMODE(entry.mode),entry.uid,entry.gid)!=expected_meta:
+                            raise ValueError('Edited image file permissions or ownership differ: '+entry.path)
                     try:actual=stream_bytes(entry.contents)
                     except Exception as exc:raise ValueError('Edited image readback failed: '+entry.path) from exc
                     if actual!=Path(rows[entry.path]['source']).read_bytes():
                         raise ValueError('Edited image readback differs: '+entry.path)
                     found.add(entry.path)
         if found!={name for name,row in rows.items() if not row.get('delete')}:raise ValueError('Edited image is missing requested files')
+        if role!='cp' and found_dirs!=created_dirs:raise ValueError('Edited image is missing created directories')
     return result

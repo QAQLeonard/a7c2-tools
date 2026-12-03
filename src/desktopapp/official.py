@@ -18,13 +18,24 @@ MODEL = 0x20030014
 FILES = ('appFw.so', 'cpapp-b.bin', 'CX89700_ALLLANG.bin')
 
 
+def _reference_folder(folder):
+    pointer = folder / 'current.json'
+    if pointer.is_file():
+        generation = json.loads(pointer.read_text(encoding='utf-8')).get('generation')
+        if (not isinstance(generation, str) or not generation
+                or Path(generation).name != generation or generation in ('.', '..')):
+            raise ValueError('Invalid original firmware cache pointer')
+        return folder / generation
+    return folder
+
+
 def load(folder=None):
     if folder is None or str(folder) == 'builtin':
         raise ValueError('请提供本地原厂恢复来源；软件不再内置原厂恢复字节')
-    folder = Path(folder or data_root() / 'factory-2.01')
-    pointer = folder / 'current.json'
-    if pointer.is_file():
-        folder = folder / json.loads(pointer.read_text(encoding='utf-8'))['generation']
+    return _load_reference(_reference_folder(Path(folder or data_root() / 'factory-2.01')))
+
+
+def _load_reference(folder):
     report = json.loads((folder / 'reference.json').read_text(encoding='utf-8'))
     if report.get('model_code') != MODEL or report.get('version') != '2.01':
         raise ValueError('Select original ILCE-7CM2 firmware 2.01')
@@ -119,6 +130,11 @@ def prepare_restore(arguments):
     return value,str(path),voice
 
 
+def _check_firmware_identity(model, version):
+    if (model, version) != (MODEL, '2.01'):
+        raise ValueError('Wrong Sony model or version; expected ILCE-7CM2 2.01')
+
+
 @contextmanager
 def firmware(source):
     """Open a user-supplied official file locally; never download or contact USB."""
@@ -129,6 +145,7 @@ def firmware(source):
         if stream.read(8) == fdat.fdatHeaderMagic:
             stream.seek(0)
             contents = fdat.readFdat(stream)
+            _check_firmware_identity(contents.model, contents.version)
             cipher = 'decrypted-FDAT'
             plain = stream
         else:
@@ -136,10 +153,9 @@ def firmware(source):
             outer = dat.readDat(stream)
             cipher, plain = fdat.decryptFdat(outer.firmwareData)
             header = fdat.FdatHeader.unpack(plain)
-            contents = type('Header', (), {'model': header.model,
-                'version': '%x.%02x' % (header.versionMajor, header.versionMinor)})()
-        if contents.model != MODEL or contents.version != '2.01':
-            raise ValueError('Wrong Sony model or version; expected ILCE-7CM2 2.01')
+            if header is None:
+                raise ValueError('Truncated FDAT header')
+            _check_firmware_identity(header.model, '%x.%02x' % (header.versionMajor, header.versionMinor))
         # Keep streams seekable for the nested tar/filesystem readers.
         plain.seek(0)
         count, last = 0, time.monotonic()
@@ -151,47 +167,62 @@ def firmware(source):
                 last = time.monotonic()
         decoded.seek(0)
         contents = fdat.readFdat(decoded)
+        _check_firmware_identity(contents.model, contents.version)
         yield contents, cipher
 
 
-def prepare(source, cache=None):
-    source = Path(source).expanduser().resolve()
-    cache = Path(cache or data_root() / 'factory-2.01')
-    if source.is_dir():
-        load(source)
-        return {'cache': str(source), 'camera_io': False}
+def _extract_reference(source, folder):
     sys.path.insert(0, str(ROOT / 'src/desktopapp/vendor'))
     from fwtool.archive import ext2, fat
+    sizes = {}
+    with firmware(source) as (contents, cipher), tarfile.open(fileobj=contents.firmware, mode='r:') as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            base = member.name.rsplit('/', 1)[-1]
+            if base in FILES:
+                with archive.extractfile(member) as src, (folder / base).open('wb') as out:
+                    shutil.copyfileobj(src, out)
+                if (folder / base).stat().st_size != member.size:
+                    raise ValueError('Incomplete original firmware cache: truncated member ' + base)
+                sizes[base] = member.size
+            elif member.name.startswith('0700_part_image/') and member.size:
+                image = archive.extractfile(member)
+                reader = ext2.readExt2 if ext2.isExt2(image) else fat.readFat if fat.isFat(image) else None
+                if reader:
+                    for entry in reader(image):
+                        name = entry.path.rsplit('/', 1)[-1]
+                        if stat.S_ISREG(entry.mode) and name in FILES:
+                            with (folder / name).open('wb') as out:
+                                entry.contents.seek(0)
+                                shutil.copyfileobj(entry.contents, out)
+                            if (folder / name).stat().st_size != entry.size:
+                                raise ValueError('Incomplete original firmware cache: truncated image file ' + name)
+                            sizes[name] = entry.size
+            if len(sizes) == len(FILES):
+                return cipher, sizes
+    raise ValueError('Sony archive lacks required original programs/settings')
+
+
+def prepare(source, cache=None):
+    """Validate a local reference and return the specific generation selected."""
+    source = Path(source).expanduser().resolve()
+    if source.is_dir():
+        folder = _reference_folder(source)
+        _load_reference(folder)
+        return {'cache': str(folder), 'camera_io': False}
+
+    cache = Path(cache or data_root() / 'factory-2.01')
     cache.mkdir(parents=True, exist_ok=True)
-    generation = 'sony-2.01-' + uuid.uuid4().hex[:12]
-    folder = cache / generation
-    folder.mkdir()
-    with firmware(source) as (contents, cipher):
-        with tarfile.open(fileobj=contents.firmware, mode='r:') as archive:
-            for member in archive:
-                if not member.isfile():
-                    continue
-                base = member.name.rsplit('/', 1)[-1]
-                if base in FILES:
-                    with (folder / base).open('wb') as out:
-                        shutil.copyfileobj(archive.extractfile(member), out)
-                elif member.name.startswith('0700_part_image/') and member.size:
-                    image = archive.extractfile(member)
-                    reader = ext2.readExt2 if ext2.isExt2(image) else fat.readFat if fat.isFat(image) else None
-                    if reader:
-                        for entry in reader(image):
-                            name = entry.path.rsplit('/', 1)[-1]
-                            if stat.S_ISREG(entry.mode) and name in FILES:
-                                with (folder / name).open('wb') as out:
-                                    entry.contents.seek(0)
-                                    shutil.copyfileobj(entry.contents, out)
-                if all((folder / name).is_file() for name in FILES):
-                    break
-    if not all((folder / name).is_file() for name in FILES):
-        raise ValueError('Sony archive lacks required original programs/settings')
-    report = {'model_code': MODEL, 'version': '2.01', 'decoder': cipher,
-              'sizes': {name: (folder / name).stat().st_size for name in FILES}}
-    write_json(folder / 'reference.json', report)
-    load(folder)
-    write_json(cache / 'current.json', {'generation': generation})
-    return {'cache': str(cache), 'model': 'ILCE-7CM2', 'firmware': '2.01', 'camera_io': False}
+    target = cache / ('sony-2.01-' + uuid.uuid4().hex[:12])
+    with tempfile.TemporaryDirectory(prefix='preparing-', dir=cache) as temporary:
+        folder = Path(temporary)
+        cipher, sizes = _extract_reference(source, folder)
+        report = {'model_code': MODEL, 'version': '2.01', 'decoder': cipher, 'sizes': sizes}
+        write_json(folder / 'reference.json', report)
+        _load_reference(folder)
+        folder.rename(target)
+
+    # A reader may pin the generation as soon as the pointer is replaced.
+    write_json(cache / 'current.json', {'generation': target.name})
+    return {'cache': str(target), 'model': 'ILCE-7CM2', 'firmware': '2.01', 'camera_io': False}

@@ -34,20 +34,42 @@ def isLzpt(file):
 def readLzpt(file):
  """Decodes an LZTP image and returns its contents"""
  header = LzptHeader.unpack(file)
+ if header is None:
+  raise ValueError('Truncated LZPT header')
 
  if header.magic != lzptHeaderMagic:
   raise Exception('Wrong magic')
 
- tocEntries = [LzptTocEntry.unpack(file, header.tocOffset + offset) for offset in range(0, header.tocSize, LzptTocEntry.size)]
+ if header.blockSize > 26 or header.tocSize % LzptTocEntry.size:
+  raise ValueError('Invalid LZPT header bounds')
+
+ file.seek(0, io.SEEK_END)
+ fileSize = file.tell()
+ if header.tocOffset + header.tocSize > fileSize:
+  raise ValueError('LZPT TOC exceeds image length')
+
+ tocEntries = []
+ for offset in range(0, header.tocSize, LzptTocEntry.size):
+  entry = LzptTocEntry.unpack(file, header.tocOffset + offset)
+  if entry is None or entry.offset + entry.size > fileSize:
+   raise ValueError('LZPT TOC entry exceeds image length')
+  tocEntries.append(entry)
+
+ blockBytes = 1 << header.blockSize
 
  def generateChunks():
   for entry in tocEntries:
    file.seek(entry.offset)
-   block = io.BytesIO(file.read(entry.size))
+   raw = file.read(entry.size)
+   if len(raw) != entry.size:
+    raise ValueError('Truncated LZPT block')
+   block = io.BytesIO(raw)
 
    read = 0
-   while read < 2 ** header.blockSize:
+   while read < blockBytes:
     contents = lz77.inflateLz77(block)
+    if not contents:
+     raise ValueError('Empty LZ77 block in LZPT stream')
     yield contents
     read += len(contents)
 

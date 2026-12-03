@@ -71,6 +71,8 @@ def find(pid, timeout=0.0):
             return None
         time.sleep(0.4)
     if len(found) != 1:
+        for dev in found:
+            dispose(dev)
         raise RuntimeError(f'需要且只能连接一台目标相机（USB {pid:04x}），现在检测到 {len(found)} 台')
     return found[0]
 
@@ -213,20 +215,16 @@ def request_service_mode():
     from pmca.usb.sony import SonySenserAuthDevice
     from transport import Bounded
 
-    auth = None
     try:
         auth = SonySenserAuthDevice(GenericUsbDriver(Bounded(dev, 20)))
         auth.start()
         auth.authenticate()
     finally:
-        if auth is not None:
-            try:
-                auth.stop()
-            except Exception:
-                pass
+        # Never send auth.stop() on 0E8A right after switching to service mode;
+        # only release the local host handle before waiting for 0336.
         dispose(dev)
 
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 60
     started = time.monotonic()
     while True:
         probe = None
@@ -240,7 +238,7 @@ def request_service_mode():
             return {'switched': True, 'waited': round(time.monotonic() - started, 1), 'detail': ''}
         if time.monotonic() >= deadline:
             return {'switched': False, 'waited': round(time.monotonic() - started, 1),
-                    'detail': '20 秒内没有出现 0336 服务身份，请确认相机已开机、USB 连接正常'}
+                    'detail': '60 秒内没有出现 0336 服务身份，请确认相机已开机、USB 连接正常'}
         time.sleep(0.5)
 
 

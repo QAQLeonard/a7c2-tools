@@ -9,10 +9,11 @@ sys.path.insert(0,str(ROOT/'src'))
 
 
 def main():
+    from desktopapp import VERSION
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path,help='Official C2 2.01 DAT or decoded FDAT')
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--update-version',default='3.01')
+    parser.add_argument('--update-version',default=VERSION)
     parser.add_argument('--whitebalance',action='store_true')
     parser.add_argument('--ssh',action='store_true')
     parser.add_argument('--client-key',type=Path)

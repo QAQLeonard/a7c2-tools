@@ -16,8 +16,14 @@ struct BindingReport {
 static struct BindingReport result;
 _Static_assert(sizeof(struct BindingReport)==192,"Binding report ABI");
 static i64 get(i64 fd,u64 offset,void *out,u32 size) {
-    i64 n=sc(67,fd,(i64)out,size,report.base+offset,0,0);
-    return n==size?0:(n<0?n:-5);
+    u32 done=0,retries=0;
+    while(done<size) {
+        i64 n=sc(67,fd,(i64)((u8*)out+done),size-done,report.base+offset+done,0,0);
+        if(n==-4&&retries++<3)continue;
+        if(n<=0||(u64)n>size-done)return n<0?n:-5;
+        done+=(u32)n;
+    }
+    return 0;
 }
 static void set_base(u32 index,u32 value) {
     u64 context[2],lock;
@@ -42,7 +48,7 @@ __attribute__((visibility("default"))) void _init(void) {
     result.version=1;result.count=target_count;result.model=report.index;result.status=report.status;
     if(!result.status&&(report.index!=16||report.euid))result.status=-22;
     i64 mem=-1;
-    if(!result.status) {mem=op("/proc/self/mem",0);if(mem<0)result.status=mem;}
+    if(!result.status) {mem=op("/proc/self/mem",0x80000);if(mem<0)result.status=mem;}
     for(u32 i=0;i<guard_count&&!result.status;i++) {
         u8 code[128];
         if(guards[i].length>sizeof(code)) {result.status=-22;break;}
@@ -68,6 +74,6 @@ __attribute__((visibility("default"))) void _init(void) {
         if(!(selected&(1U<<i))&&result.after[i]!=result.before[i])result.status=-84;
     for(u32 i=0;i<target_count&&!result.status;i++)
         if(result.after[targets[i].index]!=targets[i].value)result.status=-5;
-    cl(mem);i64 fd=op("/tmp/jiritsu/a7c2.runtime.result",0x241);
+    cl(mem);i64 fd=op("/tmp/jiritsu/a7c2.runtime.result",0x88241);
     if(fd>=0) {write_all(fd,&result,sizeof(result));sc(82,fd,0,0,0,0,0);cl(fd);}
 }

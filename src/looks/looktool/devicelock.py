@@ -20,13 +20,15 @@ class DeviceLock:
             self.stream.close();raise ValueError('Another LUT process owns the camera; close it before continuing')
         return self
     def __exit__(self,*args):
-        if os.name=='nt':
-            import msvcrt
-            self.stream.seek(0);msvcrt.locking(self.stream.fileno(),msvcrt.LK_UNLCK,1)
-        else:
-            import fcntl
-            fcntl.flock(self.stream.fileno(),fcntl.LOCK_UN)
-        self.stream.close()
+        try:
+            if os.name=='nt':
+                import msvcrt
+                self.stream.seek(0);msvcrt.locking(self.stream.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(self.stream.fileno(),fcntl.LOCK_UN)
+        finally:
+            self.stream.close()
 
 def serialized(method):
     from functools import wraps

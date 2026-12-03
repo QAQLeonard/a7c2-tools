@@ -20,8 +20,22 @@ _Static_assert(sizeof(struct Report)==192,"WBI result ABI");
 static struct Report r;static struct Request req;static u8 logbuf[8192];
 static i64 read_text(const char *path,u8 *out,u32 size) {
     i64 fd=op(path,0);if(fd<0)return fd;
-    i64 n=sc(63,fd,(i64)out,size-1,0,0,0);i64 c=sc(57,fd,0,0,0,0,0);
-    if(n<0)return n;if(c)return c;if(n>=(i64)size-1)return -75;return n;
+    u32 done=0,retries=0;
+    i64 result=0;
+    while(done<size-1) {
+        i64 n=sc(63,fd,(i64)(out+done),size-1-done,0,0,0);
+        if(n==-4&&retries++<3)continue;
+        if(n<0){result=n;break;}
+        if(!n)break;
+        if((u64)n>size-1-done){result=-75;break;}
+        done+=(u32)n;
+    }
+    i64 c=sc(57,fd,0,0,0,0,0);
+    if(result)return result;
+    if(c)return c;
+    if(done==size-1)return -75;
+    out[done]=0;
+    return done;
 }
 static void change(const char *path,char value,i64 *written,i64 *closed) {
     i64 fd=op(path,1);
@@ -56,15 +70,19 @@ static void work(void) {
     n=read_text("/sys/power/image_dev",r.after_dev,sizeof(r.after_dev));
     if(n!=6||!same(r.after_dev,r.before_dev,6))r.status=n<0?n:-84;
     const u8 marker[]="dropped wbi";
-    for(u32 count=0;count<32;count++) {
+    i64 transient_log_error=0;
+    for(u32 count=0;count<32&&!r.fresh_drop_log;count++) {
         n=sc(63,log,(i64)logbuf,sizeof(logbuf),0,0,0);
-        if(n==-11)break;
+        /* Linux advances the cursor past overwritten records on EPIPE. */
+        if(n==-4||n==-32){transient_log_error=n;continue;}
+        if(n==-11||!n)break;
         if(n<0) {r.log_status=n;break;}
-        if(!n)break;
+        if((u64)n>sizeof(logbuf)){r.log_status=-75;break;}
         for(u32 i=0;i+sizeof(marker)-1<=(u32)n;i++)
-            if(same(logbuf+i,marker,sizeof(marker)-1))r.fresh_drop_log=1;
+            if(same(logbuf+i,marker,sizeof(marker)-1)){r.fresh_drop_log=1;break;}
     }
     c=sc(57,log,0,0,0,0,0);if(c)r.log_status=c;
+    if(!r.fresh_drop_log&&!r.log_status)r.log_status=transient_log_error;
     if((r.log_status||!r.fresh_drop_log)&&!r.status)r.status=-61;
 }
 __attribute__((visibility("default"))) void _init(void) {

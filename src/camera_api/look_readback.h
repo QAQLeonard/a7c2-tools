@@ -16,7 +16,7 @@ static int rb_files(void) {
     if(!rows)return bad("readback-memory");
     for(unsigned id=0;id<name_count+5;id++){
         char p[640],logical[256];if(rb_path(id,p,sizeof p,logical,sizeof logical)){free(rows);return -1;}
-        int fd=open(p,O_RDONLY|O_NOFOLLOW);struct stat before,after;
+        int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat before,after;
         if(fd<0){free(rows);return bad("readback-open");}
         if(fstat(fd,&before)||!S_ISREG(before.st_mode)||before.st_size<0||before.st_size>64*1024*1024){close(fd);free(rows);return bad("readback-size");}
         int changed=fstat(fd,&after)||after.st_size!=before.st_size||
@@ -67,7 +67,7 @@ static int rb_read(char **args) {
     if(rb_number(args[0],&id)||rb_number(args[1],&at)||rb_number(args[2],&count))return -1;
     if(id>name_count+9||count==0||count>131072)return bad("readback-bound");
     char p[640],logical[256];if(rb_path((unsigned)id,p,sizeof p,logical,sizeof logical))return -1;
-    int fd=open(p,O_RDONLY|O_NOFOLLOW);if(fd<0)return bad("readback-open");
+    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);if(fd<0)return bad("readback-open");
     int result=rb_chunk(fd,id,at,count);close(fd);return result;
 }
 static int rb_undo(const char *name) {
@@ -75,15 +75,15 @@ static int rb_undo(const char *name) {
     if(strlen(name)!=n+6||memcmp(name,prefix,n)||strspn(name+n,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=6)
         return bad("undo-name");
     char p[640];snprintf(p,sizeof p,"%s/setting/%s",root,name);
-    int fd=open(p,O_RDONLY|O_NOFOLLOW);struct stat st;
+    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat st;
     if(fd<0)return bad("undo-open");
-    if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<8||st.st_size>200000){close(fd);return bad("undo-size");}
+    if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<8||st.st_size>524288){close(fd);return bad("undo-size");}
     int result=rb_chunk(fd,4294967295U,0,(uint64_t)st.st_size);close(fd);return result;
 }
 static int rb_result(const char *identifier) {
     if(strlen(identifier)!=32||strspn(identifier,"0123456789abcdef")!=32)return bad("result-id");
     char p[640];snprintf(p,sizeof p,"%s/tmp/a7c2-api-%s.response",root,identifier);
-    int fd=open(p,O_RDONLY|O_NOFOLLOW);struct stat st;
+    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat st;
     if(fd<0)return bad("result-open");
     if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<2||st.st_size>262144){close(fd);return bad("result-size");}
     int result=rb_chunk(fd,4294967294U,0,(uint64_t)st.st_size);close(fd);return result;

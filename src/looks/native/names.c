@@ -11,6 +11,10 @@ static i64 sc(i64 n,i64 a,i64 b,i64 c,i64 d,i64 e,i64 f) {
  __asm__ volatile("svc 0":"+r"(x0):"r"(x1),"r"(x2),"r"(x3),"r"(x4),"r"(x5),"r"(x8):"memory","cc");return x0;
 }
 static i64 op(const char*p,i64 flags,u32 mode) {return sc(56,-100,(i64)p,flags,mode,0,0);}
+/* Linux AArch64: NOFOLLOW=0x8000,DIRECTORY=0x4000,CLOEXEC=0x80000.
+ * 0x10000 is O_DIRECT and 0x20000 is O_LARGEFILE on this target.
+ */
+enum {NAMES_READ=0x88000,NAMES_CREATE=0x880c1,NAMES_DIRECTORY=0x8c000};
 static i64 cl(i64*f) {if(*f<0)return 0;i64 r=sc(57,*f,0,0,0,0,0);*f=-1;return r;}
 static int same(const u8*a,const u8*b,u32 n) {for(u32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
 #include "sha256.h"
@@ -54,7 +58,7 @@ static i64 write_exact(i64 fd,const u8*in,u32 n) {
   if(v==-4&&retry++<3)continue;if(v<=0||(u64)v>n-done)return v<0?v:-5;done+=(u32)v;}return 0;
 }
 static i64 hash_path(const char*p,u64 size,u8*out,struct Stat*st) {
- i64 fd=op(p,0x20000,0);if(fd<0)return fd;
+ i64 fd=op(p,NAMES_READ,0);if(fd<0)return fd;
  struct Stat s;i64 status=sc(80,fd,(i64)&s,0,0,0,0);
  if(!status&&((s.mode&0170000)!=0100000||s.size!=(i64)size||s.uid!=original_uid||s.gid!=original_gid))status=-22;
  SHA256 h;sha_init(&h);u64 at=0;
@@ -65,7 +69,7 @@ static i64 hash_path(const char*p,u64 size,u8*out,struct Stat*st) {
 }
 static i64 verify(const char*p,u64 size,const u8*hash,struct Stat*st) {
 #ifdef CHECKPOINT_BYTES
- i64 fd=op(p,0x20000,0);if(fd<0)return fd;
+ i64 fd=op(p,NAMES_READ,0);if(fd<0)return fd;
  struct Stat s;i64 v=sc(80,fd,(i64)&s,0,0,0,0),c=cl(&fd);
  if(!v&&((s.mode&0170000)!=0100000||s.size!=(i64)size||s.uid!=original_uid||s.gid!=original_gid))v=-22;
  if(!v&&st)*st=s;return v?v:c;
@@ -73,24 +77,33 @@ static i64 verify(const char*p,u64 size,const u8*hash,struct Stat*st) {
  u8 actual_hash[32];i64 v=hash_path(p,size,actual_hash,st);return v?v:same(actual_hash,hash,32)?0:-84;
 #endif
 }
-static i64 absent(const char*p) {i64 fd=op(p,0x20000,0);if(fd==-2)return 0;if(fd<0)return fd;cl(&fd);return -17;}
+static i64 absent(const char*p) {i64 fd=op(p,NAMES_READ,0);if(fd==-2)return 0;if(fd<0)return fd;cl(&fd);return -17;}
 static i64 mount_state(int ro) {
  i64 fd=op("/proc/mounts",0,0);if(fd<0)return fd;
- i64 n=sc(63,fd,(i64)mounts,sizeof(mounts),0,0,0),c=cl(&fd);if(c)return c;
- if(n<=0||n>=(i64)sizeof(mounts))return -75;
+ u32 n=0,retry=0;
+ while(n<sizeof(mounts)) {
+  i64 got=sc(63,fd,(i64)(mounts+n),sizeof(mounts)-n,0,0,0);
+  if(got==-4&&retry++<3)continue;
+  if(got<0){cl(&fd);return got;}
+  if(!got)break;
+  if((u64)got>sizeof(mounts)-n){cl(&fd);return -5;}
+  n+=(u32)got;
+ }
+ i64 c=cl(&fd);if(c)return c;
+ if(!n||n>=sizeof(mounts))return -75;
  const u8 prefix[]="/dev/nflasha15 /usr ext2 ";u32 len=sizeof(prefix)-1,count=0;
- for(u32 i=0;i+len+3<=(u32)n;i++)if((!i||mounts[i-1]=='\n')&&same(mounts+i,prefix,len)) {
+ for(u32 i=0;i+len+3<=n;i++)if((!i||mounts[i-1]=='\n')&&same(mounts+i,prefix,len)) {
   if(mounts[i+len]!='r'||mounts[i+len+1]!=(ro?'o':'w')||mounts[i+len+2]!=',')return -30;count++;}
  return count==1?0:-22;
 }
 static i64 remount(int ro) {i64 v=sc(40,0,(i64)"/usr",0,0xc30UL+(ro?1:0),0,0);return v?v:mount_state(ro);}
-static i64 sync_dir(void) {i64 fd=op("/usr/share/app",0x10000,0);if(fd<0)return fd;
+static i64 sync_dir(void) {i64 fd=op("/usr/share/app",NAMES_DIRECTORY,0);if(fd<0)return fd;
  i64 v=sc(82,fd,0,0,0,0,0),c=cl(&fd);return v?v:c;}
 static i64 unlink_path(const char*p) {return sc(35,-100,(i64)p,0,0,0,0);}
 static i64 rename_path(const char*a,const char*b) {return sc(38,-100,(i64)a,-100,(i64)b,0,0);}
 static i64 stage_one(u32 i) {
  paths(i);const struct Asset*a=&assets[i];if(after_sizes[i]>sizeof(assetbuf)||a->size<5740)return -22;
- i64 fd=op(actual,0x20000,0);if(fd<0)return fd;
+ i64 fd=op(actual,NAMES_READ,0);if(fd<0)return fd;
  struct Stat s;i64 v=sc(80,fd,(i64)&s,0,0,0,0);
  if(!v&&(s.dev!=initial[i].dev||s.ino!=initial[i].ino||s.size!=a->size))v=-116;
  if(!v)v=read_exact(fd,assetbuf,a->size,0);i64 c=cl(&fd);if(!v)v=c;if(v)return v;
@@ -123,15 +136,17 @@ static i64 stage_one(u32 i) {
  SHA256 h;u8 digest[32];sha_init(&h);sha_add(&h,assetbuf,after_sizes[i]);sha_end(&h,digest);
  if(!same(digest,a->after,32))return -84;
 #endif
- fd=op(temp,0x200c1,s.mode&07777);if(fd<0)return fd;temp_created[i]=1;
+ fd=op(temp,NAMES_CREATE,s.mode&07777);if(fd<0)return fd;temp_created[i]=1;
  v=sc(55,fd,s.uid,s.gid,0,0,0);if(!v)v=sc(52,fd,s.mode&07777,0,0,0,0);if(!v)v=write_exact(fd,assetbuf,after_sizes[i]);
  if(!v)v=sc(82,fd,0,0,0,0,0);c=cl(&fd);if(!v)v=c;if(v)return v;
  v=verify(temp,after_sizes[i],a->after,0);if(!v)r.staged++;return v;
 }
 static i64 recreate_original(u32 i) {
- paths(i);const struct Asset*a=&assets[i];if(after_sizes[i]>sizeof(assetbuf))return -22;
- i64 fd=op(actual,0x20000,0);if(fd<0)return fd;
+ paths(i);const struct Asset*a=&assets[i];if(after_sizes[i]>sizeof(assetbuf)||a->size>after_sizes[i])return -22;
+ if(old_counts[i]==2860U&&(a->size+12>after_sizes[i]||a->size<16+2860U*2))return -22;
+ i64 fd=op(actual,NAMES_READ,0);if(fd<0)return fd;
  struct Stat st;i64 v=sc(80,fd,(i64)&st,0,0,0,0);
+ if(!v&&((st.mode&0170000)!=0100000||st.size!=(i64)after_sizes[i]))v=-22;
  if(!v)v=read_exact(fd,assetbuf,after_sizes[i],0);i64 c=cl(&fd);if(!v)v=c;if(v)return v;
  if(a->size<16||!same(assetbuf,(const u8[]){117,120,99,7,0,0,0,0},8))return -22;
  if(old_counts[i]==2860U) {
@@ -148,7 +163,7 @@ static i64 recreate_original(u32 i) {
  SHA256 h;u8 hash[32];sha_init(&h);sha_add(&h,assetbuf,a->size);sha_end(&h,hash);
  if(!same(hash,a->before,32))return -84;
 #endif
- fd=op(backup,0x200c1,st.mode&07777);if(fd<0)return fd;backup_created[i]=1;
+ fd=op(backup,NAMES_CREATE,st.mode&07777);if(fd<0)return fd;backup_created[i]=1;
  v=sc(55,fd,st.uid,st.gid,0,0,0);if(!v)v=sc(52,fd,st.mode&07777,0,0,0,0);if(!v)v=write_exact(fd,assetbuf,a->size);
  if(!v)v=sc(82,fd,0,0,0,0,0);c=cl(&fd);if(!v)v=c;if(v)return v;
  v=verify(backup,a->size,a->before,0);if(!v)r.staged++;return v;
@@ -227,7 +242,7 @@ static int project_backup(const char*n) {
 }
 static void purge(void) {
  if(!prefixed(backup_prefix,"/usr/share/app/")){r.status=-22;return;}
- i64 fd=op("/usr/share/app",0x4000,0);if(fd<0){r.status=fd;return;}
+ i64 fd=op("/usr/share/app",NAMES_DIRECTORY,0);if(fd<0){r.status=fd;return;}
  u32 found=0;
  while(!r.status) {i64 n=sc(61,fd,(i64)dents,sizeof(dents),0,0,0);
   if(n<0){r.status=n;break;}if(!n)break;
@@ -365,6 +380,6 @@ __attribute__((visibility("default"))) void _init(void) {
  }
  if(mounted_rw){r.readonly=remount(1);if(!r.status)r.status=r.readonly;}
  else r.readonly=mount_state(1);
- i64 out=op(NAMES_RESULT,0x241,0644);
+ i64 out=op(NAMES_RESULT,0x88241,0644);
  if(out>=0){write_exact(out,(const u8*)&r,sizeof(r));sc(82,out,0,0,0,0,0);cl(&out);}
 }

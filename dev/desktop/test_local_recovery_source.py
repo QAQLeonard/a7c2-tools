@@ -42,7 +42,7 @@ def test_missing_host_source_stops_before_preparation(tmp_path,monkeypatch):
     prepare.assert_not_called()
 
 
-def test_gui_blank_fields_dispatches_current_restore_with_host_default(tmp_path,monkeypatch):
+def test_gui_recovery_package_uses_explicit_firmware_source(tmp_path,monkeypatch):
     import sys
     monkeypatch.setattr(sys,'argv',[*sys.argv,'--legacy-usb'])
     configure(tmp_path,monkeypatch)
@@ -50,8 +50,15 @@ def test_gui_blank_fields_dispatches_current_restore_with_host_default(tmp_path,
     view=Window();view.timer.stop()
     try:
         assert view.fields['factory_voice_firmware'].text()==''
-        assert view.fields['factory_original_backup'].text()==''
-        with patch.object(view,'launch') as launch:view.factory_button.click()
-        assert launch.call_args.args[0]=='direct_factory_reset'
-        assert launch.call_args.args[1]['restore_voice'] is True
+        source = tmp_path / 'selected.DAT'
+        source.write_bytes(b'selected firmware fixture')
+        view.fields['factory_voice_firmware'].setText(str(source))
+        button = view.findChild(W.QPushButton, 'action_firmware_factory_build')
+        with patch.object(view,'launch') as launch:
+            button.click()
+        launch.assert_called_once_with('firmware_factory_build', {
+            'sony_firmware': str(source),
+            'workspace': view.text('factory_package_output'),
+            'automatic_identity': True,
+        })
     finally:view.close()

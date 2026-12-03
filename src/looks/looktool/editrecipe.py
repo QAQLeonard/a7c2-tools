@@ -36,8 +36,8 @@ def parameters(value):
     _ints(value['cc1_direct_raw'], 8, -32768, 32767, 'CC1')
     _ints(value['gamma_7806_y'], 128, 0, 0x3ffff, 'Gamma')
     y = value['gamma_7806_y']
-    if y[0] != 0 or any(a > b for a, b in zip(y, y[1:])):
-        raise ValueError('Edit Gamma must be monotone and start at zero')
+    if y[0] != 0 or not y[-1] or any(a > b for a, b in zip(y, y[1:])):
+        raise ValueError('Edit Gamma must be monotone, start at zero, and end positive')
     return _encode_parameters(value)
 
 
@@ -70,7 +70,8 @@ def validate(value):
 def _body(value,before,after):
     body = bytes.fromhex(value['reference_sha256'])
     body += struct.pack('<128I', *value['gamma_7805_x']) + before + after
-    assert len(body) == BODY_BYTES
+    if len(body) != BODY_BYTES:
+        raise ValueError('C2 Edit fit body length differs')
     return body
 
 

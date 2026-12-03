@@ -14,6 +14,12 @@ class PhotoBasisTests(unittest.TestCase):
         self.assertEqual(blob, bytes(108))
         self.assertEqual(photoformat.apply_delta(self.baseline, delta), self.baseline)
 
+    def test_zero_endpoint_is_rejected_and_darkest_valid_neighbor_roundtrips(self):
+        with self.assertRaisesRegex(ValueError, 'positive endpoint'):
+            photobasis.pack(self.baseline, (-1024, 0, 0))
+        raw, delta = photobasis.pack(self.baseline, (-1023, 0, 0))
+        self.assertEqual(photobasis.compile_delta(self.baseline, delta), raw)
+
     def test_negative_tone_and_independent_planes_compile_exactly(self):
         matrices = [[16 + p, -12, 4, 0, -16, 8] for p in range(3)]
         chroma = [[(p + 1) * (j - 4) for j in range(8)] for p in range(3)]

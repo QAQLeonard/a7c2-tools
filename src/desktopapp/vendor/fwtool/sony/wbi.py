@@ -43,6 +43,8 @@ def isWbi(file):
 
 def readWbi(file):
  header = WbiHeader.unpack(file)
+ if header is None:
+  raise ValueError('Truncated WBI header')
 
  if header.magic != wbiHeaderMagic:
   raise Exception('Wrong magic')
@@ -53,11 +55,21 @@ def readWbi(file):
  if not (header.flag & wbiFlagCompressed):
   raise Exception('Uncompressed WBI is not supported')
 
+ if header.sectorSize <= 0:
+  raise ValueError('Invalid WBI sector size')
+
+ file.seek(0, io.SEEK_END)
+ fileSize = file.tell()
+
  # Skip empty sectors:
  wbiHeaderSize = header.sectorSize
  while True:
+  if wbiHeaderSize >= fileSize:
+   raise ValueError('Truncated WBI image while scanning header sectors')
   file.seek(wbiHeaderSize)
   sector = file.read(header.sectorSize)
+  if not sector:
+   raise ValueError('Truncated WBI image while scanning header sectors')
   if sector != len(sector) * b'\0' and sector != len(sector) * b'\xff':
    break
   wbiHeaderSize += header.sectorSize
@@ -65,13 +77,22 @@ def readWbi(file):
  offset = 0
  for i in range(header.numSections):
   section = WbiSectionHeader.unpack(file, wbiHeaderSize + header.dataSize + i * WbiSectionHeader.size)
+  if section is None:
+   raise ValueError('Truncated WBI section header')
+  if wbiHeaderSize + offset + section.size > fileSize:
+   raise ValueError('WBI section exceeds file length')
 
   def generateChunks(offset=offset, section=section):
    file.seek(wbiHeaderSize + offset)
-   block = io.BytesIO(file.read(section.size))
+   raw = file.read(section.size)
+   if len(raw) != section.size:
+    raise ValueError('Truncated WBI section payload')
+   block = io.BytesIO(raw)
    read = 0
    while read < section.osize:
     contents = lz77.inflateLz77(block)
+    if not contents:
+     raise ValueError('Empty LZ77 block in WBI section')
     yield contents
     read += len(contents)
 

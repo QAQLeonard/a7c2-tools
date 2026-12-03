@@ -50,7 +50,7 @@ def compile_worker(source,header,destination,zig=None,*,fingerprints=True):
     env=zig_environment()
     with zig_output_path(destination,env) as local:
         command=zig_command(zig)+['cc','-target','aarch64-linux-gnu','-shared','-fPIC','-O2',
-            '-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-unwind-tables','-fno-asynchronous-unwind-tables',
+            '-mno-outline-atomics','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-unwind-tables','-fno-asynchronous-unwind-tables',
             '-nostdlib','-g0','-Wl,--strip-debug','-Wl,--no-undefined','-Wl,-Bsymbolic','-Wl,-z,noexecstack',
             '-I',str(ROOT/'src/fl23/native'),'-I',str(Path(header).parent),
             '-DPATCH_MANIFEST="'+Path(header).resolve().as_posix()+'"','-o',str(local),str(source)]

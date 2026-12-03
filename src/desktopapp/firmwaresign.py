@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from array import array
 import io
+import os
 from pathlib import Path
 import struct
 import sys
@@ -102,11 +103,6 @@ def verify_container(path, public_bytes, *, expected_plaintext=None):
         decoded = fdat._crypters['CXD90057_k8']().decrypt(payload)
         decoded.seek(0)
         prefix = decoded.read(fdat.FdatHeader.size)
-        # fwtool's decrypted stream is sequential; its header parser needs a
-        # seekable view only of the fixed header, not a second full-size copy.
-        header = fdat.readFdat(io.BytesIO(prefix))
-        if header.model != MODEL:
-            raise ValueError('Signed candidate is not ILCE-7CM2')
         plaintext_bytes = len(prefix)
         expected = Path(expected_plaintext).open('rb') if expected_plaintext is not None else None
         try:
@@ -121,6 +117,10 @@ def verify_container(path, public_bytes, *, expected_plaintext=None):
         finally:
             if expected is not None:
                 expected.close()
+        # Only the header is buffered. Validate its extents against all decoded bytes.
+        header = fdat.readFdat(io.BytesIO(prefix), fileSize=plaintext_bytes)
+        if header.model != MODEL:
+            raise ValueError('Signed candidate is not ILCE-7CM2')
     return dict(model='ILCE-7CM2',version=header.version,outer_crc_valid=True,
                 rsa_signature_valid=True,native_block_checksums_valid=True,
                 plaintext_bytes=plaintext_bytes,plaintext_byte_readback=expected_plaintext is not None)
@@ -142,9 +142,14 @@ def sign_candidate(plaintext, official_container, private_key_path, public_key_p
         header = fdat.readFdat(source)
         if header.model!=MODEL:
             raise ValueError('Select an ILCE-7CM2 FDAT')
-    encrypted_size = ((plaintext.stat().st_size+1019)//1020)*1024+272
+    plaintext_size = plaintext.stat().st_size
+    if not plaintext_size:
+        raise ValueError('Empty FDAT')
+    encrypted_size = ((plaintext_size+1019)//1020)*1024+272
     output.parent.mkdir(parents=True,exist_ok=True)
     with official_container.open('rb') as original,output.open('xb') as dest:
+        dat.readDat(original)
+        original.seek(0)
         chunks,_ = dat.readChunks(original)
         if [kind for kind,_ in chunks].count(b'FDAT')!=1 or chunks[-1][0]!=b'DEND':
             raise ValueError('Expected exactly one FDAT and a final DEND')
@@ -159,14 +164,22 @@ def sign_candidate(plaintext, official_container, private_key_path, public_key_p
                 dest.write(struct.pack('>I4sI',4,b'DEND',crc&0xffffffff))
             elif kind==b'FDAT':
                 write(struct.pack('>I4s',encrypted_size,kind))
+                written = 0
                 class Sink:
-                    def write(self, data):write(data)
+                    def write(self, data):
+                        nonlocal written
+                        written += len(data)
+                        write(data)
                 with plaintext.open('rb') as source:
                     result=encrypt_stream(source,Sink(),private)
+                if written != encrypted_size or result['plaintext_bytes'] != plaintext_size:
+                    raise ValueError('Plaintext FDAT changed length during encryption')
             else:
                 contents.seek(0,2);size=contents.tell();contents.seek(0)
                 write(struct.pack('>I4s',size,kind))
                 while block:=contents.read(65536):write(block)
+        dest.flush()
+        os.fsync(dest.fileno())
     checked=verify_container(output,public_bytes,expected_plaintext=plaintext)
     return dict(schema='a7c2-owner-signed-candidate/1',camera_io=False,phase='SIGNED_OFFLINE_CANDIDATE',
                 candidate=str(output),

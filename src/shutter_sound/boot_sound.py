@@ -144,8 +144,13 @@ def current_windows(ap):
 def restore_priority(row):
     import targeted_sound
     chip,at,old,_=row
-    disarm=chip==0 and (at==targeted_sound.SHARE_ALLOC_CALL or at<BOOT+16 and at+len(old)>BOOT)
-    return (0 if disarm else 1,chip,at)
+    end=at+len(old)
+    if chip==0 and at<BOOT+16 and end>BOOT:rank=0
+    elif chip==0 and (
+        (at<targeted_sound.SHARE_ALLOC_CALL+4 and end>targeted_sound.SHARE_ALLOC_CALL) or
+        (at<SLICE_CALL+4 and end>SLICE_CALL)):rank=1
+    else:rank=2
+    return (rank,chip,at)
 
 
 def plan(ap,raw,*,current=False):

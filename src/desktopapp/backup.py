@@ -3,6 +3,7 @@ from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
+import uuid
 from zipfile import ZipFile, ZIP_DEFLATED
 from .paths import write_json
 
@@ -10,22 +11,29 @@ from .paths import write_json
 def voice_archive(camera, destination, identity):
     from .screenreader import NAMES, CAMERA_ROOT
     destination = Path(destination)
-    temporary = destination.with_suffix('.pending.zip')
+    if destination.exists():
+        raise FileExistsError('语音包备份文件已存在：' + str(destination))
+    temporary = destination.with_name(destination.name + '.' + uuid.uuid4().hex + '.pending.zip')
     files = {}
-    with ZipFile(temporary, 'x', compression=ZIP_DEFLATED, compresslevel=6) as archive:
-        for index, name in enumerate(NAMES, 1):
-            raw = camera.read(CAMERA_ROOT + name, True)
-            if raw is None or not 0 < len(raw) <= 40 * 1024 * 1024:
-                raise ValueError('语音包备份未完成，文件不可读或长度不符：'+name+'；已完成的项目备份仍保留。')
-            archive.writestr(name, raw)
-            files[name] = dict(bytes=len(raw), sha256=sha256(raw).hexdigest())
-            print('语音文件备份：%d/%d'%(index,len(NAMES)),flush=True)
-        archive.writestr('manifest.json', json.dumps(dict(schema='a7c2-voice-backup/1',
-            model='ILCE-7CM2',version='2.01',identity=identity,files=files),ensure_ascii=False))
-    with ZipFile(temporary) as archive:
-        if archive.testzip() or set(archive.namelist()) != set(NAMES)|{'manifest.json'}:
-            raise ValueError('语音包备份本地校验失败')
-    temporary.rename(destination)
+    try:
+        with ZipFile(temporary, 'x', compression=ZIP_DEFLATED, compresslevel=6) as archive:
+            for index, name in enumerate(NAMES, 1):
+                raw = camera.read(CAMERA_ROOT + name, True)
+                if raw is None or not 0 < len(raw) <= 40 * 1024 * 1024:
+                    raise ValueError('语音包备份未完成，文件不可读或长度不符：'+name+'；已完成的项目备份仍保留。')
+                archive.writestr(name, raw)
+                files[name] = dict(bytes=len(raw), sha256=sha256(raw).hexdigest())
+                print('语音文件备份：%d/%d'%(index,len(NAMES)),flush=True)
+            archive.writestr('manifest.json', json.dumps(dict(schema='a7c2-voice-backup/1',
+                model='ILCE-7CM2',version='2.01',identity=identity,files=files),ensure_ascii=False))
+        with ZipFile(temporary) as archive:
+            names = archive.namelist()
+            if archive.testzip() or len(names) != len(NAMES) + 1 or set(names) != set(NAMES)|{'manifest.json'}:
+                raise ValueError('语音包备份本地校验失败')
+        temporary.rename(destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
     return dict(path=str(destination), files=len(files), bytes=sum(r['bytes'] for r in files.values()))
 
 

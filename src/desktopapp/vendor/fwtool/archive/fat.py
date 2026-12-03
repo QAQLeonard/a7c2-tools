@@ -65,28 +65,43 @@ def isFat(file):
 def readFat(file):
  header = FatHeader.unpack(file)
 
- if header.signature != fatHeaderSignature or header.extendedSignature != fatHeaderExtendedSignature:
+ if not header or header.signature != fatHeaderSignature or header.extendedSignature != fatHeaderExtendedSignature:
   raise Exception('Wrong magic')
+ if not (header.bytesPerSector and header.sectorsPerCluster and header.sectorsPerFat and header.fatCopies):
+  raise Exception('Invalid FAT header')
 
  fatOffset = header.reservedSectors * header.bytesPerSector
- rootOffset = fatOffset + header.fatCopies * header.sectorsPerFat * header.bytesPerSector
- dataOffset = rootOffset + ((header.rootEntries * FatDirEntry.size - 1) // header.bytesPerSector + 1) * header.bytesPerSector
+ fatSize = header.sectorsPerFat * header.bytesPerSector
+ rootOffset = fatOffset + header.fatCopies * fatSize
+ rootBytes = ((header.rootEntries * FatDirEntry.size + header.bytesPerSector - 1) // header.bytesPerSector) * header.bytesPerSector
+ dataOffset = rootOffset + rootBytes
+ clusterBytes = header.sectorsPerCluster * header.bytesPerSector
 
  file.seek(fatOffset)
+ rawFat = file.read(fatSize)
+ if len(rawFat) < fatSize:
+  raise Exception('Truncated FAT table')
  if header.fsType == b'FAT12   ':
-  endMarker = 0xfff
-  packedClusters = [parse32le(file.read(3) + b'\0') for i in range(0, header.sectorsPerFat * header.bytesPerSector, 3)]
-  clusters = [cluster for packed in packedClusters for cluster in [packed & 0xfff, (packed >> 12) & 0xfff]]
+  endMarker = 0xff8
+  badCluster = 0xff7
+  clusters = []
+  for i in range(0, len(rawFat), 3):
+   chunk = rawFat[i:i+3].ljust(3, b'\0')
+   packed = parse32le(chunk + b'\0')
+   clusters.append(packed & 0xfff)
+   if i + 2 < len(rawFat):
+    clusters.append((packed >> 12) & 0xfff)
  elif header.fsType == b'FAT16   ':
-  endMarker = 0xffff
-  clusters = [parse16le(file.read(2)) for i in range(0, header.sectorsPerFat * header.bytesPerSector, 2)]
+  endMarker = 0xfff8
+  badCluster = 0xfff7
+  clusters = [parse16le(rawFat[i:i+2]) for i in range(0, len(rawFat) - (len(rawFat) % 2), 2)]
  else:
   raise Exception('Unknown FAT width')
 
- def readDir(entries, path=''):
+ def readDir(entries, path='', activeDirs=frozenset()):
   offset = 0
   vfatName = b''
-  while entries[offset:offset+1] != b'\0':
+  while offset + FatDirEntry.size <= len(entries) and entries[offset:offset+1] != b'\0':
    entry = FatDirEntry.unpack(entries, offset)
    if entry.name[0:1] == b'\xe5':
     vfatName = b''
@@ -101,7 +116,7 @@ def readFat(file):
       vfatName = b''
      else:
       name = entry.name.decode('ascii').rstrip(' ')
-      if name[0] == '\x05':
+      if name and name[0] == '\x05':
        name = '\xe5' + name[1:]
       ext = entry.ext.decode('ascii').rstrip(' ')
       if ext != '':
@@ -113,12 +128,23 @@ def readFat(file):
 
       def generateChunks(cluster=entry.cluster, size=entry.size, isDir=isDir):
        read = 0
-       while cluster != 0 and cluster != endMarker and (read < size or isDir):
-        file.seek(dataOffset + (cluster - 2) * header.sectorsPerCluster * header.bytesPerSector)
-        block = file.read(header.sectorsPerCluster * header.bytesPerSector)
-        yield block if isDir else block[:size-read]
-        read += len(block)
+       seen = set()
+       while cluster != 0 and cluster < endMarker and (read < size or isDir):
+        if cluster < 2 or cluster == badCluster or cluster >= len(clusters):
+         raise Exception('Invalid FAT cluster')
+        if cluster in seen:
+         raise Exception('Cyclic FAT cluster chain')
+        seen.add(cluster)
+        file.seek(dataOffset + (cluster - 2) * clusterBytes)
+        block = file.read(clusterBytes)
+        if len(block) < clusterBytes:
+         raise Exception('Truncated FAT cluster')
+        chunk = block if isDir else block[:size-read]
+        yield chunk
+        read += len(chunk)
         cluster = clusters[cluster]
+       if not isDir and read < size:
+        raise Exception('Truncated FAT file chain')
 
       contents = ChunkedFile(generateChunks, entry.size if not isDir else -1)
       yield UnixFile(
@@ -132,13 +158,19 @@ def readFat(file):
       )
 
       if isDir:
-       for f in readDir(contents.read(), path + '/' + name):
+       if entry.cluster in activeDirs:
+        raise Exception('Cyclic FAT directory')
+       nextDirs = activeDirs | ({entry.cluster} if entry.cluster else set())
+       for f in readDir(contents.read(), path + '/' + name, nextDirs):
         yield f
 
    offset += FatDirEntry.size
 
  file.seek(rootOffset)
- for f in readDir(file.read(dataOffset - rootOffset)):
+ rootData = file.read(rootBytes)
+ if len(rootData) < rootBytes:
+  raise Exception('Truncated FAT root directory')
+ for f in readDir(rootData):
   yield f
 
 

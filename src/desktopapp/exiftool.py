@@ -38,10 +38,14 @@ def download(platform):
 
 
 def relative_name(name):
+    if '\\' in name or '\0' in name:raise ValueError('Unexpected ExifTool archive path: '+name)
     path=PurePosixPath(name)
-    if path.is_absolute() or '..' in path.parts:raise ValueError('Unexpected ExifTool archive path: '+name)
+    if path.is_absolute() or '..' in path.parts or (path.parts and ':' in path.parts[0]):
+        raise ValueError('Unexpected ExifTool archive path: '+name)
     parts=path.parts
     if parts and (parts[0].startswith('exiftool-') or parts[0].startswith('Image-ExifTool-')):parts=parts[1:]
+    if parts and (parts[0].startswith('/') or ':' in parts[0]):
+        raise ValueError('Unexpected ExifTool archive path: '+name)
     return Path(*parts) if parts else None
 
 
@@ -51,6 +55,8 @@ def unpack(data,destination,platform):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             for member in archive.infolist():
                 if member.is_dir():continue
+                if ((member.external_attr>>16)&0o170000)==0o120000:
+                    raise ValueError('Unexpected symlink in ExifTool archive: '+member.filename)
                 relative=relative_name(member.filename)
                 if relative is None:continue
                 if relative.name=='exiftool(-k).exe':relative=relative.with_name('exiftool.exe')

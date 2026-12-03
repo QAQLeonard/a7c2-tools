@@ -109,43 +109,71 @@ def isSquashfs(file):
 def readSquashfs(file):
  super = SquashfsSuper.unpack(file)
 
- if super.magic != squashfsSuperMagic:
+ if not super or super.magic != squashfsSuperMagic:
   raise Exception('Wrong magic')
  if super.versionMajor != 4 or super.versionMinor != 0:
   raise Exception('Wrong version')
- if (1 << super.blockLog) != super.blockSize:
+ if super.blockLog > 20 or not super.blockSize or (1 << super.blockLog) != super.blockSize:
   raise Exception('Wrong block size')
  if super.compressionId != 1:
   raise Exception('Compression unsupported')
 
  def readMetadata(start, offset, size):
+  if offset < 0 or size < 0:
+   raise Exception('Invalid SquashFS metadata range')
   block = io.BytesIO()
   file.seek(start)
   while block.tell() < offset + size:
-   header = parse16le(file.read(2))
-   data = file.read(header & 0x7fff)
+   rawHeader = file.read(2)
+   if len(rawHeader) < 2:
+    raise Exception('Truncated SquashFS metadata header')
+   header = parse16le(rawHeader)
+   length = header & 0x7fff
+   if length == 0:
+    raise Exception('Zero-length SquashFS metadata block')
+   data = file.read(length)
+   if len(data) < length:
+    raise Exception('Truncated SquashFS metadata block')
    if not (header & 0x8000):
     data = zlib.decompress(data)
+   if not data:
+    raise Exception('Empty SquashFS metadata block')
    block.write(data)
-  return block.getvalue()[offset:offset+size]
+  result = block.getvalue()[offset:offset+size]
+  if len(result) < size:
+   raise Exception('Truncated SquashFS metadata slice')
+  return result
 
  def readTable(start, count, size):
+  if count == 0:
+   return []
   entriesPerBlock = 0x2000 // size
   file.seek(start)
-  blockOffsets = [parse64le(file.read(8)) for i in range((count + entriesPerBlock - 1) // entriesPerBlock)]
+  blockOffsets = []
+  for i in range((count + entriesPerBlock - 1) // entriesPerBlock):
+   rawOffset = file.read(8)
+   if len(rawOffset) < 8:
+    raise Exception('Truncated SquashFS table offset')
+   blockOffsets.append(parse64le(rawOffset))
   blocks = [readMetadata(o, 0, min(((count - i * entriesPerBlock) * size), 0x2000)) for i, o in enumerate(blockOffsets)]
   return [block[i:i+size] for block in blocks for i in range(0, len(block), size)]
 
  fragments = [SquashfsFragmentBlockEntry.unpack(entry) for entry in readTable(super.fragmentTableStart, super.fragmentEntryCount, SquashfsFragmentBlockEntry.size)]
  ids = [parse32le(entry) for entry in readTable(super.idTableStart, super.idCount, 4)]
 
- def readInode(start, offset, path=''):
+ def readInode(start, offset, path='', activeDirs=frozenset()):
+  nodeKey = (start, offset)
   start += super.inodeTableStart
   inode = SquashfsInodeHeader.unpack(readMetadata(start, offset, SquashfsInodeHeader.size))
 
   if inode.inodeType in (squashfsInodeTypeBasicDirectory, squashfsInodeTypeExtendedDirectory):
+   if nodeKey in activeDirs:
+    raise Exception('Cyclic SquashFS directory')
+   nextDirs = activeDirs | {nodeKey}
    inodeStruct = SquashfsBasicDirectoryInode if inode.inodeType == squashfsInodeTypeBasicDirectory else SquashfsExtendedDirectoryInode
    f = inodeStruct.unpack(readMetadata(start, offset + SquashfsInodeHeader.size, inodeStruct.size))
+   if f.fileSize < 3:
+    raise Exception('Invalid SquashFS directory size')
    dir = io.BytesIO(readMetadata(super.directoryTableStart + f.dirBlockStart, f.blockOffset, f.fileSize - 3))
 
    yield UnixFile(
@@ -162,11 +190,19 @@ def readSquashfs(file):
     header = dir.read(SquashfsDirectoryHeader.size)
     if header == b'':
      break
+    if len(header) < SquashfsDirectoryHeader.size:
+     raise Exception('Truncated SquashFS directory header')
     header = SquashfsDirectoryHeader.unpack(header)
     for i in range(header.count + 1):
-     entry = SquashfsDirectoryEntry.unpack(dir.read(SquashfsDirectoryEntry.size))
-     name = dir.read(entry.nameSize + 1).decode('ascii')
-     for f in readInode(header.start, entry.offset, path + '/' + name):
+     rawEntry = dir.read(SquashfsDirectoryEntry.size)
+     if len(rawEntry) < SquashfsDirectoryEntry.size:
+      raise Exception('Truncated SquashFS directory entry')
+     entry = SquashfsDirectoryEntry.unpack(rawEntry)
+     rawName = dir.read(entry.nameSize + 1)
+     if len(rawName) < entry.nameSize + 1:
+      raise Exception('Truncated SquashFS directory entry name')
+     name = rawName.decode('ascii')
+     for f in readInode(header.start, entry.offset, path + '/' + name, nextDirs):
       yield f
 
   elif inode.inodeType in (squashfsInodeTypeBasicFile, squashfsInodeTypeExtendedFile):
@@ -183,17 +219,31 @@ def readSquashfs(file):
     if blockSize == 0:
      contents.write(b'\0' * s)
     else:
-     block = file.read(blockSize & ~(1 << 24))
+     stored = blockSize & ~(1 << 24)
+     block = file.read(stored)
+     if len(block) < stored:
+      raise Exception('Truncated SquashFS data block')
      if not (blockSize & (1 << 24)):
       block = zlib.decompress(block)
+     if len(block) > s:
+      raise Exception('Oversized SquashFS data block')
      contents.write(block.ljust(s, b'\0'))
    if f.fragmentBlockIndex != 0xffffffff:
+    if f.fragmentBlockIndex >= len(fragments):
+     raise Exception('Invalid SquashFS fragment index')
     fragment = fragments[f.fragmentBlockIndex]
     file.seek(fragment.start)
-    block = file.read(fragment.size & ~(1 << 24))
+    stored = fragment.size & ~(1 << 24)
+    block = file.read(stored)
+    if len(block) < stored:
+     raise Exception('Truncated SquashFS fragment block')
     if not (fragment.size & (1 << 24)):
      block = zlib.decompress(block)
-    contents.write(block[f.blockOffset:f.blockOffset+f.fileSize-contents.tell()])
+    remaining = f.fileSize - contents.tell()
+    piece = block[f.blockOffset:f.blockOffset+remaining]
+    if len(piece) != remaining:
+     raise Exception('Truncated SquashFS fragment slice')
+    contents.write(piece)
 
    contents.seek(0)
    yield UnixFile(

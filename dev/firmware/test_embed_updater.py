@@ -37,6 +37,15 @@ def test_valid_manifest_keeps_kernel_geometry_and_tail():
     assert report['exact_inverse_verified']
 
 
+def test_updater_file_size_cannot_exceed_its_fat_chain():
+    source, _, _, _, _ = fixture()
+    damaged = bytearray(source)
+    initrd_entry = 97 * 512
+    struct.pack_into('<I', damaged, initrd_entry + 28, 32768)
+    with pytest.raises(ValueError, match='shorter than its file size'):
+        module('embed_updater').embed(bytes(damaged), b'N' * 32768)
+
+
 @pytest.mark.parametrize('which',['kernel','initrd','manifest'])
 def test_corrupt_existing_boot_file_or_checksum_is_rejected(which):
     source,at,initrd,_,_=fixture();raw=bytearray(source);raw[at[which]]^=1

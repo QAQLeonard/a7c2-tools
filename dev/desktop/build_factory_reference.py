@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'src/looks'), str(ROOT / 'src/shutter_sound')]
 from desktopapp.worker import setup_runtime
 setup_runtime()
-from looktool import checkpointworker, device_layout, photoio, photobuild, six, uploadpending,voicelock,whitebalance
+from looktool import checkpointworker, device_layout, photoio, photofull, photobuild, six, uploadpending,voicelock,whitebalance
 from looktool.devicesession import modules
 
 
@@ -28,10 +28,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--components', type=Path, required=True)
     parser.add_argument('--legacy-fixtures', type=Path)
+    parser.add_argument('--preserve-existing', action='store_true',
+                        help='Keep existing declared regions from --output when legacy fixtures are unavailable')
     parser.add_argument('--output', type=Path, default=ROOT / 'src/looks/assets/factory-layout-2.01.json')
     args = parser.parse_args()
     programs = {name: (args.components / name).read_bytes() for name in ('appFw.so', 'cpapp-b.bin')}
     regions = {name: [] for name in programs}
+    if args.preserve_existing and args.output.is_file():
+        existing = json.loads(args.output.read_text(encoding='utf-8'))
+        for name in programs:
+            for row in existing.get('programs', {}).get(name, {}).get('regions', ()):
+                regions[name].append((row['offset'], row['bytes']))
     patches = json.loads((ROOT / 'src/camera_runtime/assets/patches.json').read_text(encoding='utf-8'))
     for name, spec in zip(programs, patches):
         regions[name].extend((int(w['file_offset'], 16), len(bytes.fromhex(w['before_hex']))) for w in spec['writes'])
@@ -45,18 +52,20 @@ def main():
     for spec in runtime['cp_sources']:
         regions['cpapp-b.bin'].extend((w['offset'], len(bytes.fromhex(w['before']))) for w in spec['windows'])
     regions['cpapp-b.bin'] += [(six.TABLE_FILE, 32 + 6 * six.TABLE_BYTES),
+        (photofull.PREFIX_FILE, photofull.PREFIX_END - photofull.PREFIX_FILE),
         (photobuild.TABLE_FILE, 0xb27f0e - photobuild.TABLE_FILE), (photobuild.DATA_FILE, 1216)]
     import candidate
     regions['cpapp-b.bin'].extend((at, len(old)) for at, old, _ in candidate.WINDOWS)
     regions['cpapp-b.bin'].extend((at, len(old)) for at, old, _ in whitebalance.WINDOWS)
     regions['cpapp-b.bin'].extend((w['offset'], len(bytes.fromhex(w['before']))) for w in photoio.template()['hooks'])
+    regions['cpapp-b.bin'].extend((w['offset'], len(bytes.fromhex(w['before']))) for w in photofull.template()['hooks'])
     for at, raw in uploadpending.factory_windows():
         if programs['cpapp-b.bin'][at:at + len(raw)] != raw:
             raise ValueError('Original Sony preview region differs at ' + hex(at))
         regions['cpapp-b.bin'].append((at, len(raw)))
-    # Derive every reader/path/call edit from the actual sound implementation.
-    import boot_sound
-    regions['appFw.so'].extend((at, len(old)) for at, old, new in boot_sound.windows(programs['appFw.so']))
+    # Derive every reader/path/call/share edit from the actual sound implementation.
+    import targeted_sound
+    regions['appFw.so'].extend((at, len(old)) for at, old, new in targeted_sound.windows(programs['appFw.so']))
     sys.path.insert(0,str(ROOT/'src/vertical'))
     from verticaltool import portraitlayout
     regions['appFw.so'].extend((portrait+delta,4) for portrait,_,delta,_ in portraitlayout.PAIRS)

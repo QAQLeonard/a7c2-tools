@@ -34,12 +34,22 @@ _Static_assert(sizeof(struct BufferReport)==144,"DMA trial report ABI");
 _Static_assert(sizeof(struct BufferReport)==112,"Buffer trial report ABI");
 #endif
 static void flush(void) {
-    i64 fd=op("/tmp/jiritsu/shutter.probe.result",0x241);
+    i64 fd=op("/tmp/jiritsu/shutter.probe.result",0x88241);
     if(fd>=0) {write_all(fd,&result,sizeof(result));sc(82,fd,0,0,0,0,0);cl(fd);}
+}
+static i64 pread_exact(i64 fd,void *out,u32 size,u64 offset) {
+    u32 done=0,retries=0;
+    while(done<size) {
+        i64 n=sc(67,fd,(i64)((u8*)out+done),size-done,offset+done,0,0);
+        if(n==-4&&retries++<3)continue;
+        if(n<=0||(u64)n>size-done)return n<0?n:-5;
+        done+=(u32)n;
+    }
+    return 0;
 }
 static int check(i64 fd,u64 at,const u8 *expected,u32 size) {
     u8 code[64];
-    if(size>sizeof(code)||sc(67,fd,(i64)code,size,report.base+at,0,0)!=(i64)size)return 0;
+    if(size>sizeof(code)||pread_exact(fd,code,size,report.base+at))return 0;
     for(u32 i=0;i<size;i++)if(code[i]!=expected[i])return 0;
     return 1;
 }
@@ -68,7 +78,7 @@ __attribute__((visibility("default"))) void _init(void) {
     result.ap_release=result.cp_release=0xffffffffU;
     if(!result.status&&(report.index!=16||report.euid))result.status=-22;
     i64 fd=-1;
-    if(!result.status) {fd=op("/proc/self/mem",0);if(fd<0)result.status=fd;}
+    if(!result.status) {fd=op("/proc/self/mem",0x80000);if(fd<0)result.status=fd;}
     if(!result.status&&(!check(fd,0x3552790,alloc_code,sizeof(alloc_code))||
                        !check(fd,0x3552978,release_code,sizeof(release_code))))result.status=-84;
 #ifdef BUFFER_TRANSFER
@@ -78,14 +88,14 @@ __attribute__((visibility("default"))) void _init(void) {
     u32 audio=~0U;
     if(!result.status&&(!check(fd,0x34ec05c,register_code,sizeof(register_code))||
         !check(fd,0x2885488,table_code,sizeof(table_code))))result.status=-84;
-    if(!result.status&&sc(67,fd,(i64)&audio,4,report.base+0x7e735b8UL,0,0)!=4)result.status=-5;
-    if(!result.status&&sc(67,fd,(i64)result.original_entry,48,report.base+0x7ed21f8UL,0,0)!=48)result.status=-5;
+    if(!result.status&&pread_exact(fd,&audio,4,report.base+0x7e735b8UL))result.status=-5;
+    if(!result.status&&pread_exact(fd,result.original_entry,48,report.base+0x7ed21f8UL))result.status=-5;
     if(!result.status&&(audio||result.original_entry[0]!=6||result.original_entry[1]!=3||
         !*(u64*)(result.original_entry+16)||!*(u64*)(result.original_entry+32)))result.status=-71;
     /* The marker can survive a cold power cycle. Only the host may retire an
      * exact known-attempt marker after owner-confirmed recovery; no blind reset. */
     if(!result.status) {
-        i64 lease=op("/tmp/jiritsu/shutter.custom.lease",0xc1);
+        i64 lease=op("/tmp/jiritsu/shutter.custom.lease",0x880c1);
         if(lease<0)result.status=lease;
         else {
             if(write_all(lease,&result,sizeof(result)))result.status=-5;
@@ -114,8 +124,8 @@ __attribute__((visibility("default"))) void _init(void) {
     if(!result.status&&(sizeof(payload)>result.ap.size||sizeof(payload)>result.cp.size))result.status=-75;
     if(!result.status) {
         /* Map only the physical AP allocation just granted to this trial.
-         * Match the original sound loader's /dev/mem O_RDWR|O_SYNC mapping. */
-        i64 mem=op("/dev/mem",0x101002);
+         * Match the original sound loader's /dev/mem O_RDWR|O_SYNC|O_CLOEXEC mapping. */
+        i64 mem=op("/dev/mem",0x181002);
         u64 offset=result.ap.address&4095UL;
         u64 bytes=(offset+sizeof(payload)+4095UL)&~4095UL;
         i64 mapping=mem<0?mem:sc(222,0,bytes,3,1,mem,result.ap.address-offset);

@@ -77,10 +77,11 @@ def test_final_package_audits_actual_wbi_and_crc(kind,tmp_path):
 
 
 def test_ssh_only_adds_async_dispatch_after_vendor_boot():
+    from desktopapp import startup
     original=b'#!/bin/busybox sh\nif true; then\n    /usr/bin/bootin.elf &\nfi\necho continue\n'
     revised=sshboot.patch_startup(original)
     addition=b'    /usr/lib/a7c2-tools/ssh/wifi-ssh </dev/null >/dev/null 2>&1 &\n'
-    assert revised.replace(addition,b'')==original
+    assert revised.replace(addition,b'')==startup.patch_log_hook(original)
     assert revised.index(b'bootin.elf &')<revised.index(b'wifi-ssh')
     assert b'sleep' not in revised and b'wait' not in revised and b'a7c2-api' not in revised
     with pytest.raises(ValueError):sshboot.patch_startup(revised)

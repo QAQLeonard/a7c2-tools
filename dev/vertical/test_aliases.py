@@ -9,7 +9,7 @@ BASE=0x7f00000000;FMT='<8sIIIIqqqIIII3II3Q'
 SRC=[f'/usr/share/app/image_{i:02d}_32_IPSX.uxc' for i in range(3)]
 DST=[f'/usr/share/app/image_{i:02d}_23_IPSX.uxc' for i in range(3)]
 TARGET=[Path(s).name for s in SRC]
-def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fail_rw=False,fail_ro=False,alias_inode_wrong=False,wrong_header=False,model=16,recovery=False,start_rw=False,fail_ro_busy=False):
+def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fail_rw=False,fail_ro=False,alias_inode_wrong=False,wrong_header=False,model=16,recovery=False,start_rw=False,fail_ro_busy=False,fail_dir_close=False):
  u=Uc(UC_ARCH_ARM64,UC_MODE_ARM);u.mem_map(0x10000000,0x400000)
  with (ASSETS/('aliases_recovery.so' if recovery else 'aliases.so')).open('rb') as f:
   e=ELFFile(f)
@@ -27,7 +27,7 @@ def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fai
  for i,n in enumerate([7844,7880,3709]):files[SRC[i]]=struct.pack('<8sHHI',b'uxd\x07\0\0\0\0' if not wrong_header else b'invalid!',8,i,n|(((n+1)&~1)<<12))
  links={} if existing=='none' else {p:TARGET[i] if existing=='own' else 'foreign.uxc' for i,p in enumerate(DST)}
  if existing=='regular':links={};files[DST[0]]=b'foreign-data'
- initial_links=dict(links);initial_sources={p:files[p] for p in SRC};handles={};audit=[];state={'ro':not start_rw,'sync_failed':False}
+ initial_links=dict(links);initial_sources={p:files[p] for p in SRC};handles={};audit=[];state={'ro':not start_rw,'sync_failed':False,'close_failed':False}
  def text(p):
   b=bytearray()
   while True:
@@ -45,12 +45,12 @@ def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fai
    audit.append(('open',path,flags))
    if flags==0x241:
     assert path in ['/tmp/jiritsu/a7c2.probe.result','/tmp/jiritsu/a7c2.names.result'];files[path]=bytearray()
-   elif path in SRC:assert flags==0x20000
+   elif path in SRC:assert flags==0x88000
    elif path in DST:
     assert flags==0;alias=True
     if path in links:canonical='/usr/share/app/'+links[path]
     elif path not in files:r=-2
-   elif path=='/usr/share/app':assert flags==0x10000
+   elif path=='/usr/share/app':assert flags==0x8c000
    else:assert flags==0 and path in ['/proc/self/mem','/proc/self/maps','/proc/mounts','/proc/self/cmdline','/tmp/jiritsu/a7c2.names.request']
    if not r:r=10+len(handles);handles[r]=[path,canonical,0,alias]
   elif no==35:
@@ -92,13 +92,16 @@ def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fai
    h=handles[a[0]]
    if h[0]=='/usr/share/app' and fail_sync and not state['sync_failed']:state['sync_failed']=True;r=-5
    else:assert h[0] in ['/usr/share/app','/tmp/jiritsu/a7c2.probe.result','/tmp/jiritsu/a7c2.names.result']
-  elif no==57:pass
+  elif no==57:
+   if handles[a[0]][0]=='/usr/share/app' and fail_dir_close and not state['close_failed']:
+    state['close_failed']=True;r=-5
   else:raise AssertionError('Unexpected syscall '+str(no))
   cpu.reg_write(UC_ARM64_REG_X0,r&((1<<64)-1))
  u.hook_add(UC_HOOK_INTR,syscall);u.emu_start(0x10000000+init,0x70000000,count=5000000);assert u.reg_read(UC_ARM64_REG_PC)==0x70000000
  result=struct.unpack(FMT,files['/tmp/jiritsu/a7c2.names.result']);assert result[0]==b'A7VRS001' and result[1]==1 and result[4]==3
  status=result[5];assert all(files[p]==v for p,v in initial_sources.items())
- if start_rw and (not recovery or mode==1):assert status==-30 and links==initial_links and not any(a[0] in ['symlink','mount'] for a in audit)
+ if recovery and mode==1:assert status==-22 and links==initial_links and not any(a[0] in ['symlink','mount'] for a in audit)
+ elif start_rw and not recovery:assert status==-30 and links==initial_links and not any(a[0] in ['symlink','mount'] for a in audit)
  elif model!=16:assert status==-22 and not any(a[0] in ['symlink','mount'] for a in audit)
  elif wrong_header:assert status==-22 and not any(a[0] in ['symlink','mount'] for a in audit)
  elif existing in ['foreign','regular'] or (existing=='own' and mode==1):assert status==-17 and links==initial_links
@@ -109,7 +112,7 @@ def run(mode=1,existing='none',fail_create=-1,fail_unlink=-1,fail_sync=False,fai
  elif fail_ro:assert status and result[7] and not state['ro']
  elif fail_rw:assert status and state['ro'] and links==initial_links
  elif fail_unlink>=0:assert status and state['ro']
- elif fail_create>=0 or alias_inode_wrong or fail_sync:assert status and result[6]==0 and not links and state['ro']
+ elif fail_create>=0 or alias_inode_wrong or fail_sync or fail_dir_close:assert status and result[6]==0 and not links and state['ro']
  elif mode==0:assert status==0 and links==initial_links and state['ro']==(not start_rw) and result[7]==(-16 if start_rw else 0) and not any(a[0]=='mount' for a in audit)
  elif mode==1:assert status==0 and result[3]==5 and links=={p:TARGET[i] for i,p in enumerate(DST)} and state['ro']
  elif mode==2:assert status==0 and not links and state['ro']
@@ -124,9 +127,11 @@ cases += [dict(recovery=True,mode=0,start_rw=True,existing='own'),
  dict(recovery=True,mode=2,existing='own',fail_ro_busy=True),
  dict(recovery=True,mode=2,start_rw=True,existing='own',fail_ro_busy=True),
  dict(recovery=True,mode=1,start_rw=True),
+ dict(recovery=True,mode=1),
  dict(recovery=True,mode=2,start_rw=True,existing='own',fail_ro_busy=True,fail_unlink=1),
  dict(recovery=True,mode=0,start_rw=True,existing='foreign'),
  dict(mode=0,start_rw=True)]
+cases += [dict(fail_dir_close=True)]
 
 import unittest
 class NativeCases(unittest.TestCase):

@@ -6,6 +6,7 @@ their original identities. Signing and stock-device trust are separate stages.
 """
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -158,8 +159,15 @@ def patch_defaults(raw,wanted,source_records,*,scalar_fields=()):
                     patched[index]=after
             backup.setProperty(key,bytes(patched))
         backup.updateChecksum();changed=stream.getvalue()[:backup.size]
+        if len(changed)!=backup.size or at+len(changed)>len(result):
+            raise ValueError('Regional default BK4 bank size changed')
         result[at:at+len(changed)]=changed
-    return bytes(result)
+    # Re-parse both updated BK4 banks to confirm structural and checksum integrity.
+    final=bytes(result)
+    for chip,(at,_,backup) in enumerate(matches):
+        verified=BackupFile(io.BytesIO(final[at:at+backup.size]))
+        if verified.size!=backup.size:raise ValueError('Patched regional default BK4 bank size differs')
+    return final
 
 
 def rewrite_sum(raw,replacements):
@@ -177,14 +185,19 @@ def rewrite_sum(raw,replacements):
                 if len(parts[1])!=8 or len(parts[2])!=8:
                     raise ValueError('Checksum target CRC or length is malformed: '+relative)
                 int(parts[1],16);int(parts[2],16)
+                crc=size=0
                 with Path(path).open('rb') as source:
-                    while block:=source.read(4<<20):crc=zlib.crc32(block,crc)
-                parts[1]=f'{crc&0xffffffff:08x}';parts[2]=f'{Path(path).stat().st_size:08x}'
+                    while block:=source.read(4<<20):
+                        crc=zlib.crc32(block,crc);size+=len(block)
+                if size>0xffffffff:raise ValueError('Checksum target exceeds 32-bit size field: '+relative)
+                parts[1]=f'{crc&0xffffffff:08x}';parts[2]=f'{size:08x}'
                 line=','.join(parts)+tail;changed.append(name)
         lines.append(line)
     if set(changed)!=set(replacements):
         raise ValueError('Checksum list is missing replacement targets')
-    return ''.join(lines).encode('ascii'),changed
+    encoded=''.join(lines).encode('ascii')
+    if len(encoded)!=len(raw):raise ValueError('Rewritten checksum list length changed')
+    return encoded,changed
 
 
 def default_template_names(members):
@@ -271,12 +284,17 @@ def build(args,job):
                         from looktool.nameworker import filenames
                         base=name.rsplit('/',1)[-1]
                         if base in filenames():current['resources/'+base]=entry.contents.read()
-                        if (features['vertical'] or args.get('looks')) and base in {f'image_{i:02d}_32_IPSX.uxc' for i in range(3)}:
+                        if (features['vertical'] or features['custom_looks'] or args.get('looks')) and base in {f'image_{i:02d}_32_IPSX.uxc' for i in range(3)}:
                             current['images/'+base]=stream_bytes(entry.contents)
                     elif name.startswith('share/screenreader/'):
                         from .screenreader import NAMES
                         base=name.rsplit('/',1)[-1]
                         if base in NAMES:voice_sources[base]=entry.size
+        required_current={'appFw.so','cpapp-b.bin','settings-ram.bin','settings-saved.bin'}
+        if features['vertical'] or features['custom_looks'] or args.get('looks'):
+            required_current.update(f'images/image_{i:02d}_32_IPSX.uxc' for i in range(3))
+        missing_current=sorted(required_current-set(current))
+        if missing_current:raise ValueError('官方固件镜像缺少必要文件：'+', '.join(missing_current))
         wbi=overlays/'wbi.img'
         report['packaged_wbi']=invalidate_packaged_wbi(originals/'wbi.img',wbi)
         replacements[WBI_IMAGE_NAME]=wbi
@@ -334,6 +352,7 @@ def build(args,job):
             report['camera_command_bytes']=(out/'api/a7c2-api').stat().st_size
             files['rootfs'].update(prepare_hook(originals/'rootfs.img',out/'startup'))
         report.update(log_startup_script='/log/a7c2-start.sh',log_startup_errors_ignored=True,
+                      log_startup_dispatch='background_after_vendor_boot',
                       log_script_installed_on_device=False,SD_initialization_verified=False)
         edited=edit_images(originals,files,out/'edited-images')
         from .firmwarespace import report as capacity_report
@@ -363,15 +382,39 @@ def build(args,job):
             contents=fdat.readFdat(stream)
             report['archive_overlay']=replace_members(contents.firmware,replacements,archive_path)
         candidate=out/'candidate.FDAT.UNSIGNED.bin'
+        decoded_size=decoded.stat().st_size
+        archive_size=archive_path.stat().st_size
+        if header.firmwareOffset<fdat.FdatHeader.size or header.firmwareOffset+header.firmwareSize!=decoded_size:
+            raise ValueError('Original FDAT firmware extent does not end at EOF')
+        if archive_size!=header.firmwareSize:
+            raise ValueError('Candidate firmware archive length changed')
         with decoded.open('rb') as source:prefix=bytearray(source.read(header.firmwareOffset))
+        if len(prefix)!=header.firmwareOffset:raise ValueError('Truncated FDAT prefix')
         report['settings_activation']=dict(enabled=False,method='USB_before_card_update',
             original_update_body_preserved=True)
         prefix[0x20],prefix[0x21]=minor,major
-        struct.pack_into('<I',prefix,0x34,archive_path.stat().st_size)
+        struct.pack_into('<I',prefix,0x34,archive_size)
         struct.pack_into('<I',prefix,8,zlib.crc32(prefix[12:fdat.FdatHeader.size])&0xffffffff)
         with candidate.open('xb') as result,archive_path.open('rb') as archive:
             result.write(prefix);shutil.copyfileobj(archive,result)
-        with candidate.open('rb') as stream:
+            result.flush();os.fsync(result.fileno())
+        if candidate.stat().st_size!=decoded_size:raise ValueError('Candidate FDAT length differs from original')
+        with candidate.open('rb') as stream,decoded.open('rb') as original_fdat:
+            cand_head=stream.read(fdat.FdatHeader.size);orig_head=original_fdat.read(fdat.FdatHeader.size)
+            if len(cand_head)!=fdat.FdatHeader.size or len(orig_head)!=fdat.FdatHeader.size:
+                raise ValueError('Candidate FDAT header readback is truncated')
+            expected_head=bytearray(orig_head)
+            expected_head[0x20],expected_head[0x21]=minor,major
+            struct.pack_into('<I',expected_head,0x34,archive_size)
+            struct.pack_into('<I',expected_head,8,zlib.crc32(expected_head[12:fdat.FdatHeader.size])&0xffffffff)
+            if cand_head!=bytes(expected_head):raise ValueError('Candidate FDAT header bytes differ outside version/CRC')
+            remaining_prefix=header.firmwareOffset-fdat.FdatHeader.size
+            while remaining_prefix:
+                n=min(4<<20,remaining_prefix)
+                if stream.read(n)!=original_fdat.read(n):
+                    raise ValueError('Candidate FDAT embedded updater filesystem differs from original')
+                remaining_prefix-=n
+            stream.seek(0)
             check=fdat.readFdat(stream)
             if (check.model,check.version)!=(MODEL,report['update_header_version']):raise ValueError('Candidate FDAT header readback differs')
             with tarfile.open(fileobj=check.firmware,mode='r:') as archive:

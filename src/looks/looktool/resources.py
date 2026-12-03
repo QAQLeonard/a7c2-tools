@@ -98,7 +98,11 @@ def before_custom(raw):
     if parsed['group']!=5 or parsed['count'] not in (2860,2866):
         raise ValueError('Unsupported A7C II name-resource layout')
     native=[e for rid,e in parsed['entries'].items() if (rid&0xffffff)-0xa000<2860]
+    if not native:
+        raise ValueError('A7C II name resource lacks native entries')
     end=max(parsed['data_base']+e['pointer']*4+4+len(e['text'].encode('utf-8'))+1 for e in native)
     end=(end+3)&~3
+    if end>len(raw) or (parsed['count']==2866 and end<12):
+        raise ValueError('A7C II name resource extent differs')
     if parsed['count']==2860:return raw[:end]
     return inverse(raw,{'before_count':2860,'before_bytes':end-12,'after_bytes':len(raw),'changes':[]})

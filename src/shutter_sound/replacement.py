@@ -140,7 +140,15 @@ def prepare_current(camera,folder,command):
         link=getattr(camera,'link',None)
         if link is not None:link.mutating=True
         raise RuntimeError('相机执行入口当前仍被占用，本次声音操作尚未开始。请等待正在执行的操作结束。')
-    from looktool.requestcleanup import namespace
+    if camera.read('/etc/ld.so.preload',True):
+        camera.mark_unknown()
+        raise RuntimeError('相机存在启用中的 preload，本次声音操作尚未开始。')
+    from looktool.requestcleanup import namespace, require_no_foreign_state
+    try:
+        require_no_foreign_state(camera)
+    except ValueError as exc:
+        camera.mark_unknown()
+        raise RuntimeError(str(exc)) from exc
     names=namespace()
     actual={n:camera.read('/tmp/jiritsu/'+n,True) for n in names}
     actual={n:raw for n,raw in actual.items() if raw is not None}

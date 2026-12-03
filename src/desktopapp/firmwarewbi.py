@@ -66,34 +66,41 @@ def invalidate_packaged_wbi(source, destination):
         original.seek(0)
         before_sha = hashlib.sha256()
         first = True
-        with destination.open('xb') as target:
-            while block := original.read(CHUNK):
-                before_sha.update(block)
-                output = b'WBI3' + block[4:] if first else block
-                first = False
-                if target.write(output) != len(block):
-                    raise ValueError('Short packaged WBI write')
-            target.flush()
-            os.fsync(target.fileno())
-        # R5 changes only offset 3. Independently compare the entire output
-        # against the C2 source, retaining all other header and payload bytes.
-        original.seek(0)
-        after_sha = hashlib.sha256()
-        crc = offset = 0
-        with destination.open('rb') as target:
-            while before := original.read(CHUNK):
-                after = target.read(len(before))
-                expected = b'WBI3' + before[4:] if offset == 0 else before
-                if after != expected:
-                    raise ValueError('Packaged WBI differs outside the R5 marker change')
-                after_sha.update(after)
-                crc = zlib.crc32(after, crc)
-                offset += len(after)
-            if offset != info.st_size or target.read(1):
-                raise ValueError('Packaged WBI size changed')
-        current = os.fstat(original.fileno())
-        if (current.st_size, current.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
-            raise ValueError('Packaged WBI source changed during preparation')
+        created = False
+        try:
+            with destination.open('xb') as target:
+                created = True
+                while block := original.read(CHUNK):
+                    before_sha.update(block)
+                    output = b'WBI3' + block[4:] if first else block
+                    first = False
+                    if target.write(output) != len(block):
+                        raise ValueError('Short packaged WBI write')
+                target.flush()
+                os.fsync(target.fileno())
+            # R5 changes only offset 3. Independently compare the entire output
+            # against the C2 source, retaining all other header and payload bytes.
+            original.seek(0)
+            after_sha = hashlib.sha256()
+            crc = offset = 0
+            with destination.open('rb') as target:
+                while before := original.read(CHUNK):
+                    after = target.read(len(before))
+                    expected = b'WBI3' + before[4:] if offset == 0 else before
+                    if after != expected:
+                        raise ValueError('Packaged WBI differs outside the R5 marker change')
+                    after_sha.update(after)
+                    crc = zlib.crc32(after, crc)
+                    offset += len(after)
+                if offset != info.st_size or target.read(1):
+                    raise ValueError('Packaged WBI size changed')
+            current = os.fstat(original.fileno())
+            if (current.st_size, current.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
+                raise ValueError('Packaged WBI source changed during preparation')
+        except BaseException:
+            if created:
+                destination.unlink(missing_ok=True)
+            raise
     return dict(method='R5_WBI2_TO_WBI3', source_magic='WBI2', output_magic='WBI3',
                 bytes=offset, changed_offsets=[3], all_other_bytes_preserved=True,
                 source_sha256=before_sha.hexdigest(),

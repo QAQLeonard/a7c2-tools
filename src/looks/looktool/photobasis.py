@@ -56,7 +56,8 @@ def pack(baseline, tone=(0, 0, 0), matrices=None, chroma=None):
     candidate = apply(baseline, tone, matrices, chroma)
     expanded = [v for row in matrices for v in photo.expand_matrix(row, (0, 0, 0))]
     blob = struct.pack('<54h', *(list(tone) + expanded + [v for row in chroma for v in row]))
-    assert len(blob) == STRIDE
+    if len(blob) != STRIDE:
+        raise ValueError('Native photo basis blob length differs')
     delta = photo.difference(baseline, candidate)
     delta['runtime_basis'] = {'schema': SCHEMA, 'tone_q10': list(tone),
                               'matrix_planes': matrices, 'chroma_planes': chroma}

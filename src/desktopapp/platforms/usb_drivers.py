@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 import zipfile
 from ..paths import ROOT, data_root, write_json
 from .macos_media import unmount_camera_volume
@@ -76,11 +77,36 @@ def installer():
     cached = data_root() / 'drivers/wdi-simple.exe'
     if not cached.exists():
         cached.parent.mkdir(parents=True, exist_ok=True)
-        target = cached.parent / 'libwdi-x64.zip'
-        urllib.request.urlretrieve(WDI_URL, target)
-        with zipfile.ZipFile(target) as archive:
-            entry = next(n for n in archive.namelist() if Path(n).name.lower() == 'wdi-simple.exe')
-            cached.write_bytes(archive.read(entry))
+        token = uuid.uuid4().hex[:8]
+        target = cached.parent / ('libwdi-x64-' + token + '.zip.new')
+        staged = cached.parent / ('wdi-simple-' + token + '.exe.new')
+        try:
+            req = urllib.request.Request(WDI_URL, headers={'User-Agent': 'A7C2Tools'})
+            with urllib.request.urlopen(req, timeout=30) as response:
+                archive_bytes = response.read()
+            if not archive_bytes.startswith(b'PK'):
+                raise ValueError('Downloaded libwdi archive is not a ZIP file')
+            with target.open('wb') as stream:
+                stream.write(archive_bytes)
+                stream.flush()
+                os.fsync(stream.fileno())
+            with zipfile.ZipFile(target) as archive:
+                entry = next((n for n in archive.namelist() if Path(n).name.lower() == 'wdi-simple.exe'), None)
+                if entry is None:
+                    raise ValueError('wdi-simple.exe not found in downloaded libwdi archive')
+                payload = archive.read(entry)
+                if not payload.startswith(b'MZ'):
+                    raise ValueError('Extracted wdi-simple.exe is not a valid Windows executable')
+            with staged.open('wb') as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(staged, cached)
+        except BaseException:
+            staged.unlink(missing_ok=True)
+            raise
+        finally:
+            target.unlink(missing_ok=True)
     return cached
 
 
@@ -95,7 +121,7 @@ def driver_arguments(executable, pid, folder):
 def elevate_request(arguments, job, action='driver_install'):
     """Elevate a fixed driver action, with a real process handle and full log."""
     from ..jobs import worker_command
-    request = job / ('elevated-' + action + '-' + str(arguments.get('pid', 'camera'))) / 'request.private.json'
+    request = job / ('elevated-' + action + '-' + str(arguments.get('pid', 'camera')) + '-' + uuid.uuid4().hex[:6]) / 'request.private.json'
     elevated = request.parent
     elevated.mkdir(parents=True)
     write_json(request, {'schema': 'a7c2-desktop-job/1', 'job_dir': str(elevated),

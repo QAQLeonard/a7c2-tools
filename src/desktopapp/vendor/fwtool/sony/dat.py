@@ -66,20 +66,39 @@ def isDat(file):
 
 def readChunks(file):
  header = DatHeader.unpack(file)
+ if header is None or header.magic != datHeaderMagic:
+  raise ValueError('Invalid or incomplete DAT header')
 
- if header.magic != datHeaderMagic:
-  raise Exception('Wrong magic')
-
+ file.seek(0, io.SEEK_END)
+ fileSize = file.tell()
  chunks = []
+ required = {datvChunkType: DatvChunk.size, provChunkType: ProvChunk.size,
+             udidChunkType: UdidChunkHeader.size, fdatChunkType: 1}
+ seen = set()
  offset = DatHeader.size
  while True:
   chunk = DatChunkHeader.unpack(file, offset)
+  if chunk is None:
+   raise ValueError('Incomplete DAT chunk header or missing DEND')
   offset += DatChunkHeader.size
+  if offset + chunk.size > fileSize:
+   raise ValueError('DAT chunk exceeds file length: %r' % chunk.type)
+  if chunk.type in required:
+   if chunk.type in seen or chunk.size < required[chunk.type]:
+    raise ValueError('Duplicate or incomplete DAT chunk: %r' % chunk.type)
+   seen.add(chunk.type)
   chunks.append((chunk.type, FilePart(file, offset, chunk.size)))
   offset += chunk.size
   if chunk.type == dendChunkType:
+   if chunk.size != DendChunk.size or offset != fileSize:
+    raise ValueError('Invalid DAT terminator or trailing data')
    break
 
+ if seen != required.keys():
+  raise ValueError('Missing required DAT chunks: %r' % sorted(required.keys() - seen))
+ dend = DendChunk.unpack(file, fileSize - DendChunk.size)
+ if _calcCrc(file, fileSize) != dend.crc:
+  raise ValueError('Wrong DAT checksum')
  return chunks, offset
 
 def writeChunks(chunks, file):
@@ -92,9 +111,12 @@ def writeChunks(chunks, file):
   file.write(b'\0' * DatChunkHeader.size)
   contents.seek(0)
   shutil.copyfileobj(contents, file)
+  size = contents.tell()
+  if size > 0xffffffff:
+   raise ValueError('DAT chunk exceeds 32-bit length: %r' % type)
   file.seek(offset)
-  file.write(DatChunkHeader.pack(type=type, size=contents.tell()))
-  offset += DatChunkHeader.size + contents.tell()
+  file.write(DatChunkHeader.pack(type=type, size=size))
+  offset += DatChunkHeader.size + size
 
  return offset
 
@@ -103,7 +125,7 @@ def _calcCrc(file, fileSize):
 
 def readDat(file):
  """Reads a .dat file"""
- chunkList, fileSize = readChunks(file)
+ chunkList, _ = readChunks(file)
  chunks = dict(chunkList)
 
  datv = DatvChunk.unpack(chunks[datvChunkType])
@@ -115,13 +137,15 @@ def readDat(file):
   raise Exception('Wrong protocol version')
 
  descriptors = {descriptorTypeNormal: [], descriptorTypeUpdater: []}
- for i in range(UdidChunkHeader.unpack(chunks[udidChunkType]).descriptorCount):
-  descriptor = UdidChunkDescriptor.unpack(chunks[udidChunkType], UdidChunkHeader.size + i * UdidChunkDescriptor.size)
+ udid = chunks[udidChunkType]
+ count = UdidChunkHeader.unpack(udid).descriptorCount
+ if UdidChunkHeader.size + count * UdidChunkDescriptor.size > udid.size:
+  raise ValueError('Incomplete DAT USB descriptor table')
+ for i in range(count):
+  descriptor = UdidChunkDescriptor.unpack(udid, UdidChunkHeader.size + i * UdidChunkDescriptor.size)
+  if descriptor.mode not in descriptors:
+   raise ValueError('Unknown DAT USB descriptor mode')
   descriptors[descriptor.mode].append((descriptor.vid, descriptor.pid))
-
- dend = DendChunk.unpack(chunks[dendChunkType])
- if _calcCrc(file, fileSize) != dend.crc:
-  raise Exception('Wrong checksum')
 
  return DatFile(
   normalUsbDescriptors = descriptors[descriptorTypeNormal],

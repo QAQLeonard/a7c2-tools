@@ -106,7 +106,7 @@ def entry(source,bank,stage):
                 record=photo.replace_gamma_values(record,gamma+[endpoint])
             else:record=photobasis.curve(record,basis['tone_q10'])
             blob.extend(record)
-    assert len(blob)==FIXED
+    if len(blob)!=FIXED:raise ValueError('Compiled full-native entry size differs')
     blob.extend(struct.pack('<I',len(encoded)));blob.extend(encoded)
     return kind,bytes(blob)
 

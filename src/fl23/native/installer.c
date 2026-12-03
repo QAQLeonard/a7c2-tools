@@ -66,11 +66,20 @@ static i64 hash_file(i64 file,u32 chip,u8 *out) {
 }
 static i64 mount_state(int wanted_ro) {
     i64 file=op("/proc/mounts",0);if(file<0)return file;
-    i64 n=sc(63,file,(i64)mounts,sizeof(mounts),0,0,0);i64 c=closefd(&file);
-    if(c)return c;if(n<=0 || n>=(i64)sizeof(mounts))return -75;
+    u32 n=0,retries=0;
+    while(n<sizeof(mounts)) {
+        i64 got=sc(63,file,(i64)(mounts+n),sizeof(mounts)-n,0,0,0);
+        if(got==-4&&retries++<3)continue;
+        if(got<0){closefd(&file);return got;}
+        if(!got)break;
+        if((u64)got>sizeof(mounts)-n){closefd(&file);return -5;}
+        n+=(u32)got;
+    }
+    i64 c=closefd(&file);if(c)return c;
+    if(!n||n==sizeof(mounts)||mounts[n-1]!='\n')return -75;
     const u8 prefix[]="/dev/nflasha15 /usr ext2 ";u32 size=sizeof(prefix)-1;
     u32 matches=0;
-    for(u32 i=0;i+size+3<=(u32)n;i++)if((i==0||mounts[i-1]=='\n')&&same(mounts+i,prefix,size)) {
+    for(u32 i=0;i+size+3<=n;i++)if((i==0||mounts[i-1]=='\n')&&same(mounts+i,prefix,size)) {
         u8 a=wanted_ro?'o':'w';
         if(mounts[i+size]!='r'||mounts[i+size+1]!=a||mounts[i+size+2]!=',')return -30;
         matches++;

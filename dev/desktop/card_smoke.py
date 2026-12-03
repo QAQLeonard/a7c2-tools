@@ -22,7 +22,7 @@ def run():
         else:raise AssertionError('Missing default templates accepted')
     sample=b'#!/bin/sh\nif true; then\n    /usr/bin/bootin.elf &\nfi\n'
     revised=sshboot.patch_startup(sample)
-    assert revised.index(b'sh /log/a7c2-start.sh || :')<revised.index(b'bootin.elf &')<revised.index(b'wifi-ssh')
+    assert revised.index(b'bootin.elf &')<revised.index(b'sh /log/a7c2-start.sh')<revised.index(b'wifi-ssh')
     return dict(version=VERSION,missing_CRC_rejected=True,duplicate_CRC_rejected=True,
                 missing_templates_rejected=True,normal_CRC_updated=True,recovery_version=firmwarefactory.OFFICIAL_VERSION,
                 default_source_version=VERSION,device_io=False,log_script_hook=True,SD_initialization_verified=False,WBI_changed=False,

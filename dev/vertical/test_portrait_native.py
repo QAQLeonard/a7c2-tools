@@ -32,7 +32,8 @@ def candidate(tmp_path_factory):
     return build,plans,before+[ap],after+[bytes(target)]
 
 
-def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=False,shared=False):
+def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=False,shared=False,
+            drift=None,rw_readback_fails=False):
     build,plans,before,after=candidate
     cpu=Uc(UC_ARCH_ARM64,UC_MODE_ARM);cpu.mem_map(0x10000000,0x400000)
     with Path(build['path']).open('rb') as f:
@@ -75,9 +76,19 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
         if no in (172,175):ret=47 if no==172 else 0
         elif no==56:
             path=text(a[1]);flags=a[2]
-            if flags==0x241:files[path]=bytearray()
+            if path=='/tmp/jiritsu/portrait.result':
+                assert flags==0x88241
+                files[path]=bytearray()
             elif path not in files and path not in ('/proc/mounts','/proc/self/mem'):ret=-2
-            if not ret:ret=10+len(handles);handles[ret]=[path,0,flags]
+            if not ret:
+                ret=10+len(handles);handles[ret]=[path,0,flags]
+                if flags==0x88002 and path==portraitworker.PATHS[-1]:
+                    if drift=='truncated':
+                        del files[path][-1:]
+                    elif drift=='window':
+                        files[path][32]=255
+                if flags==0x88002 and drift=='tail' and path==portraitworker.PATHS[1]:
+                    files[path][-1]^=1
         elif no==35:
             path=text(a[1]);assert path=='/tmp/jiritsu/libJit.so';files.pop(path,None)
         elif no==57:pass
@@ -107,13 +118,14 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
             if ret!=-5:ret=len(data)
             if no==64:handles[a[0]][1]+=max(ret,0)
         elif no==80:
-            path=handles[a[0]][0];size=len(files[path])
-            uc.mem_write(a[1],struct.pack('<QQIIIIQQqIIQ7Q',99,12,0o100644,1,0,0,0,0,size,4096,0,2048,*([0]*7)))
+            path,_,flags=handles[a[0]];size=len(files[path])
+            inode = 99 if drift=='inode' and flags==0x88002 and path==portraitworker.PATHS[-1] else 12
+            uc.mem_write(a[1],struct.pack('<QQIIIIQQqIIQ7Q',99,inode,0o100644,1,0,0,0,0,size,4096,0,2048,*([0]*7)))
         elif no==40:
             assert text(a[1])=='/usr' and a[3] in (0xc30,0xc31)
             ro=bool(a[3]&1);audit.append(('mount',ro))
             if ro and fail_ro:ret=-16
-            else:state['ro']=ro
+            elif ro or not rw_readback_fails:state['ro']=ro
         elif no==82:pass
         elif no==46:
             path=handles[a[0]][0];assert mode in (2,3) and not state['ro']
@@ -169,6 +181,34 @@ def test_conflict_and_shared_mapping_stop_before_file_writes(candidate):
     report,files,audit,_=execute(candidate,1,shared=True)
     with pytest.raises(ValueError):portraitworker.decode(report,1)
     assert files==candidate[2] and not any(row[0]=='write' for row in audit)
+    assert not any(row[0]=='mount' for row in audit)
+
+
+@pytest.mark.parametrize('drift', ['inode', 'truncated', 'window'])
+def test_writable_reopen_validates_every_file_before_writing(candidate,drift):
+    report,files,audit,state=execute(candidate,1,drift=drift)
+    with pytest.raises(ValueError,match='操作停止'):
+        portraitworker.decode(report,1)
+    assert files[:2]==candidate[2][:2]
+    assert state['ro'] and audit[-1]==('mount',True)
+    assert not any(row[0] in ('write','truncate') for row in audit)
+
+
+def test_rw_readback_failure_still_attempts_ro_restore(candidate):
+    report,files,audit,state=execute(candidate,1,rw_readback_fails=True)
+    with pytest.raises(ValueError,match='操作停止'):
+        portraitworker.decode(report,1)
+    assert files==candidate[2] and state['ro']
+    assert [row for row in audit if row[0]=='mount']==[('mount',False),('mount',True)]
+
+
+def test_restore_rechecks_appended_tail_after_reopen(candidate):
+    report,files,audit,state=execute(candidate,2,candidate[3],drift='tail')
+    with pytest.raises(ValueError,match='操作停止'):
+        portraitworker.decode(report,2)
+    assert files[0]==candidate[3][0] and files[2]==candidate[3][2]
+    assert files[1][:-1]==candidate[3][1][:-1] and files[1][-1]!=candidate[3][1][-1]
+    assert state['ro'] and not any(row[0] in ('write','truncate') for row in audit)
 
 
 def test_only_completed_readonly_busy_is_a_reload_result(candidate):

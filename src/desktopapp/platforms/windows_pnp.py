@@ -22,7 +22,7 @@ def devices():
     config.CM_Get_DevNode_Status.argtypes=[C.POINTER(W.ULONG),C.POINTER(W.ULONG),W.DWORD,W.ULONG]
     config.CM_Get_DevNode_Status.restype=W.ULONG
     handle=setup.SetupDiGetClassDevsW(None,'USB',None,6) # PRESENT | ALLCLASSES
-    if handle==C.c_void_p(-1).value:raise C.WinError(C.get_last_error())
+    if not handle or handle==C.c_void_p(-1).value:raise C.WinError(C.get_last_error())
     rows=[]
     try:
         index=0
@@ -45,7 +45,8 @@ def devices():
                     error=C.get_last_error()
                     if error!=13:errors[str(number)]=error # Missing optional value.
                     return ''
-                return raw.raw[:size.value].decode('utf-16-le').rstrip('\0')
+                byte_count=min(size.value,len(raw))&~1
+                return raw.raw[:byte_count].decode('utf-16-le',errors='replace').rstrip('\0')
             description=property(0);name=property(12) or description
             service=property(4);compatible=property(2)
             flags=W.ULONG();problem=W.ULONG()

@@ -3,10 +3,24 @@ import os
 from pathlib import Path
 
 
+PROTECTED_FOREIGN = (
+    'a7c2.api.request', 'a7c2.api.stdin', 'a7c2.api.stdout', 'a7c2.api.stderr',
+    'a7c2.api.result', 'a7c2.api.staged.so',
+    'a7c2.trust.staged.so', 'a7c2.trust.result', 'a7c2.trust.chunk',
+)
+
+
 def namespace():
     from .devicesession import TEMP_NAMES
     from .checkpointjob import TEMPS
-    return sorted((TEMP_NAMES | TEMPS | {'a7c2-preview-staged.so'}) - {'libJit.so'})
+    return sorted((TEMP_NAMES | TEMPS | {'a7c2-preview-staged.so'}) - {'libJit.so'} - set(PROTECTED_FOREIGN))
+
+
+def require_no_foreign_state(camera):
+    """Refuse to proceed when an unresolved USB API or first-trust worker owns /tmp/jiritsu."""
+    for name in PROTECTED_FOREIGN:
+        if camera.read('/tmp/jiritsu/' + name, True) is not None:
+            raise ValueError('相机存在未处理的 API 或公钥安装临时文件（' + name + '）；保留现场，不覆盖工作文件')
 
 
 def supersede_temporary(camera, folder, record):
@@ -21,6 +35,7 @@ def supersede_temporary(camera, folder, record):
         raise ValueError('相机执行插件仍存在，尚不能确认执行入口空闲；本次操作没有开始，请等待当前操作结束')
     if camera.read('/etc/ld.so.preload',True):
         raise ValueError('相机存在启用中的 preload，尚未覆盖临时工作文件或开始写入')
+    require_no_foreign_state(camera)
     actual={name:camera.temp_read(name,True) for name in names}
     actual={name:raw for name,raw in actual.items() if raw is not None}
     if not actual:return 0

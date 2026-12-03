@@ -30,12 +30,18 @@ def run(folder):
     assert packet.startswith(b'A7ICLK02') and len(packet)==4249
     assert packet[16+8+1215:16+8+1215+8]==b'A7C2ED03'
     assert len(channel.calls[2][1])==2186
-    # Lost results are automatically resolved, never submitted again.
+    # Shared task status is retained for review after a lost reply.
     root=folder/'unknown';root.mkdir(exist_ok=True)
     (root/'command.private.json').write_text(json.dumps(dict(phase='NEEDS_REVIEW',mode='install_all')),encoding='utf-8')
     channel.calls=[]
-    resolved=cameraoperations.run('ssh_save_looks',dict(workspace=str(root),operations=rows),folder,connection=channel)
-    assert [a[0][0]for a in channel.calls]==['info'] and resolved['write_resubmitted']is False
+    try:
+        cameraoperations.run('ssh_save_looks',dict(workspace=str(root),operations=rows),folder,connection=channel)
+    except RuntimeError as exc:
+        assert '上次写入结果仍待核对' in str(exc)
+    else:
+        raise AssertionError('Unresolved write should require review')
+    retained=json.loads((root/'command.private.json').read_text(encoding='utf-8'))
+    assert [a[0][0]for a in channel.calls]==['task'] and retained['phase']=='NEEDS_REVIEW'
     channel.status='rolled_back';channel.calls=[]
     sound=cameraoperations.run('sound_mechanical_on',dict(workspace=str(folder/'sound')),folder,connection=channel)
     assert [a[0]for a in channel.calls]==[['info'],['sound','mechanical','on']]
@@ -49,5 +55,5 @@ def run(folder):
     finally:cameraoperations.run=original
     return dict(version=VERSION,camera_io=False,passed=True,one_preflight_for_batch=True,
         compact_full_bytes=len(packet),compact_legacy_icon_bytes=2186,
-        automatic_unknown_reconciliation=True,write_replayed=False,
+        unresolved_result_preserved=True,write_replayed=False,
         daily_actions_routed_to_API=len(actions))

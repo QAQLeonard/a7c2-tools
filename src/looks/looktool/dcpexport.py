@@ -42,21 +42,67 @@ def encode(tags, endian):
     return bytes(header+bytes(4)+tail)
 
 
+def _valid_tone_spline(x, y):
+    curve=np.c_[x,y].astype('f4').astype(float)
+    if not np.isfinite(curve).all():return None
+    if len(curve)<2 or np.any(np.diff(curve[:,0])<=0) or np.any(np.diff(curve[:,1])<0):return None
+    if not np.allclose(curve[[0,-1]],[[0,0],[1,1]],atol=1e-6) or np.any((curve<0)|(curve>1)):return None
+    spline=CubicSpline(curve[:,0],curve[:,1],bc_type='natural')
+    # Match the existing reader's spacing and tolerance. A finer grid
+    # scales each negative step down and can admit an unreadable curve.
+    values=spline(np.linspace(0,1,8193))
+    if values.min()>=-1e-7 and values.max()<=1+1e-7 and np.diff(values).min()>=-1e-7:return curve,spline
+    return None
+
+
 def _tone(reference):
+    inv=np.linalg.inv(prophoto_to_srgb()).T
+    raw_candidates=[]
     for count in (65,129,257,33,17):
         x=srgb_decode(np.linspace(0,1,count))
         target=reference(np.repeat(x[:,None],3,axis=1))
-        linear=srgb_decode(target)@np.linalg.inv(prophoto_to_srgb()).T
+        linear=srgb_decode(target)@inv
+        if not np.isfinite(linear).all():raise ValueError('Nonfinite reference tone response')
         y=np.maximum.accumulate(np.clip(linear.mean(1),0,1))
         # Classic DCP endpoints and neutral behavior constrain lifted/tinted
         # blacks. Keep these limits visible in the representation report.
         y-=y[0]*np.exp(-x/.003);y+=(1-y[-1])*x**16;y[0],y[-1]=0,1
-        curve=np.c_[x,y].astype('f4').astype(float)
-        spline=CubicSpline(curve[:,0],curve[:,1],bc_type='natural')
-        # Match the existing reader's spacing and tolerance. A finer grid
-        # scales each negative step down and can admit an unreadable curve.
-        values=spline(np.linspace(0,1,8193))
-        if values.min()>=-1e-7 and values.max()<=1+1e-7 and np.diff(values).min()>=-1e-7:return curve,spline
+        matched=_valid_tone_spline(x,y)
+        if matched is not None:return matched
+        raw_candidates.append((x,np.maximum.accumulate(np.clip(y,0,1))))
+    # High-contrast/monochrome LUTs with crushed blacks or clipped highlights can
+    # induce Gibbs ringing in a natural cubic spline. Gently round sharp corners
+    # (preferring minimal identity blend first) while preserving DcpLook's exact
+    # natural-spline monotonicity and [0, 1] contract.
+    for eps in (0.0,1e-4,1e-3,1e-2,5e-2):
+        for x,y0 in raw_candidates:
+            y=y0.copy()
+            for step in range(41):
+                if step:
+                    y[1:-1]=0.25*y[:-2]+0.5*y[1:-1]+0.25*y[2:]
+                    y[0],y[-1]=0.0,1.0
+                    y=np.maximum.accumulate(np.clip(y,0.0,1.0))
+                cand=(1.0-eps)*y+eps*x
+                cand[0],cand[-1]=0.0,1.0
+                matched=_valid_tone_spline(x,cand)
+                if matched is not None:return matched
+    for count in (65,33,17):
+        x=np.linspace(0,1,count)
+        target=reference(np.repeat(x[:,None],3,axis=1))
+        linear=srgb_decode(target)@inv
+        if not np.isfinite(linear).all():raise ValueError('Nonfinite reference tone response')
+        y0=np.maximum.accumulate(np.clip(linear.mean(1),0,1));y0[0],y0[-1]=0.0,1.0
+        for eps in (0.0,1e-4,1e-3,1e-2,5e-2,0.1,0.25):
+            y=y0.copy()
+            for step in range(41):
+                if step:
+                    y[1:-1]=0.25*y[:-2]+0.5*y[1:-1]+0.25*y[2:]
+                    y[0],y[-1]=0.0,1.0
+                    y=np.maximum.accumulate(np.clip(y,0.0,1.0))
+                cand=(1.0-eps)*y+eps*x
+                cand[0],cand[-1]=0.0,1.0
+                matched=_valid_tone_spline(x,cand)
+                if matched is not None:return matched
     raise ValueError('Reference needs a different DCP tone representation')
 
 

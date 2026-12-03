@@ -76,7 +76,9 @@ def test_audio_data_is_committed_before_referencing_csv(tmp_path):
 
 
 def test_version_restore_requires_exact_native_version_file_and_is_explicit(tmp_path):
-    connection=Connection({'/setting/updater/dat4':b'\x01\x03'})
+    from desktopapp import VERSION, firmwarelocal
+    major, minor = firmwarelocal.version_bytes(VERSION)
+    connection=Connection({'/setting/updater/dat4':bytes((minor, major))})
     folder=tmp_path/'version'
     result=sshupdates.prepare_version_restore(connection,folder)
     assert result['phase']=='PREPARED' and not connection.commands

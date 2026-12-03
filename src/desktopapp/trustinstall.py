@@ -29,7 +29,16 @@ def validate_request(action,args):
 
 def durable(path,data):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    with path.open('xb') as stream:stream.write(data);stream.flush();os.fsync(stream.fileno())
+    if path.exists():raise FileExistsError(str(path))
+    temporary=path.with_name(path.name+'.'+uuid.uuid4().hex[:8]+'.new')
+    try:
+        with temporary.open('xb') as stream:
+            stream.write(data);stream.flush();os.fsync(stream.fileno())
+        if path.exists():raise FileExistsError(str(path))
+        os.replace(temporary,path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 class UsbPartition:
@@ -222,6 +231,8 @@ class Installer:
             with self.backend.session(self,state['identity']):
                 if self.backend.boot_id==state['source_boot_id']:raise ValueError('尚未观察到新的启动，请先按步骤断电重开')
                 expected=Path(state['verify_image']).read_bytes()
+                if len(expected)!=updaterimage.PARTITION_BYTES:
+                    raise ValueError('保存的更新器目标镜像长度不符，请保留记录')
                 _,comparison=updaterimage.restore_plan(expected,expected,self.read_partition())
                 if comparison['outside_sectors']:raise ValueError('重开后的更新器与安装目标不同，请保留记录')
             self.save('LOADED',partition_readback_verified=True,new_boot_observed=True,

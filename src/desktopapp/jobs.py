@@ -98,28 +98,37 @@ def transaction_summaries(job):
     for i,child in enumerate(dict.fromkeys(children)):
         trust=child/'trust-install.private.json'
         if trust.is_file():
-            state=json.loads(trust.read_text(encoding='utf-8'))
-            keys=(*fields,'write_attempted','current_window','backup_verified','partition_readback_verified',
-                'new_boot_observed','updater_boot_verified','camera_io','physical_tested')
-            result['trust-summary-%d.json'%i]=direct_summary(state,keys)
-            source=state.get('source_workspace') or request.get('arguments',{}).get('source_workspace')
-            if state.get('mode')=='trust_restore' and source:
-                try:
-                    result['trust-restore-comparison-%d.json'%i]=trust_restore_summary(child,source)
-                except (OSError,ValueError) as exc:
-                    result['trust-restore-comparison-%d.json'%i]=dict(available=False,error=str(exc))
+            try:
+                state=json.loads(trust.read_text(encoding='utf-8'))
+                keys=(*fields,'write_attempted','current_window','backup_verified','partition_readback_verified',
+                    'new_boot_observed','updater_boot_verified','camera_io','physical_tested')
+                result['trust-summary-%d.json'%i]=direct_summary(state,keys)
+                source=state.get('source_workspace') or request.get('arguments',{}).get('source_workspace')
+                if state.get('mode')=='trust_restore' and source:
+                    try:
+                        result['trust-restore-comparison-%d.json'%i]=trust_restore_summary(child,source)
+                    except (OSError,ValueError) as exc:
+                        result['trust-restore-comparison-%d.json'%i]=dict(available=False,error=str(exc))
+            except (OSError,ValueError,TypeError) as exc:
+                result['trust-summary-%d.json'%i]={'read_error':str(exc)}
         version=child/'version-restore.private.json'
         if version.is_file():
-            state=json.loads(version.read_text(encoding='utf-8'))
-            keys=(*fields,'target_version','version_before_hex','version_after_hex',
-                'version_write_attempted','version_write_bytes','normal_usb_returned',
-                'program_writes','setting_writes','wbi_writes','reboot_performed',
-                'card_update_required','factory_restored','updater_trust_restored')
-            result['version-restore-summary-%d.json'%i]=direct_summary(state,keys)
+            try:
+                state=json.loads(version.read_text(encoding='utf-8'))
+                keys=(*fields,'target_version','version_before_hex','version_after_hex',
+                    'version_write_attempted','version_write_bytes','normal_usb_returned',
+                    'program_writes','setting_writes','wbi_writes','reboot_performed',
+                    'card_update_required','factory_restored','updater_trust_restored')
+                result['version-restore-summary-%d.json'%i]=direct_summary(state,keys)
+            except (OSError,ValueError,TypeError) as exc:
+                result['version-restore-summary-%d.json'%i]={'read_error':str(exc)}
         path=child/'direct.private.json'
         if path.is_file():
-            state=json.loads(path.read_text(encoding='utf-8'))
-            result['direct-summary-%d.json'%i]=direct_summary(state,fields)
+            try:
+                state=json.loads(path.read_text(encoding='utf-8'))
+                result['direct-summary-%d.json'%i]=direct_summary(state,fields)
+            except (OSError,ValueError,TypeError) as exc:
+                result['direct-summary-%d.json'%i]={'read_error':str(exc)}
         for n,temporary in enumerate(sorted(child.glob('direct.private.json.*.new'),key=lambda p:p.stat().st_mtime_ns)[-3:]):
             try:
                 pending=json.loads(temporary.read_text(encoding='utf-8'))
@@ -165,27 +174,42 @@ def direct_summary(state,fields):
 def export_support(job, destination):
     """Export diagnostic text only; never programs, sensor calibration or photos."""
     job = Path(job)
+    destination = Path(destination)
+    if destination.exists():
+        raise FileExistsError(str(destination))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + '.' + uuid.uuid4().hex[:8] + '.new')
     summary = {'app_version': VERSION, 'platform': platform.platform(),
                'python': sys.version, 'camera_binaries_included': False,
                'contains_local_paths': True}
-    with zipfile.ZipFile(destination, 'x', zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('environment.json', json.dumps(summary, indent=2))
-        for name in ['request.private.json', 'status.private.json', 'worker.log',
-                     'process.log', 'result.private.json', 'driver-report.private.json',
-                     'authorization.private.json','authorization.stdout.log','authorization.stderr.log',
-                     'privilege.private.json','usb-stability.private.json','backend-workspace.private.json']:
-            path = job / name
-            if path.is_file():
-                archive.write(path, 'diagnostics/' + name)
-        try:
-            for name,value in transaction_summaries(job).items():
-                archive.writestr('diagnostics/transactions/'+name,json.dumps(value,ensure_ascii=False,indent=2))
-        except (OSError,ValueError,TypeError) as exc:
-            archive.writestr('diagnostics/transactions/read-error.txt',str(exc))
-        # SetupAPI is particularly useful for driver installation failures.
-        setupapi = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'INF/setupapi.dev.log'
-        if sys.platform == 'win32' and setupapi.exists():
-            with setupapi.open('rb') as stream:
-                stream.seek(max(0, setupapi.stat().st_size - 512000))
-                archive.writestr('diagnostics/setupapi-tail.log', stream.read())
+    try:
+        with zipfile.ZipFile(temporary, 'x', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('environment.json', json.dumps(summary, indent=2))
+            for name in ['request.private.json', 'status.private.json', 'worker.log',
+                         'process.log', 'result.private.json', 'driver-report.private.json',
+                         'authorization.private.json','authorization.stdout.log','authorization.stderr.log',
+                         'privilege.private.json','usb-stability.private.json','backend-workspace.private.json']:
+                path = job / name
+                if path.is_file():
+                    archive.write(path, 'diagnostics/' + name)
+            try:
+                for name,value in transaction_summaries(job).items():
+                    archive.writestr('diagnostics/transactions/'+name,json.dumps(value,ensure_ascii=False,indent=2))
+            except (OSError,ValueError,TypeError) as exc:
+                archive.writestr('diagnostics/transactions/read-error.txt',str(exc))
+            # SetupAPI is particularly useful for driver installation failures.
+            setupapi = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'INF/setupapi.dev.log'
+            if sys.platform == 'win32' and setupapi.exists():
+                try:
+                    with setupapi.open('rb') as stream:
+                        stream.seek(max(0, setupapi.stat().st_size - 512000))
+                        archive.writestr('diagnostics/setupapi-tail.log', stream.read())
+                except OSError as exc:
+                    archive.writestr('diagnostics/setupapi-read-error.txt', str(exc))
+        if destination.exists():
+            raise FileExistsError(str(destination))
+        os.replace(temporary, destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
     return str(destination)

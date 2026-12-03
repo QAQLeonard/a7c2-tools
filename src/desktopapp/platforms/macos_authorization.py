@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -77,19 +78,40 @@ def alive(pid):
     return True
 
 
+def _read_status(status):
+    try:
+        data=json.loads(status.read_text(encoding='utf-8'))
+    except (OSError,json.JSONDecodeError):
+        return None
+    return data if isinstance(data,dict) else None
+
+
 def wait_for_worker(status,exit_file):
     """Wait for the root worker's outcome, never for a fixed time.
 
     Closing Terminal after the worker started does not end it (it ignores
     SIGHUP/SIGINT), so keep following its status while its process lives.
     """
+    last=None
     while True:
-        current=json.loads(status.read_text(encoding='utf-8'))
+        current=_read_status(status)
+        if current is None:
+            if exit_file.exists():
+                time.sleep(.15)
+                latest=_read_status(status)
+                return latest if latest is not None else (last or {})
+            time.sleep(.15)
+            continue
+        last=current
         if current.get('phase') in ('SUCCEEDED','FAILED'):return current
         if current.get('phase')=='RUNNING' and not alive(current.get('pid')):
-            return current
+            # Re-read immediately in case the worker atomically wrote SUCCEEDED/FAILED right before exiting.
+            latest=_read_status(status)
+            return latest if latest is not None else current
         if exit_file.exists() and not (current.get('phase')=='RUNNING' and alive(current.get('pid'))):
-            return current
+            # Re-read immediately in case the worker updated status right as sudo exited.
+            latest=_read_status(status)
+            return latest if latest is not None else current
         time.sleep(.5)
 
 
@@ -113,7 +135,7 @@ def execute(path):
     if opened is not None and opened.returncode==0:
         current=wait_for_worker(status,exit_file)
         code=exit_file.read_text(encoding='utf-8').strip() if exit_file.exists() else None
-    else:current=json.loads(status.read_text(encoding='utf-8'))
+    else:current=_read_status(status) or {}
     write_json(job/'authorization.private.json',dict(terminal_sudo=True,
         exit_code=code,detail=detail,password_stored=False))
     if current.get('phase') in ('SUCCEEDED','FAILED'):
@@ -156,8 +178,15 @@ def return_ownership(request,uid,gid):
         for directory,folders,files in os.walk(root,followlinks=False):
             folders[:]=[name for name in folders if not (Path(directory)/name).is_symlink()]
             for path in [Path(directory)]+[Path(directory)/name for name in files]:
-                if not path.is_symlink() and path.stat().st_uid==0:
-                    os.chown(path,uid,gid,follow_symlinks=False)
+                try:
+                    st=os.lstat(path)
+                except FileNotFoundError:
+                    continue
+                if not stat.S_ISLNK(st.st_mode) and st.st_uid==0:
+                    try:
+                        os.chown(path,uid,gid,follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
 
 
 def privileged(path,uid,gid):

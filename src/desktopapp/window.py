@@ -552,6 +552,7 @@ class Window(W.QMainWindow):
         layout.addWidget(self.local_looks)
         self.local_looks_panel=W.QFrame();self.local_looks_panel.setProperty('subpanel',True)
         looks=W.QVBoxLayout(self.local_looks_panel);looks.setContentsMargins(16,12,16,14);looks.setSpacing(10)
+        looks.setSizeConstraint(W.QLayout.SetMinimumSize)
         choices=W.QHBoxLayout();choices.setSpacing(22)
         self.local_presets=W.QRadioButton('使用默认六款')
         self.local_custom_looks=W.QRadioButton('自选外观')
@@ -572,6 +573,7 @@ class Window(W.QMainWindow):
         looks.addWidget(self.local_default_looks)
         self.local_custom_looks_panel=W.QWidget();custom_box=W.QVBoxLayout(self.local_custom_looks_panel)
         custom_box.setContentsMargins(0,0,0,0);custom_box.setSpacing(8)
+        custom_box.setSizeConstraint(W.QLayout.SetMinimumSize)
         from .lookeditor import LookEditor
         self.firmware_look_editor=LookEditor(write_only=True,for_firmware=True);custom_box.addWidget(self.firmware_look_editor)
         custom_note=W.QLabel('外观文件中附带的菜单图标会一同加入固件；未选择的槽位使用原生 ST。')
@@ -584,6 +586,7 @@ class Window(W.QMainWindow):
             self.local_looks_panel.setVisible(on);self.local_looks_panel.setEnabled(on)
             self.local_default_looks.setVisible(on and self.local_presets.isChecked())
             self.local_custom_looks_panel.setVisible(on and self.local_custom_looks.isChecked())
+            self.local_custom_looks_panel.updateGeometry();self.local_looks_panel.updateGeometry()
         def custom_changed(checked):
             self.local_ssh.setEnabled(checked)
             if not checked:self.local_ssh.setChecked(False)
@@ -635,6 +638,7 @@ class Window(W.QMainWindow):
             self.local_sound_panel.setVisible(enabled)
             self.firmware_default_sound.setVisible(enabled and self.local_default_sound.isChecked())
             self.firmware_sound_panel.setVisible(enabled and self.local_custom_sound.isChecked())
+            self.firmware_sound_panel.updateGeometry();self.local_sound_panel.updateGeometry()
         self.local_sound.toggled.connect(refresh_sound)
         self.local_sound_choices.idToggled.connect(lambda _index,_checked:refresh_sound());refresh_sound()
         for item in (self.local_vertical,self.local_ssh):sound_layout.addWidget(item)

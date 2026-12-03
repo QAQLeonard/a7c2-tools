@@ -49,10 +49,12 @@ static i64 check(u32 index,int installed) {
     if(!installed) {if(fd==-2)return 0;if(fd<0)return fd;close_file(&fd);return -17;}
     if(fd<0)return fd;
     u64 st[16];i64 v=stat_file(fd,st);
+    if(!v&&sound_sizes[index]>sizeof(scratch))v=-75;
     if(!v&&st[6]!=sound_sizes[index])v=-84;
-    u32 done=0;
+    u32 done=0,retries=0;
     while(!v&&done<sound_sizes[index]) {
         i64 n=sc(63,fd,(i64)(scratch+done),sound_sizes[index]-done,0,0,0);
+        if(n==-4&&retries++<3)continue;
         if(n<=0||(u64)n>sound_sizes[index]-done)v=n<0?n:-5;else done+=(u32)n;
     }
     if(!v&&!equal(scratch,sound_data[index],sound_sizes[index]))v=-84;
@@ -83,13 +85,24 @@ static i64 create(u32 index) {
 }
 #ifdef SOUND_UPDATE
 static const char *temporary[2]={"/usr/share/avsystemsound/.a7c2-sound-audio.tmp","/usr/share/avsystemsound/.a7c2-sound-csv.tmp"};
+static i64 read_scratch_at(i64 fd,u64 size) {
+    if(size>sizeof(scratch))return -75;
+    u64 done=0;u32 retries=0;
+    while(done<size) {
+        i64 n=sc(67,fd,(i64)(scratch+done),size-done,done,0,0);
+        if(n==-4&&retries++<3)continue;
+        if(n<=0||(u64)n>size-done)return n<0?n:-5;
+        done+=(u64)n;
+    }
+    return 0;
+}
 static i64 old_csv(void) {
     i64 fd=op(paths[1],SOUND_READ);
     if(fd==-2&&!previous_csv_size)return 0;
     if(fd<0)return fd;
     u64 st[16];i64 v=stat_file(fd,st);
     if(!v&&st[6]!=previous_csv_size)v=-116;
-    if(!v&&sc(67,fd,(i64)scratch,previous_csv_size,0,0,0)!=(i64)previous_csv_size)v=-5;
+    if(!v)v=read_scratch_at(fd,previous_csv_size);
     if(!v&&!equal(scratch,previous_csv,previous_csv_size))v=-116;
     close_file(&fd);return v;
 }
@@ -97,7 +110,7 @@ static i64 check_temporary(u32 i,int prefix) {
     i64 fd=op(temporary[i],SOUND_READ);if(fd<0)return fd;
     u64 st[16];i64 v=stat_file(fd,st);
     if(!v&&(st[6]>sound_sizes[i]||(!prefix&&st[6]!=sound_sizes[i])))v=-17;
-    if(!v&&sc(67,fd,(i64)scratch,st[6],0,0,0)!=(i64)st[6])v=-5;
+    if(!v)v=read_scratch_at(fd,st[6]);
     if(!v&&!equal(scratch,sound_data[i],st[6]))v=-17;
     close_file(&fd);return v;
 }
@@ -110,7 +123,7 @@ static i64 replace_atomic(u32 i) {
             i64 old=op(temporary[i],SOUND_READ);if(old<0)return old;
             u64 st[16];v=stat_file(old,st);
             if(!v&&st[6]!=(u64)previous_temporary_sizes[i])v=-116;
-            if(!v&&sc(67,old,(i64)scratch,st[6],0,0,0)!=(i64)st[6])v=-5;
+            if(!v)v=read_scratch_at(old,st[6]);
             u64 hash=14695981039346656037UL;
             if(!v)for(u32 k=0;k<st[6];k++)hash=(hash^scratch[k])*1099511628211UL;
             if(!v&&hash!=previous_temporary_hashes[i])v=-116;
@@ -126,7 +139,7 @@ static i64 replace_atomic(u32 i) {
     if(fd<0)return fd;
     i64 v=write_all(fd,sound_data[i],sound_sizes[i]);
     if(!v)v=sc(82,fd,0,0,0,0,0);
-    close_file(&fd);
+    i64 c=close_file(&fd);if(!v)v=c;
     if(!v)v=check_temporary(i,0);
     if(!v)v=sc(38,-100,(i64)temporary[i],-100,(i64)paths[i],0,0);
     if(v)sc(35,-100,(i64)temporary[i],0,0,0,0);
@@ -193,6 +206,6 @@ __attribute__((visibility("default"))) void _init(void) {
     if(rw_attempted)out.readonly=remount(1);else out.readonly=mount_state(1);
     if(out.readonly&&!out.status)out.status=out.readonly;
     if(!out.status)out.phase=9;
-    i64 fd=op("/tmp/jiritsu/shutter.probe.result",0x241);
+    i64 fd=op("/tmp/jiritsu/shutter.probe.result",0x88241);
     if(fd>=0) {write_all(fd,&out,sizeof(out));sc(82,fd,0,0,0,0,0);close_file(&fd);}
 }

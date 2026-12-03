@@ -10,6 +10,9 @@ _Static_assert(sizeof(struct PfStat)==128,"stat ABI");
 _Static_assert(sizeof(struct PfResult)==64,"portrait report ABI");
 static struct PfResult result;
 static i64 handles[3]={-1,-1,-1};
+static struct PfStat before_mount[3];
+/* Linux AArch64: NOFOLLOW=0x8000,CLOEXEC=0x80000 (0x20000 is O_LARGEFILE). */
+enum {PF_READ=0x88000,PF_RDWR=0x88002};
 static u8 io_buf[4096],memory_buf[4096],verify_buf[4096];
 
 static int pf_same(const u8*a,const u8*b,u32 n){for(u32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
@@ -27,8 +30,11 @@ static i64 pf_write(i64 fd,const u8*in,u32 size,u64 offset) {
   at+=(u32)n;result.bytes_written+=(u64)n;}
  return 0;
 }
-static i64 pf_size(i64 fd,u64*out){struct PfStat st;i64 n=sc(80,fd,(i64)&st,0,0,0,0);
- if(n)return n;if((st.mode&0170000)!=0100000||st.size<0)return -22;*out=(u64)st.size;return 0;}
+static i64 pf_stat(i64 fd,struct PfStat *st) {
+ i64 n=sc(80,fd,(i64)st,0,0,0,0);
+ if(n)return n;
+ return (st->mode&0170000)==0100000&&st->size>=0?0:-22;
+}
 static i64 pf_mount(void) {
  i64 n=read_all("/proc/mounts",mounts,sizeof(mounts));if(n<0)return n;
  const u8 prefix[]="/dev/nflasha15 /usr ext2 ";u32 count=0;int state=-22;
@@ -40,6 +46,10 @@ static i64 pf_mount(void) {
 }
 static i64 pf_remount(int ro){i64 n=sc(40,0,(i64)"/usr",0,0xc30UL+(ro?1:0),0,0);if(n)return n;
  n=pf_mount();return n<0?n:(n==(ro?0:1)?0:-30);}
+static i64 pf_verify_readonly(void) {
+ i64 state=pf_mount();
+ return state==1?-16:state;
+}
 static i64 pf_window(i64 fd,const struct PfWindow*w,int target) {
  if(!w->size||w->size>sizeof(io_buf))return -22;
  i64 n=pf_read(fd,io_buf,w->size,w->at);if(n)return n;
@@ -58,6 +68,24 @@ static i64 pf_tail(i64 fd,const struct PfFile*f,u64 size) {
  while(at<remaining){u32 amount=remaining-at>sizeof(io_buf)?sizeof(io_buf):(u32)(remaining-at);
   i64 n=pf_read(fd,io_buf,amount,f->before_size+at);if(n)return n;
   if(!pf_same(io_buf,f->tail+at,amount))return -84;at+=amount;}
+ return 0;
+}
+static i64 pf_check_file(u32 index,int reopened) {
+ const struct PfFile *file=&pf_files[index];
+ i64 fd=handles[index];
+ struct PfStat st;
+ i64 n=pf_stat(fd,&st);if(n)return n;
+ if(reopened) {
+  const struct PfStat *original=&before_mount[index];
+  if(st.dev!=original->dev||st.ino!=original->ino||st.size!=original->size)return -116;
+ }else before_mount[index]=st;
+ n=pf_tail(fd,file,(u64)st.size);if(n)return n;
+ for(u32 window=0;window<file->count;window++) {
+  result.window=window;
+  const struct PfWindow *edit=&file->windows[window];
+  n=pf_window(fd,edit,0);if(n)return n;
+  if(result.mode==3&&!pf_same(io_buf,edit->old,edit->size))return -11;
+ }
  return 0;
 }
 /* Freeze affected private mapping pages by writing back their exact current
@@ -103,7 +131,10 @@ static i64 pf_freeze(void) {
  cl(mem);return error;
 }
 static i64 pf_apply_file(u32 index) {
- const struct PfFile*f=&pf_files[index];i64 fd=handles[index];u64 size=0;i64 n=pf_size(fd,&size);if(n)return n;
+ const struct PfFile*f=&pf_files[index];i64 fd=handles[index];struct PfStat st;
+ i64 n=pf_stat(fd,&st);if(n)return n;
+ u64 size=(u64)st.size;
+ if(size<f->before_size||size>f->after_size)return -116;
  if(result.mode==1&&size<f->after_size) {
   u64 at=size-f->before_size;
   while(at<f->tail_size){u32 amount=f->tail_size-at>sizeof(io_buf)?sizeof(io_buf):(u32)(f->tail_size-at);
@@ -131,20 +162,18 @@ __attribute__((visibility("default"))) void _init(void) {
  if(!result.status){i64 state=pf_mount();if(state<0)result.status=state;}
  result.phase=1;
  for(u32 i=0;i<pf_count&&!result.status;i++) {
-  result.file=i;handles[i]=op(pf_files[i].path,0x20000);
+  result.file=i;handles[i]=op(pf_files[i].path,PF_READ);
   if(handles[i]<0){result.status=handles[i];break;}
-  u64 size=0;result.status=pf_size(handles[i],&size);
-  if(!result.status)result.status=pf_tail(handles[i],&pf_files[i],size);
-  for(u32 w=0;w<pf_files[i].count&&!result.status;w++){
-   result.window=w;result.status=pf_window(handles[i],&pf_files[i].windows[w],0);
-   if(!result.status&&result.mode==3&&!pf_same(io_buf,pf_files[i].windows[w].old,pf_files[i].windows[w].size))result.status=-11;
-  }
+  result.status=pf_check_file(i,0);
  }
  if(!result.status&&result.mode) {
   result.phase=2;result.status=pf_freeze();
-  if(!result.status){result.phase=3;result.status=pf_remount(0);}
-  if(!result.status)for(u32 i=0;i<pf_count&&!result.status;i++) {
-   cl(handles[i]);handles[i]=op(pf_files[i].path,0x20002);if(handles[i]<0)result.status=handles[i];
+  int remount_attempted=!result.status;
+  if(remount_attempted){result.phase=3;result.status=pf_remount(0);}
+  for(u32 i=0;i<pf_count&&!result.status;i++) {
+   result.file=i;
+   cl(handles[i]);handles[i]=op(pf_files[i].path,PF_RDWR);
+   result.status=handles[i]<0?handles[i]:pf_check_file(i,1);
   }
   if(!result.status)result.phase=4;
   for(u32 step=0;step<pf_count&&!result.status;step++) {
@@ -153,11 +182,11 @@ __attribute__((visibility("default"))) void _init(void) {
   }
   if(!result.status)result.phase=5;
   for(u32 i=0;i<pf_count;i++){cl(handles[i]);handles[i]=-1;}
-  result.readonly=pf_remount(1);
+  result.readonly=remount_attempted?pf_remount(1):pf_verify_readonly();
   if(!result.status&&result.readonly)result.status=result.readonly;
  }
- else if(!result.status){i64 state=pf_mount();result.readonly=state==0?0:state==1?-16:state;}
+ else if(!result.status)result.readonly=pf_verify_readonly();
  for(u32 i=0;i<pf_count;i++)cl(handles[i]);
- i64 out=op("/tmp/jiritsu/portrait.result",0x241);
+ i64 out=op("/tmp/jiritsu/portrait.result",0x88241);
  if(out>=0){write_all(out,&result,sizeof(result));sc(82,out,0,0,0,0,0);cl(out);}
 }

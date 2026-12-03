@@ -18,9 +18,11 @@ STATUS_ICON_OFFSETS=(0x23e319c,0x23e31b8,0x23e3210)
 def asm(lines,at,size=None):
     b=bytes(K.asm(';'.join(lines),addr=at)[0])
     if size is not None:
-        assert len(b)<=size,(hex(at),len(b),size)
+        if len(b)>size or (size-len(b))%4:
+            raise ValueError(f'Assembled code exceeds fixed window at {hex(at)}: {len(b)} > {size}')
         b+=NOP*((size-len(b))//4)
-        assert len(b)==size
+        if len(b)!=size:
+            raise ValueError(f'Assembled code length mismatch at {hex(at)}: {len(b)} != {size}')
     return b
 
 def fixed_converter(mask):
@@ -43,7 +45,8 @@ def status_icons(mask):
     Factory/automatic looks retain the original table and visibility gates.
     All instructions remain inside translator_icon_auto_customize_creative_look.
     """
-    assert type(mask) is int and 0<=mask<64
+    if type(mask) is not int or not 0<=mask<64:
+        raise ValueError('Expected six-slot bitmap')
     # The original table is read-only; replacing its stack copy frees the
     # dispatch space without moving any code or changing a resource record.
     table=asm(['adrp x25,0x41b0000','add x25,x25,#0x5a8',
@@ -66,7 +69,8 @@ def status_icons(mask):
     return dict(zip(STATUS_ICON_OFFSETS,(table,dispatch,current)))
 
 def code(mask):
-    assert type(mask) is int and 0<=mask<64
+    if type(mask) is not int or not 0<=mask<64:
+        raise ValueError('Expected six-slot bitmap')
     # Reuse the original menu-state reader with its original lock. The shared
     # predicate tail has an explicit entry frame, not a jump into arbitrary code.
     classify=asm([
@@ -95,7 +99,8 @@ def code(mask):
         'ldp x19,x20,[sp,#0x10]','ldp x21,x22,[sp,#0x20]',
         'ldp x23,x24,[sp,#0x30]','ldp x25,x26,[sp,#0x40]',
         'ldp x29,x30,[sp],#0x90','ret'],SETTER)
-    assert len(setter)==NORMALIZE-SETTER,(len(setter),NORMALIZE-SETTER)
+    if len(setter)!=NORMALIZE-SETTER:
+        raise ValueError(f'Fixed-look setter size differs: {len(setter)} != {NORMALIZE-SETTER}')
     normalize=asm([f'str wzr,[x0,#{(slot+10)*4}]' for slot in range(6) if mask>>slot&1]+['ret'],NORMALIZE,SETTER_END-NORMALIZE)
     getter=asm(['adrp x0,0x7eac000','add x0,x0,#0x508',f'b 0x{NORMALIZE:x}'],0x287ee10,20)
     # Fixed items use their own adjustment index, never a cached mutable base.

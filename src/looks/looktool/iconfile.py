@@ -56,16 +56,30 @@ def from_text(text,*,font=None):
     from PIL import Image,ImageDraw,ImageFont
     if not isinstance(text,str) or not 1<=len(text)<=MAX_TEXT or any(not (c.isalnum() or c in '+-') for c in text):
         raise ValueError('图标缩写使用 1–4 个字母、数字或汉字')
-    candidates=[font] if font else ['C:/Windows/Fonts/arialnb.ttf','C:/Windows/Fonts/arialn.ttf','C:/Windows/Fonts/msyh.ttc',
-        '/System/Library/Fonts/Supplemental/Arial Narrow.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']
+    candidates=[font] if font else [
+        'C:/Windows/Fonts/arialnb.ttf','C:/Windows/Fonts/arialn.ttf','C:/Windows/Fonts/msyh.ttc',
+        '/System/Library/Fonts/Supplemental/Arial Narrow.ttf',
+        '/System/Library/Fonts/Helvetica.ttc',
+        '/System/Library/Fonts/Hiragino Sans GB.ttc',
+        '/System/Library/Fonts/STHeiti Medium.ttc',
+        '/System/Library/Fonts/PingFang.ttc',
+        '/System/Library/Fonts/Supplemental/Songti.ttc',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
+        '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc']
     chosen=None
     for path in candidates:
         if not path or not Path(path).is_file():continue
         for size in range(96,7,-1):
-            face=ImageFont.truetype(str(path),size);box=face.getbbox(text)
+            try:
+                face=ImageFont.truetype(str(path),size);box=face.getbbox(text)
+            except OSError:
+                break
+            if box is None or box[2]<=box[0] or box[3]<=box[1]:break
             if box[3]-box[1]<=60:
                 missing=face.getmask(chr(0x10ffff));signature=(missing.size,bytes(missing))
-                if any((face.getmask(c).size,bytes(face.getmask(c)))==signature for c in text):break
+                if any((m:=face.getmask(c)).size[0]==0 or m.size[1]==0 or (m.size,bytes(m))==signature for c in text):break
                 chosen=(face,box);break
         if chosen:break
     if chosen is None:raise ValueError('本机字体不能绘制此缩写；可改用 PNG 图标')

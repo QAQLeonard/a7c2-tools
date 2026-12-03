@@ -3,11 +3,26 @@
   "model": "ILCE-7CM2",
   "version": "2.01",
   "source": "Sony ILCE-7CM2 2.01 official FDAT, model 0x20030014",
-  "scope": "Offsets, lengths and original-content digests only; original bytes must come from user-owned sources",
+  "scope": "Only supported project program regions and FL23 color-unit subranges; not full firmware or body calibration",
   "programs": {
     "appFw.so": {
       "bytes": 99960744,
       "regions": [
+        {
+          "offset": 24839916,
+          "bytes": 8,
+          "sha256": "29f7259095b9d1347ccf072b40c445f387af58418e923be3d7bf2161fbe996a9"
+        },
+        {
+          "offset": 25045156,
+          "bytes": 316,
+          "sha256": "325b3ea9fe724c7cb40e7649c53e1dd538ce4302200f39fdb11fca9a5820463f"
+        },
+        {
+          "offset": 25048208,
+          "bytes": 108,
+          "sha256": "fcf99ec3c72c0ba3ddb398789f5ed2b5b1c948c7a4e58b3fa57f997f3156bf77"
+        },
         {
           "offset": 28691836,
           "bytes": 4,
@@ -17,6 +32,16 @@
           "offset": 28691845,
           "bytes": 19,
           "sha256": "609ae55eaace9dd8c4d93902cd9661cfc3905f0900bf30fbd764e5aadc4a6bc2"
+        },
+        {
+          "offset": 29433376,
+          "bytes": 4,
+          "sha256": "545fb4c64176122312b7e257ff5aad6ce2748cf73eb8d87f41cbc6acf3162044"
+        },
+        {
+          "offset": 39290384,
+          "bytes": 4,
+          "sha256": "591c05dd8cc241b487ce74ac10f64f3a1044d198ab81fccf345e7333537fe35e"
         },
         {
           "offset": 41261800,
@@ -30,8 +55,8 @@
         },
         {
           "offset": 41261884,
-          "bytes": 4,
-          "sha256": "907e5e22f0e8ebbc56b6d5a0eb041017941de3f5418c9b5a417a0db71c0c34a1"
+          "bytes": 96,
+          "sha256": "f9eeda85a814f446fd35fa65332ca89a2ef237d684f0f3874b5fac0c4100f427"
         },
         {
           "offset": 41262052,
@@ -60,13 +85,23 @@
         },
         {
           "offset": 41263768,
-          "bytes": 4,
-          "sha256": "b2254f38bdf6a3d2787215b6978720af8bbad2eb7207e67e561d5cd8f5094df4"
+          "bytes": 172,
+          "sha256": "06be7aa85ab33754ef37eaea48f51adbcff25b230efe8c3b274481e3c90e0745"
         },
         {
-          "offset": 41263908,
-          "bytes": 32,
-          "sha256": "c2e8baa1e771709bd278267cb12efc1cf0644aacdd0218207f5bff754120f541"
+          "offset": 45269460,
+          "bytes": 4,
+          "sha256": "9fe537ed676247a63e562ab4f8bdceb37240b5704447cdb47cbe83db42852df4"
+        },
+        {
+          "offset": 50721172,
+          "bytes": 4,
+          "sha256": "a20d269dbf5365517d32d297df6923e41009d23c97a60e3933c749d05b819fb4"
+        },
+        {
+          "offset": 50722348,
+          "bytes": 4,
+          "sha256": "f5b4404bd00966c54a03bc9322f140237f12d06e80c03eec4cb67fb5539333a2"
         },
         {
           "offset": 50727460,
@@ -74,9 +109,99 @@
           "sha256": "dd1a7f50a6cbcf87e43e52586636d872500589e1b0c6990e264d0cfb183957fe"
         },
         {
+          "offset": 54376500,
+          "bytes": 8,
+          "sha256": "681e7f1a121eb276c8f8492876e485e18b66d8a3cf766e78e2ecb563ba0ff7d5"
+        },
+        {
           "offset": 55740400,
           "bytes": 132,
           "sha256": "be2d69c66463709d68d23d15eafcd1acce01e35169e8d9ad405e587babb9eba6"
+        },
+        {
+          "offset": 66351636,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 66356356,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 66361668,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 66363020,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 66367212,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 66371964,
+          "bytes": 4,
+          "sha256": "4311ed958ce48e29a5c829703bf6254a8eb1e9784e69fb4616e8de7740a47e52"
+        },
+        {
+          "offset": 66372016,
+          "bytes": 4,
+          "sha256": "4311ed958ce48e29a5c829703bf6254a8eb1e9784e69fb4616e8de7740a47e52"
+        },
+        {
+          "offset": 66739184,
+          "bytes": 4,
+          "sha256": "e0cda8699947b4e5a49673c4fa6232bb5040504eb5be35dabf0c76a9639e67f8"
+        },
+        {
+          "offset": 66740068,
+          "bytes": 4,
+          "sha256": "3b919914904b476ed476c4668b06dafd814d2a66acd5d2b4580f07a7dae12c27"
+        },
+        {
+          "offset": 67253252,
+          "bytes": 4,
+          "sha256": "e0cda8699947b4e5a49673c4fa6232bb5040504eb5be35dabf0c76a9639e67f8"
+        },
+        {
+          "offset": 67253356,
+          "bytes": 4,
+          "sha256": "3b919914904b476ed476c4668b06dafd814d2a66acd5d2b4580f07a7dae12c27"
+        },
+        {
+          "offset": 67339532,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 67339688,
+          "bytes": 4,
+          "sha256": "fbff695c692e47367d38accf18aca23d45165d151a945cc26833a4e576040050"
+        },
+        {
+          "offset": 67343536,
+          "bytes": 4,
+          "sha256": "fbff695c692e47367d38accf18aca23d45165d151a945cc26833a4e576040050"
+        },
+        {
+          "offset": 67689532,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 67693876,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
+        },
+        {
+          "offset": 67709716,
+          "bytes": 4,
+          "sha256": "2d85fe688b5e9bdb5b1937f2eaf7f743ea35b2ff47c03538f4e69a091f8ce994"
         },
         {
           "offset": 76348035,
@@ -142,6 +267,31 @@
           "offset": 93887112,
           "bytes": 4,
           "sha256": "7f33dd22b0fac180e9a8ec8cf0d4d95879b97de0352438a247a7f2ac3a628343"
+        },
+        {
+          "offset": 93922844,
+          "bytes": 26,
+          "sha256": "a97755b7db0c67b1c7d61347cc29ed4828b43ed31bd427138eadf79da67b4acc"
+        },
+        {
+          "offset": 93923028,
+          "bytes": 26,
+          "sha256": "a97755b7db0c67b1c7d61347cc29ed4828b43ed31bd427138eadf79da67b4acc"
+        },
+        {
+          "offset": 93923212,
+          "bytes": 26,
+          "sha256": "a97755b7db0c67b1c7d61347cc29ed4828b43ed31bd427138eadf79da67b4acc"
+        },
+        {
+          "offset": 93923396,
+          "bytes": 26,
+          "sha256": "a97755b7db0c67b1c7d61347cc29ed4828b43ed31bd427138eadf79da67b4acc"
+        },
+        {
+          "offset": 93923580,
+          "bytes": 26,
+          "sha256": "a97755b7db0c67b1c7d61347cc29ed4828b43ed31bd427138eadf79da67b4acc"
         }
       ]
     },
@@ -152,6 +302,11 @@
           "offset": 32768,
           "bytes": 7322,
           "sha256": "1a8b6bcc9da38a667194ec098fa6ad9e183e4f20d5e64c7c7db181d56a088cfb"
+        },
+        {
+          "offset": 40960,
+          "bytes": 90112,
+          "sha256": "57a5fb4b13eb5927882ef4c4908bb5f67f75bfa9f2e7d5e9476de0608c61094e"
         },
         {
           "offset": 131368,
@@ -382,6 +537,11 @@
           "offset": 11695248,
           "bytes": 2844,
           "sha256": "86a4465859cb8861d43530d92028ddca1fdf26a1e3fa2911b4c83a1451115958"
+        },
+        {
+          "offset": 14086032,
+          "bytes": 4,
+          "sha256": "9d9f290527a6be626a8f5985b26e19b237b44872b03631811df4416fc1713178"
         },
         {
           "offset": 17828736,

@@ -102,18 +102,34 @@ def from_backup(archive,cache=None):
     cache=Path(cache or data_root()/'screenreader-source');cache.mkdir(parents=True,exist_ok=True)
     target=cache/('backup-'+uuid.uuid4().hex[:12])
     with tempfile.TemporaryDirectory(prefix='preparing-',dir=cache) as temporary, ZipFile(archive) as stream:
-        folder=Path(temporary);manifest=json.loads(stream.read('manifest.json'))
+        folder=Path(temporary)
+        manifest_info=stream.getinfo('manifest.json')
+        if not 0<manifest_info.file_size<=65536:
+            raise ValueError('Invalid voice-guide backup manifest size')
+        with stream.open(manifest_info) as source:
+            raw_manifest=source.read(65537)
+        if len(raw_manifest)>65536 or len(raw_manifest)!=manifest_info.file_size:
+            raise ValueError('Voice-guide backup manifest exceeds its declared size')
+        manifest=json.loads(raw_manifest)
         if (manifest.get('schema'),manifest.get('model'),manifest.get('version'))!=('a7c2-voice-backup/1','ILCE-7CM2','2.01'):
             raise ValueError('Not a supported voice-guide backup')
-        if set(manifest['files'])!=set(NAMES) or set(stream.namelist())!=set(NAMES)|{'manifest.json'}:
+        names=stream.namelist()
+        if not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(NAMES) or len(names)!=len(NAMES)+1 or set(names)!=set(NAMES)|{'manifest.json'}:
             raise ValueError('Incomplete voice-guide backup')
         rows={}
         for name in NAMES:
             spec=manifest['files'][name];entry=stream.getinfo(name)
             if not 0<entry.file_size<=40*1024*1024 or entry.file_size!=spec['bytes']:
                 raise ValueError('Invalid voice backup size: '+name)
+            size=0
             with stream.open(entry) as source,(folder/name).open('xb') as output:
-                while block:=source.read(1024*1024):output.write(block)
+                while block:=source.read(1024*1024):
+                    size+=len(block)
+                    if size>entry.file_size:
+                        raise ValueError('Voice backup entry exceeds its declared size: '+name)
+                    output.write(block)
+            if size!=entry.file_size:
+                raise ValueError('Incomplete voice backup entry: '+name)
             rows[name]=dict(spec,camera_path=CAMERA_ROOT+name)
         value=dict(schema=SCHEMA,model='ILCE-7CM2',version='2.01',files=rows,identity=manifest['identity'])
         write_json(folder/'source.private.json',value);load(folder);folder.rename(target)

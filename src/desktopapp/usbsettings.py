@@ -112,6 +112,7 @@ def run(args, job, *, factory=None):
     owner = Owner(args['workspace'])
     write_json(Path(job)/'backend-workspace.private.json', dict(workspace=str(owner.root)))
     transport, _ = modules()
+    previous_attempts = transport.SERVICE_ATTEMPTS
     transport.SERVICE_ATTEMPTS = 1
     try:
         with (factory or Camera)(args.get('expected_identity')) as camera:
@@ -156,3 +157,5 @@ def run(args, job, *, factory=None):
             error_type=type(error).__name__, error=str(error))
         owner.save('NEEDS_REVIEW_NO_AUTOMATIC_REPLAY')
         raise
+    finally:
+        transport.SERVICE_ATTEMPTS = previous_attempts

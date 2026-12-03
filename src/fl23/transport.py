@@ -1,14 +1,20 @@
 """有界的索尼服务通道。所有 USB 访问都经 usbdev，驱动差异在那里处理。"""
+from io import BytesIO
 import struct
 import time
 
 import core
 import usbdev
-from pmca.usb.driver.generic import GenericUsbDriver, MscBbbDriver
+from pmca.usb.driver.generic import GenericUsbDriver, MscBbbDriver, GenericUsbException
 from pmca.usb.driver.generic.libusb import UsbBackend
-from pmca.usb.sony import (SonySenserAuthDevice, SonySenserDevice, SonySenserCamera,
+from pmca.usb.sony import (SonySenserAuthDevice, SonySenserCamera,
                            SonyExtCmdCamera, SonyMscExtCmdDevice)
+from pmca.usb.sony import SonySenserDevice as PmcaSenserDevice
 from pmca.usb import MscDevice
+
+
+class SenserProtocolError(RuntimeError):
+    """The reply cannot be associated with the current request."""
 
 
 class JiritsuError(RuntimeError):
@@ -18,6 +24,104 @@ class JiritsuError(RuntimeError):
         self.command=command
         self.request_mode=mode
         super().__init__(f'Jiritsu 狀態 {status:#x}')
+
+
+class SonySenserDevice(PmcaSenserDevice):
+    """Length-delimited Senser reader matching camera_runtime/transport.py.
+
+    Avoids upstream PMCA-RE's 512-byte discard after every 0x8000 chunk, which
+    drops real payload bytes on Windows libusb-win32 transfers > 1 MiB.
+    """
+    END_PACKET_MS = 1000
+
+    def __init__(self, driver):
+        super().__init__(driver)
+        self._failed = False
+        self._pending = bytearray()
+
+    def _end_packet(self):
+        if self._pending:
+            return
+        try:
+            data = self.driver.read(self.SenserMinSize, timeout=self.END_PACKET_MS)
+        except Exception as exc:
+            if type(exc).__name__ == 'USBTimeoutError':
+                return
+            cause = exc.__cause__ or exc.__context__
+            if isinstance(exc, GenericUsbException) and type(cause).__name__ == 'USBTimeoutError':
+                return
+            raise
+        if data:
+            self._pending.extend(data)
+
+    def _read_nonempty(self, length):
+        if self._pending:
+            data = bytes(self._pending[:length])
+            del self._pending[:length]
+            return data
+        for _ in range(16):
+            data = self.driver.read(length)
+            if data:
+                return data
+        raise SenserProtocolError('Senser transfer stalled with repeated empty USB reads')
+
+    def _readAll(self, length):
+        chunks, done = [], 0
+        while done < length:
+            data = self._read_nonempty(length - done)
+            if len(data) > length - done:
+                raise SenserProtocolError('Senser payload exceeds requested length')
+            chunks.append(data)
+            done += len(data)
+        return b''.join(chunks)
+
+    def sendSenserPacket(self, pFunc, data, oData=None):
+        if self._failed:
+            raise SenserProtocolError('Senser channel is unusable after a failed exchange; no request sent')
+        try:
+            return self._exchange(pFunc, data, oData)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _exchange(self, pFunc, data, oData):
+        finish_cp_read = (pFunc == SonySenserCamera.SONY_PFUNC_AdjustControl
+                          and data[:4] == struct.pack('<HH', 0x603, 0x40))
+        while data != b'':
+            header = self.SenserPacketHeader.pack(size=len(data), pFunc=pFunc, sequence=self._sequence,
+                                                  version=0, miconType=0, offsetType=0, response=0)
+            self.driver.write(header + data[:self.SenserMaxSize])
+            data = data[self.SenserMaxSize:]
+        outData = BytesIO() if oData is None else oData
+        minSize = 0 if self.driver.getId()[1] == 0x0336 else self.SenserMinSize
+        while True:
+            l = max(minSize - self.SenserPacketHeader.size, 0)
+            d = self._read_nonempty(self.SenserPacketHeader.size + l)
+            if len(d) < self.SenserPacketHeader.size:
+                raise SenserProtocolError('Short senser header: expected_bytes=%d actual_bytes=%d' % (
+                    self.SenserPacketHeader.size, len(d)))
+            header = self.SenserPacketHeader.unpack(d)
+            if header.sequence != self._sequence or header.pFunc != pFunc:
+                raise SenserProtocolError('Wrong senser sequence or function: expected=%d/%#x actual=%d/%#x' % (
+                    self._sequence, pFunc, header.sequence, header.pFunc))
+            first_payload = d[self.SenserPacketHeader.size:]
+            done = len(first_payload)
+            dataLen = min(header.size, self.SenserMaxSize)
+            if done > dataLen:
+                raise SenserProtocolError('Senser initial payload exceeds declared length')
+            outData.write(first_payload)
+            chunkLen = self.SenserChunkSize - minSize
+            while done < dataLen:
+                l = min(dataLen - done, chunkLen)
+                outData.write(self._readAll(l))
+                done += l
+                if finish_cp_read and not (l & (self.SenserMinSize - 1)):
+                    self._end_packet()
+                chunkLen = self.SenserChunkSize
+            if header.size <= self.SenserMaxSize:
+                break
+        self._sequence = (self._sequence + 1) & 0xFFFF
+        return header.response, outData.getvalue() if oData is None else None
 
 
 class Bounded(UsbBackend):
@@ -42,7 +146,10 @@ class Bounded(UsbBackend):
 
     def write(self, ep, data):
         self.dev.default_timeout = self.timeout()
-        return super().write(ep, data)
+        written = super().write(ep, data)
+        if written is not None and written != len(data):
+            raise GenericUsbException('Short USB command write: expected_bytes=%d actual_bytes=%s' % (len(data), written))
+        return written
 
 
 def _dispose(device):
@@ -80,7 +187,7 @@ def _matches(actual, expected):
 class Session:
     """一次完整的服务会话：认证 → 切到 0336 → 打开通道。"""
 
-    def __init__(self, expected=None, service_timeout=25):
+    def __init__(self, expected=None, service_timeout=120):
         self.expected = expected
         self.healthy = True
         self.service_timeout = service_timeout
@@ -91,18 +198,10 @@ class Session:
             raise RuntimeError('当前机身与备份的机身不同，拒绝继续')
         device = usbdev.require(usbdev.PID_MSC,
                                 hint='没有找到 054C:0E8A 身份的相机，请确认已开机并以 USB 海量存储模式连接')
-        auth = None
         try:
             auth = SonySenserAuthDevice(GenericUsbDriver(Bounded(device, 20)))
             auth.start()
             auth.authenticate()
-        except BaseException:
-            if auth is not None:
-                try:
-                    auth.stop()
-                except Exception:
-                    pass
-            raise
         finally:
             _dispose(device)
         deadline = time.monotonic() + self.service_timeout
@@ -122,16 +221,19 @@ class Session:
         time.sleep(2)
         self.backend = Bounded(self.dev)
         self.auth = SonySenserAuthDevice(GenericUsbDriver(self.backend))
+        authenticated = False
         try:
             self.auth.start()
             self.auth.authenticate()
+            authenticated = True
             self.channel = SonySenserDevice(self.auth.driver)
             self.camera = SonySenserCamera(self.channel)
-            if len(self.camera.readHasp()) != 88:
+            if len(self.call(self.camera.readHasp)) != 88:
                 raise RuntimeError('ProductInfo 响应不符')
         except BaseException:
             try:
-                self.auth.stop()
+                if authenticated and self.healthy:
+                    self.auth.stop()
             finally:
                 _dispose(self.dev)
             raise
@@ -151,7 +253,7 @@ class Session:
         self.backend.reset()
         try:
             return method(*args)
-        except Exception:
+        except BaseException:
             self.healthy = False
             raise
 

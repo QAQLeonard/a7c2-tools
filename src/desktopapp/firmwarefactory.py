@@ -1,8 +1,9 @@
 """Generate a complete original-body recovery candidate on the computer."""
+import os
 from pathlib import Path
 import shutil
 from .paths import write_json
-from .firmwarelocal import decode,tools,version_bytes,finish_signing,prepare_output,finish_output
+from .firmwarelocal import MODEL,decode,tools,version_bytes,finish_signing,prepare_output,finish_output
 OFFICIAL_VERSION = '2.01'
 
 
@@ -16,14 +17,19 @@ def build(args,job):
     status=out/'build.private.json';write_json(status,report)
     try:
         original=out/'original.FDAT.private.bin';decode(args['sony_firmware'],original)
-        candidate=out/'candidate.FDAT.UNSIGNED.bin';shutil.copyfile(original,candidate)
+        candidate=out/'candidate.FDAT.UNSIGNED.bin'
+        with original.open('rb') as src,candidate.open('xb') as dst:
+            shutil.copyfileobj(src,dst,4<<20);dst.flush();os.fsync(dst.fileno())
         fdat=tools()[0]
         with candidate.open('rb') as stream:
             header=stream.read(fdat.FdatHeader.size);major,minor=version_bytes(OFFICIAL_VERSION)
-            if header[0x20:0x22]!=bytes((minor,major)):
+            if len(header)!=fdat.FdatHeader.size or header[0x20:0x22]!=bytes((minor,major)):
                 raise ValueError('恢复包必须使用官方 ILCE-7CM2 2.01 BODYDATA.DAT')
+            if hasattr(fdat,'readFdat'):
+                stream.seek(0);checked=fdat.readFdat(stream)
+                if (checked.model,checked.version)!=(MODEL,OFFICIAL_VERSION):
+                    raise ValueError('恢复包 FDAT 校验与官方 2.01 不符')
         with original.open('rb') as a,candidate.open('rb') as b:
-            a.seek(fdat.FdatHeader.size);b.seek(fdat.FdatHeader.size)
             while data:=a.read(65536):
                 if b.read(len(data))!=data:raise ValueError('Original recovery body differs')
             if b.read(1):raise ValueError('Original recovery body has extra data')

@@ -145,9 +145,11 @@ def clear_stale_probe(camera,record):
     probe='a7c2.probe.result'
     raw=camera.temp_read(probe,True)
     if raw is None:return
-    # Every project worker namespace (direct, checkpoint, FL23/sound runtime).
+    # Every project worker namespace (direct, checkpoint, USB API, FL23/sound runtime).
     others=(TEMP_NAMES|TEMPS|{'a7c2-preview-staged.so','shutter.staged.so','shutter.probe.result',
-                              'shutter.custom.lease'})-{probe}
+                              'shutter.custom.lease','a7c2.api.request','a7c2.api.stdin',
+                              'a7c2.api.stdout','a7c2.api.stderr','a7c2.api.result',
+                              'a7c2.api.staged.so'})-{probe}
     if any(camera.link.read('/tmp/jiritsu/'+n,True) is not None for n in sorted(others)):return
     if camera.read('/etc/ld.so.preload',True):return
     record('stale_probe_result_removed',bytes=len(raw),sha256=firmware.sha(raw),contents_hex=raw[:4096].hex())

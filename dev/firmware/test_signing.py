@@ -103,4 +103,6 @@ def test_desktop_build_finalizes_with_the_real_signer(tmp_path,keys):
                        signing_public_key=str(pub)),plain,tmp_path,report)
     assert report['signed'] and not report['card_flash_ready']
     assert report['signature_validation']['rsa_signature_valid']
-    assert Path(report['candidate']).name=='candidate.RESEARCH.DAT'
+    assert Path(report['candidate']) == tmp_path / 'BODYDATA.DAT'
+    assert Path(report['candidate']).is_file()
+    assert not (tmp_path / 'candidate.RESEARCH.DAT').exists()

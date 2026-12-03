@@ -35,7 +35,10 @@ def verify(args,job):
                 for kind,value in rows.items():
                     raw=camera.read(targeted_sound.ROOT+value['name'])
                     size=max(size,value['size'])
-                    descriptor=loaded['entries'][kind-1]
+                    entries=loaded.get('entries') or ()
+                    if not 1<=kind<=len(entries):
+                        raise ValueError('当前声音描述项索引超出探测表范围，请保留诊断包。')
+                    descriptor=entries[kind-1]
                     if (len(raw)<value['size']+value['offset'] or descriptor['kind']!=kind or
                             descriptor['length']!=value['size'] or
                             descriptor.get('offset')!=value['offset'] or

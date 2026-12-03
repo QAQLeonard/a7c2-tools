@@ -77,11 +77,14 @@ def candidate(wav_path, *, target_rate=24000, peak=0.12,clip=False):
     from scipy.signal import resample_poly
     import numpy as np
     source, source_rate = read_wav(wav_path)
-    if target_rate <= 0 or not math.isfinite(peak) or peak<=0 or (not clip and peak>32512/32767) or not source or not any(source):
+    if source_rate <= 0 or target_rate <= 0 or not math.isfinite(peak) or peak<=0 or (not clip and peak>32512/32767) or not source or not any(source):
         raise ValueError('Use a positive rate, non-silent audio and PCM headroom within +/-32512')
     divisor = math.gcd(source_rate, target_rate)
     converted = resample_poly(np.array(source, dtype=float), target_rate // divisor, source_rate // divisor)
-    gain = 32767 * peak / float(np.max(np.abs(converted)))
+    max_abs = float(np.max(np.abs(converted))) if converted.size else 0.0
+    if not math.isfinite(max_abs) or max_abs <= 0.0:
+        raise ValueError('Resampled audio is empty or silent')
+    gain = 32767 * peak / max_abs
     samples = [round(x * gain) for x in converted]
     clipped_samples=sum(abs(x)>32512 for x in samples)
     if clip:samples=[max(-32512,min(32512,x))for x in samples]

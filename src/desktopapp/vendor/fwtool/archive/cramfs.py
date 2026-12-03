@@ -41,6 +41,8 @@ def isCramfs(file):
 
 def readCramfs(file):
  super = CramfsSuper.unpack(file)
+ if super is None:
+  raise ValueError('Truncated cramfs superblock')
 
  if super.flags & 0x10000000:
   raise Exception('LZO compression not supported')
@@ -52,17 +54,28 @@ def readCramfs(file):
  if super.magic != cramfsSuperMagic or super.signature != cramfsSuperSignature:
   raise Exception('Wrong magic')
 
+ file.seek(0, os.SEEK_END)
+ fileSize = file.tell()
+ if super.size < CramfsSuper.size or super.size > fileSize:
+  raise ValueError('Invalid cramfs superblock size')
+
  if crc32(FilePart(file, 0, 32), io.BytesIO(4 * b'\0'), FilePart(file, 36)) != super.crc:
   raise Exception('Wrong checksum')
+
+ seenDirs = set()
 
  def readInode(path=''):
   off = file.tell()
   inode = CramfsInode.unpack(file, off)
+  if inode is None:
+   raise ValueError('Truncated cramfs inode')
 
   size = inode.size_gid & 0xffffff
   gid = inode.size_gid >> 24
   nameLen = (inode.nameLen_offset & 0x3f) * 4
   offset = (inode.nameLen_offset >> 6) * 4
+  if off + CramfsInode.size + nameLen > fileSize:
+   raise ValueError('Truncated cramfs inode name')
   file.seek(off + CramfsInode.size)
   name = file.read(nameLen).rstrip(b'\0').decode('ascii')
 
@@ -70,12 +83,26 @@ def readCramfs(file):
   isDir = S_ISDIR(inode.mode)
 
   def generateChunks(offset=offset, size=size):
+   if not size:
+    return
    nBlocks = (size - 1) // cramfsBlockSize + 1
+   if offset + nBlocks * 4 > fileSize:
+    raise ValueError('Cramfs block pointer table exceeds image length')
    file.seek(offset)
-   blockPointers = [offset + nBlocks * 4] + [parse32le(file.read(4)) for i in range(nBlocks)]
+   blockPointers = [offset + nBlocks * 4]
+   for _ in range(nBlocks):
+    rawPtr = file.read(4)
+    if len(rawPtr) != 4:
+     raise ValueError('Truncated cramfs block pointer')
+    blockPointers.append(parse32le(rawPtr))
    for i in range(len(blockPointers) - 1):
-    file.seek(blockPointers[i])
-    block = file.read(blockPointers[i+1] - blockPointers[i])
+    start, end = blockPointers[i], blockPointers[i+1]
+    if end < start or end > fileSize:
+     raise ValueError('Invalid cramfs block pointer range')
+    file.seek(start)
+    block = file.read(end - start)
+    if len(block) != end - start:
+     raise ValueError('Truncated cramfs data block')
     yield decompress(block)
 
   yield UnixFile(
@@ -88,11 +115,23 @@ def readCramfs(file):
    contents = ChunkedFile(generateChunks, size) if S_ISREG(inode.mode) or S_ISLNK(inode.mode) else None,
   )
 
-  if isDir:
-   file.seek(offset)
-   while file.tell() < offset + size:
-    for f in readInode(path + '/'):
-     yield f
+  if isDir and size:
+   if offset + size > fileSize:
+    raise ValueError('Cramfs directory exceeds image length')
+   dirKey = (offset, size)
+   if dirKey in seenDirs:
+    raise ValueError('Cycle in cramfs directory table')
+   seenDirs.add(dirKey)
+   try:
+    file.seek(offset)
+    while file.tell() < offset + size:
+     before = file.tell()
+     for f in readInode(path + '/'):
+      yield f
+     if file.tell() <= before:
+      raise ValueError('Zero-progress cramfs directory entry')
+   finally:
+    seenDirs.remove(dirKey)
 
   file.seek(off + CramfsInode.size + nameLen)
 

@@ -18,11 +18,18 @@ def describe(path):
     archive = checkpoint.archive_path(path).resolve()
     with ZipFile(archive) as stream:
         info = stream.getinfo('manifest.json')
-        manifest = json.loads(stream.read(info))
+        if not 0 < info.file_size <= 1024 * 1024:
+            raise ValueError('Invalid checkpoint manifest size')
+        with stream.open(info) as source:
+            raw_manifest = source.read(1024 * 1024 + 1)
+        if len(raw_manifest) > 1024 * 1024 or len(raw_manifest) != info.file_size:
+            raise ValueError('Checkpoint manifest exceeds declared size')
+        manifest = json.loads(raw_manifest)
         if manifest.get('schema') != checkpoint.SCHEMA or manifest.get('version') != '2.01':
             raise ValueError('Not a supported initial checkpoint')
         expected = checkpoint.inventory()
-        if set(manifest.get('files', [])) != expected or set(stream.namelist()) != expected | {'manifest.json'}:
+        names = stream.namelist()
+        if set(manifest.get('files', [])) != expected or len(names) != len(expected) + 1 or set(names) != expected | {'manifest.json'}:
             raise ValueError('Incomplete checkpoint')
         checkpoint.same_body(manifest['identity'], manifest['identity'])
         captured = datetime(*info.date_time).astimezone().isoformat()
@@ -49,7 +56,16 @@ def register(path):
 def discover(roots=()):
     """Only scan configured backup locations, never the user's entire drive."""
     registry = data_root() / 'recovery-index.private.json'
-    rows = json.loads(registry.read_text(encoding='utf-8')) if registry.exists() else []
+    rows = []
+    if registry.exists():
+        try:
+            loaded = json.loads(registry.read_text(encoding='utf-8'))
+            if isinstance(loaded, list):
+                rows = [row for row in loaded if isinstance(row, dict) and isinstance(row.get('path'), str)]
+            else:
+                print('Ignored malformed recovery index:', registry, flush=True)
+        except (OSError, ValueError) as exc:
+            print('Ignored unreadable recovery index:', registry, repr(exc), flush=True)
     paths = [Path(row['path']) for row in rows]
     for root in roots:
         root = Path(root).expanduser()

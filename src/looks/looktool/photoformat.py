@@ -33,14 +33,27 @@ def gamma_coordinates(record):
         nodes.extend(min(base + j * step, 65535)
                      for j in range(1, min(count, 128 - consumed) + 1))
         consumed += count
-    if len(nodes) != 129 or consumed < 128 or any(a >= b for a, b in zip(nodes, nodes[1:])):
-        raise ValueError('Gamma coordinates do not fill 129 increasing nodes')
+    if len(nodes) != 129 or nodes[-1] != 65535 or any(a >= b for a, b in zip(nodes, nodes[1:])):
+        raise ValueError('Gamma coordinates must fill 129 increasing nodes through 65535')
     return tuple(nodes)
 
 
 def gamma_values(record):
     gamma_coordinates(record)
     return struct.unpack_from('<129I', record)
+
+
+def validate_gamma_record(record):
+    values = gamma_values(record)
+    if any(not 0 <= v <= 0x3ffff for v in values):
+        raise ValueError('Gamma ordinates must be in 0..0x3ffff')
+    if any(a > b for a, b in zip(values, values[1:])):
+        raise ValueError('Gamma ordinates must be monotone')
+    if not values[-1]:
+        raise ValueError('Gamma record requires a positive endpoint')
+    if struct.unpack_from('<I', record, 0x220)[0] != values[-1]:
+        raise ValueError('Gamma record endpoint metadata differs')
+    return values
 
 
 def replace_gamma_values(template, values):
@@ -56,6 +69,8 @@ def replace_gamma_values(template, values):
         raise ValueError('Expected 129 unsigned native ordinates in 0..0x3ffff')
     if any(a > b for a, b in zip(values, values[1:])):
         raise ValueError('Gamma ordinates must be monotone')
+    if not values[-1]:
+        raise ValueError('Gamma record requires a positive endpoint')
     if struct.unpack_from('<I', template, 0x220)[0] != original[-1]:
         raise ValueError('Gamma template has different endpoint metadata semantics')
     result = bytearray(template)

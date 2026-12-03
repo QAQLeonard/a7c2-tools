@@ -35,9 +35,9 @@ static i64 unmounted(u64 device){
 #ifdef TRUST_VM
  return 0;
 #else
- i64 fd=op("/proc/self/mountinfo",0);if(fd<0)return fd;u64 count=0;
+ i64 fd=op("/proc/self/mountinfo",0x80000);if(fd<0)return fd;u64 count=0;u32 interrupted=0;
  while(count<sizeof(mounts)){i64 n=sc(63,fd,(i64)(mounts+count),sizeof(mounts)-count,0,0,0);
-  if(n<0){closefd(&fd);return n;}if(!n)break;count+=n;}closefd(&fd);
+  if(n==-4&&interrupted++<3)continue;if(n<0){closefd(&fd);return n;}if(!n)break;count+=n;}closefd(&fd);
  if(count==sizeof(mounts))return -75;
  u64 major=((device>>8)&0xfff)|((device>>32)&0xfffff000),minor=(device&0xff)|((device>>12)&0xffffff00);
  for(u64 at=0;at<count;){
@@ -56,7 +56,8 @@ static void work(void){
  if(r.euid!=0){r.status=-1;return;}
  if(TRUST_COUNT==0||TRUST_OFFSET%512||TRUST_COUNT%512||TRUST_OFFSET+TRUST_COUNT>25100288UL||
     (TRUST_MODE==0?TRUST_COUNT>1048576:TRUST_COUNT>sizeof(buffer))){r.status=-22;return;}
- fd=op(TRUST_DEVICE,TRUST_MODE==2?2:0);if(fd<0){r.status=fd;return;}
+ /* Linux AArch64: O_CLOEXEC=0x80000, O_NOFOLLOW=0x8000 (keep TRUST_DEVICE followable for VM symlink tests). */
+ fd=op(TRUST_DEVICE,(TRUST_MODE==2?2:0)|0x80000);if(fd<0){r.status=fd;return;}
  r.status=sc(80,fd,(i64)&st,0,0,0,0);if(r.status)goto end;
 #ifdef TRUST_VM
  if((st.mode&0170000)!=0100000){r.status=-22;goto end;}r.capacity=st.size;
@@ -70,7 +71,7 @@ static void work(void){
  if(TRUST_MODE){r.status=unmounted(st.rdev);if(r.status)goto end;}
  r.phase=2;
  if(TRUST_MODE==0){
-  out=op(TRUST_CHUNK,0x241);if(out<0){r.status=out;goto end;}
+  out=op(TRUST_CHUNK,0x88241);if(out<0){r.status=out;goto end;}
   for(u64 at=0;at<TRUST_COUNT&&!r.status;){u64 n=TRUST_COUNT-at;if(n>sizeof(buffer))n=sizeof(buffer);
    r.status=read_exact(fd,buffer,n,TRUST_OFFSET+at);if(!r.status)r.status=write_exact(out,buffer,n,at,0);at+=n;}
   if(!r.status)r.status=sc(82,out,0,0,0,0,0);if(!r.status)r.completed=TRUST_COUNT;
@@ -94,7 +95,7 @@ static void run(void){
 #ifndef TRUST_VM
  sc(35,-100,(i64)"/tmp/jiritsu/libJit.so",0,0,0,0);
 #endif
- work();i64 fd=op(TRUST_RESULT,0x241);if(fd>=0){write_exact(fd,&r,sizeof(r),0,0);sc(82,fd,0,0,0,0,0);closefd(&fd);}
+ work();i64 fd=op(TRUST_RESULT,0x88241);if(fd>=0){write_exact(fd,&r,sizeof(r),0,0);sc(82,fd,0,0,0,0,0);closefd(&fd);}
 }
 #ifdef TRUST_VM
 int main(void){run();return r.status?1:0;}

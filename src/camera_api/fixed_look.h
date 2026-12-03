@@ -31,8 +31,12 @@ static int fixed_validate(int cp,const unsigned char *p){
             return bad("fixed-grid-range");
         if(get32(p+X_MODES+i*8)!=50+i*2||get32(p+X_MODES+i*8+4)!=51+i*2)
             return bad("fixed-mode-row");
-        for(unsigned j=0;j<14;j++)if(get32(p+X_GAMMA+1400+i*56+j*4)!=FIXED_BASE+rec+912+j*576)
-            return bad("fixed-curve-pointer");
+        for(unsigned j=0;j<14;j++){
+            if(get32(p+X_GAMMA+1400+i*56+j*4)!=FIXED_BASE+rec+912+j*576)
+                return bad("fixed-curve-pointer");
+            if(full_curve_valid(p+rec+912+j*576))
+                return -1;
+        }
     }
     return 0;
 }
@@ -45,12 +49,14 @@ static int fixed_read(int fd,unsigned char **data){
     return transfer(fd,*data,FIXED_BYTES,FIXED_SOURCE,0)||fixed_validate(fd,*data)?-1:0;
 }
 static int fixed_prepare(int slot,const unsigned char *data,size_t input_size){
-    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDONLY|O_NOFOLLOW),result=-1;
+    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC),result=-1;
     unsigned char *entry=NULL;unsigned kind=0,length=0;
     if(fd<0)return bad("cp-open");
     if(fstat(fd,&fixed_source)||!S_ISREG(fixed_source.st_mode)||fixed_source.st_nlink!=1||
        fixed_source.st_size!=cp_file_size){bad("fixed-source-file");goto done;}
-    if(fixed_read(fd,&fixed_before)||full_entry(fd,fixed_before+X_BASIS,data,input_size,&entry,&kind,&length))goto done;
+    if(fixed_read(fd,&fixed_before))goto done;
+    if(slot<1||(unsigned)slot>get32(fixed_before+4)){bad("fixed-slot");goto done;}
+    if(full_entry(fd,fixed_before+X_BASIS,data,input_size,&entry,&kind,&length))goto done;
     fixed_after=malloc(FIXED_BYTES);if(!fixed_after){bad("memory");goto done;}
     memcpy(fixed_after,fixed_before,FIXED_BYTES);
     unsigned at=X_SLOTS+((unsigned)slot-1)*X_STRIDE,rec=at+X_RECORD;
@@ -66,7 +72,7 @@ done:free(entry);if(!result)fixed_source_fd=fd;else close(fd);return result;
 }
 static int fixed_install(int slot){
     if(!fixed_before||!fixed_after||!undo_active)return bad("fixed-source-not-prepared");
-    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDWR|O_NOFOLLOW),result=-1;
+    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDWR|O_NOFOLLOW|O_CLOEXEC),result=-1;
     if(fd<0)return bad("cp-open");struct stat file;unsigned char check[1024];
     if(fstat(fd,&file)||file.st_dev!=fixed_source.st_dev||file.st_ino!=fixed_source.st_ino||
        file.st_mode!=fixed_source.st_mode||file.st_nlink!=1||file.st_size!=fixed_source.st_size){bad("fixed-source-changed");goto done;}
@@ -88,10 +94,10 @@ static int fixed_install(int slot){
     if(stop&&!strcmp(stop,"data"))_exit(86);
 #endif
     if(fstat(fd,&file)||file.st_size!=cp_file_size){bad("readback-size");goto done;}result=0;
-done:close(fd);return result;
+done:if(close(fd)&&!result)result=bad("write");return result;
 }
 static int fixed_publish(void){
-    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDWR|O_NOFOLLOW);
+    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDWR|O_NOFOLLOW|O_CLOEXEC);
     if(fd<0)return bad("cp-open");struct stat file;unsigned char descriptor[8];int result=-1;
     if(fstat(fd,&file)||file.st_dev!=fixed_source.st_dev||file.st_ino!=fixed_source.st_ino||
        file.st_nlink!=1||file.st_size!=fixed_source.st_size||
@@ -99,10 +105,10 @@ static int fixed_publish(void){
         bad("fixed-source-changed");goto done;
     }
     put32(descriptor,FIXED_BASE);result=replace_bytes(fd,FIXED_ROOT,descriptor,4);
-done:close(fd);return result;
+done:if(close(fd)&&!result)result=bad("write");return result;
 }
 static int fixed_status(void){
-    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDONLY|O_NOFOLLOW),result=-1;
+    char p[640];path(p,sizeof p,"/cp/cpapp-b.bin");int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC),result=-1;
     unsigned char *data=NULL;if(fd<0)return bad("cp-open");
     if(!fixed_read(fd,&data)){
         printf("{\"state\":\"persisted\",\"look_storage\":\"cp-fixed-v1\",\"base\":%u,\"size\":%u,"

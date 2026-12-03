@@ -52,6 +52,29 @@ def color_regions():
     return result
 
 
+def restore_priority(row):
+    """Disarm AP sound entry/hook calls and CP uploadpending hooks before helpers."""
+    import sys
+    shutter = str(nativebuild.ROOT / 'src/shutter_sound')
+    if shutter not in sys.path:
+        sys.path.insert(0, shutter)
+    import boot_sound
+    chip, at, old, _ = row
+    if chip == 0:
+        return boot_sound.restore_priority(row)
+    end = at + len(old)
+    # Disarm uploadpending branch/unlock hooks before restoring their lower-offset helpers.
+    disarm = chip == 1 and any(
+        at < target_end and end > target_start
+        for target_start, target_end in (
+            (0x13550c, 0x13550e),  # initial_branch -> producer_islands (0x1354bc)
+            (0x13554c, 0x13554e),  # cache_branch -> producer_islands (0x1354bc)
+            (0x682ac8, 0x682acc),  # unlock_hook -> consumer_copy/override (0x324d3a/0x324e62)
+        )
+    )
+    return (1 if disarm else 2, chip, at)
+
+
 def plan(current, records, mode, *, factory=None, slot=None, look=None, name=None,restore_voice=True):
     """Pure planning: preserve every field outside the declared project scope."""
     _, core = modules()
@@ -498,10 +521,9 @@ class DirectJob(Rollback):
                 # Preserve the independent saved calibration when reconstructing
                 # CP units; only the declared FL23 subranges use factory data.
                 prepared = self.settings(camera, current, wanted)
-                priority=(lambda row:(row[0],row[1])) if mode=='factory_reset' else None
-                if mode in ('sound_restore','sound_reset'):
-                    import boot_sound
-                    priority=boot_sound.restore_priority
+                priority=None
+                if mode in ('factory_reset','sound_restore','sound_reset','preview_native','preview_legacy'):
+                    priority=restore_priority
                 programs = checkpointworker.build_programs(current, target, self.root / 'worker', self.zig,
                     window_priority=priority)
                 inverse_names = None

@@ -66,7 +66,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(log.called)
 
     def test_auto_restore_one_session_and_existing_rollback_backend(self):
-        original = archive(self.root / 'backup2/checkpoint.private.zip')
+        original = archive(self.root / 'backup2/checkpoint.private.zip').resolve()
         recovery.register(original)
         events = []
         camera = type('Camera', (), {'identity': BODY})()

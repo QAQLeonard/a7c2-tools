@@ -44,15 +44,15 @@ def execute(ap, payload, mode):
         if at == 0x305f750:
             uc.emu_stop()
             return
-        if 0x2759b40 <= at < 0x2759b78:
-            return  # Bounded file slice in the retired missing-CSV fatal block.
+        if 0x2759b40 <= at < 0x2759b9c or 0x275a2b0 <= at < 0x275a324:
+            return  # Bounded file slice & share+open helpers in retired fatal blocks.
         if 0x305f020 <= at < 0x305f928:
             return
         x0, x1, x2 = (uc.reg_read(r) for r in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2))
         result = 0
         if at in (0x2e06cc0, 0x2e068cc):
             pass  # Original global model lock/unlock are external to this trace.
-        elif at == 0x3058fb4:
+        elif at in (0x3058fb4, 0x2885488):
             result = table
         elif at == 0x165d270:
             uc.mem_write(x0, bytes([x1 & 255]) * x2)

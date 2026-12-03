@@ -67,6 +67,8 @@ def parse(raw):
         for column in range(14):
             if struct.unpack_from('<I',raw,GAMMA_OFFSET+1400+index*56+column*4)[0]!=record+912+column*576:
                 raise ValueError('Fixed curve pointer differs')
+            from . import photoformat
+            photoformat.validate_gamma_record(rec[912+column*576:912+(column+1)*576])
         entries.append((g,rec,kind))
     return dict(count=count,mask=mask,bytes=total,capacity=DATA_BYTES,
                 native=raw[GAMMA_OFFSET:GAMMA_OFFSET+1400],

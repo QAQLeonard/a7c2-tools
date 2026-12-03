@@ -37,48 +37,70 @@ def squash_files(raw):
 def fragment_map(raw,wanted):
     """Locate only existing fragment-backed files; no inode/table reconstruction."""
     _,s=archives();super=s.SquashfsSuper.unpack(raw[:s.SquashfsSuper.size])
-    if super.magic!=b'hsqs' or super.compressionId!=1 or (super.versionMajor,super.versionMinor)!=(4,0):
+    if not super or super.magic!=b'hsqs' or super.compressionId!=1 or (super.versionMajor,super.versionMinor)!=(4,0):
         raise ValueError('Expected the C2 gzip SquashFS updater')
     def metadata(at,offset,size):
+        if offset<0 or size<0:raise ValueError('Invalid SquashFS metadata range')
         data=bytearray()
         while len(data)<offset+size:
+            if at+2>len(raw):raise ValueError('Truncated SquashFS metadata header')
             header=int.from_bytes(raw[at:at+2],'little');at+=2
-            encoded=raw[at:at+(header&0x7fff)];at+=len(encoded)
-            data.extend(encoded if header&0x8000 else zlib.decompress(encoded))
-        return bytes(data[offset:offset+size])
+            length=header&0x7fff
+            if not length or at+length>len(raw):raise ValueError('Invalid SquashFS metadata block')
+            encoded=raw[at:at+length];at+=length
+            chunk=encoded if header&0x8000 else zlib.decompress(encoded)
+            if not chunk:raise ValueError('Empty SquashFS metadata block')
+            data.extend(chunk)
+        result=bytes(data[offset:offset+size])
+        if len(result)<size:raise ValueError('Truncated SquashFS metadata slice')
+        return result
     per=8192//s.SquashfsFragmentBlockEntry.size
     fragments=[]
     for index in range((super.fragmentEntryCount+per-1)//per):
-        at=struct.unpack_from('<Q',raw,super.fragmentTableStart+8*index)[0]
+        table_at=super.fragmentTableStart+8*index
+        if table_at+8>len(raw):raise ValueError('Truncated SquashFS fragment table pointer')
+        at=struct.unpack_from('<Q',raw,table_at)[0]
         data=metadata(at,0,min(per,super.fragmentEntryCount-index*per)*s.SquashfsFragmentBlockEntry.size)
         fragments += [s.SquashfsFragmentBlockEntry.unpack(data[n:n+s.SquashfsFragmentBlockEntry.size])
                       for n in range(0,len(data),s.SquashfsFragmentBlockEntry.size)]
     found={}
-    def inode(block,offset,path=''):
+    def inode(block,offset,path='',active_dirs=frozenset()):
+        key=(block,offset)
         at=super.inodeTableStart+block
         header=s.SquashfsInodeHeader.unpack(metadata(at,offset,s.SquashfsInodeHeader.size))
         offset+=s.SquashfsInodeHeader.size
         if header.inodeType in (s.squashfsInodeTypeBasicDirectory,s.squashfsInodeTypeExtendedDirectory):
+            if key in active_dirs:raise ValueError('Cyclic SquashFS directory in updater image')
+            next_dirs=active_dirs|{key}
             kind=s.SquashfsBasicDirectoryInode if header.inodeType==s.squashfsInodeTypeBasicDirectory else s.SquashfsExtendedDirectoryInode
             value=kind.unpack(metadata(at,offset,kind.size))
+            if value.fileSize<3:raise ValueError('Invalid SquashFS directory size in updater image')
             directory=io.BytesIO(metadata(super.directoryTableStart+value.dirBlockStart,value.blockOffset,value.fileSize-3))
             while data:=directory.read(s.SquashfsDirectoryHeader.size):
+                if len(data)<s.SquashfsDirectoryHeader.size:raise ValueError('Truncated SquashFS directory header')
                 row=s.SquashfsDirectoryHeader.unpack(data)
                 for _ in range(row.count+1):
-                    entry=s.SquashfsDirectoryEntry.unpack(directory.read(s.SquashfsDirectoryEntry.size))
-                    name=directory.read(entry.nameSize+1).decode('ascii')
+                    raw_entry=directory.read(s.SquashfsDirectoryEntry.size)
+                    if len(raw_entry)<s.SquashfsDirectoryEntry.size:raise ValueError('Truncated SquashFS directory entry')
+                    entry=s.SquashfsDirectoryEntry.unpack(raw_entry)
+                    raw_name=directory.read(entry.nameSize+1)
+                    if len(raw_name)<entry.nameSize+1:raise ValueError('Truncated SquashFS directory entry name')
+                    name=raw_name.decode('ascii')
                     child=path+'/'+name
-                    if child in wanted or any(p.startswith(child+'/') for p in wanted):inode(row.start,entry.offset,child)
+                    if child in wanted or any(p.startswith(child+'/') for p in wanted):inode(row.start,entry.offset,child,next_dirs)
         elif path in wanted:
             if header.inodeType not in (s.squashfsInodeTypeBasicFile,s.squashfsInodeTypeExtendedFile):
                 raise ValueError('Updater target is not a regular file: '+path)
             kind=s.SquashfsBasicFileInode if header.inodeType==s.squashfsInodeTypeBasicFile else s.SquashfsExtendedFileInode
             value=kind.unpack(metadata(at,offset,kind.size))
-            if not value.fileSize<super.blockSize or value.fragmentBlockIndex==0xffffffff:
+            if not value.fileSize<super.blockSize or value.fragmentBlockIndex==0xffffffff or value.fragmentBlockIndex>=len(fragments):
                 raise ValueError('Updater target is not in its supported fragment layout: '+path)
             fragment=fragments[value.fragmentBlockIndex]
+            stored=fragment.size&0xffffff
+            if fragment.start+stored>len(raw):
+                raise ValueError('Updater fragment exceeds SquashFS bounds: '+path)
             found[path]=dict(fragment=value.fragmentBlockIndex,offset=value.blockOffset,length=value.fileSize,
-                start=fragment.start,stored=fragment.size&0xffffff,plain=bool(fragment.size&(1<<24)))
+                start=fragment.start,stored=stored,plain=bool(fragment.size&(1<<24)))
     inode((super.rootInodeRef>>16)&0xffffffff,super.rootInodeRef&0xffff)
     if set(found)!=set(wanted):raise ValueError('Updater public key or verification libraries are missing')
     return found
@@ -225,22 +247,39 @@ def restore_plan(original,installed,current):
 
 def checksum_sectors(raw):
     """Locate the checksum file from this image, never from a fixed R5 offset."""
-    ss=struct.unpack_from('<H',raw,11)[0];spc=raw[13]
+    if len(raw)<512:raise ValueError('Truncated updater partition image')
+    ss=struct.unpack_from('<H',raw,11)[0];spc=raw[13];fats=raw[16]
     reserved=struct.unpack_from('<H',raw,14)[0];spf=struct.unpack_from('<H',raw,22)[0]
-    entries=struct.unpack_from('<H',raw,17)[0];start=reserved+raw[16]*spf
+    entries=struct.unpack_from('<H',raw,17)[0]
+    if not (ss and spc and fats and reserved and spf and entries):
+        raise ValueError('Invalid updater FAT geometry')
+    start=reserved+fats*spf
+    if (reserved+spf)*ss>len(raw) or start*ss+entries*32>len(raw):
+        raise ValueError('Updater FAT directory exceeds image bounds')
     directory=raw[start*ss:start*ss+entries*32]
-    row=next((directory[n:n+32] for n in range(0,len(directory),32)
-              if directory[n:n+11]==b'P1CHKSUM   '),None)
+    row=None
+    for n in range(0,len(directory)-31,32):
+        item=directory[n:n+32]
+        if item[0]==0:break
+        if item[0]==0xe5 or (item[11]&0x18):continue
+        if item[:11]==b'P1CHKSUM   ':row=item;break
     if row is None:raise ValueError('Updater checksum file not found')
     left=struct.unpack_from('<I',row,28)[0];cluster=struct.unpack_from('<H',row,26)[0]
+    if not left:raise ValueError('Updater checksum file is empty')
     fat=raw[reserved*ss:(reserved+spf)*ss];data_start=start+(entries*32+ss-1)//ss
+    max_sectors=len(raw)//ss
     result=set();seen=set()
     while left:
-        if cluster in seen or not 2<=cluster<0xff8:raise ValueError('Updater checksum allocation differs')
+        if cluster in seen or not 2<=cluster<0xff7:raise ValueError('Updater checksum allocation differs')
+        at=cluster+cluster//2
+        if at+2>len(fat):raise ValueError('Updater checksum FAT entry out of bounds')
         seen.add(cluster);sector=data_start+(cluster-2)*spc;count=min(left,spc*ss)
-        result.update(range(sector,sector+(count+ss-1)//ss));left-=count
-        word=int.from_bytes(fat[cluster+cluster//2:cluster+cluster//2+2],'little')
+        end_sector=sector+(count+ss-1)//ss
+        if end_sector>max_sectors:raise ValueError('Updater checksum sector exceeds image bounds')
+        result.update(range(sector,end_sector));left-=count
+        word=int.from_bytes(fat[at:at+2],'little')
         cluster=(word>>4 if cluster&1 else word)&0xfff
+    if cluster<0xff8:raise ValueError('Updater checksum FAT chain did not terminate cleanly')
     return result
 
 

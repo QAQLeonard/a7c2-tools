@@ -8,6 +8,7 @@
 #ifndef VERTICAL_RECOVERY
 #define VERTICAL_RECOVERY 0
 #endif
+enum {ALIAS_SOURCE_READ=0x88000,ALIAS_DIRECTORY_READ=0x8c000};
 struct RsStat {u64 dev,ino;u32 mode,nlink,uid,gid;u64 rdev,pad1;i64 size;u32 blksize,pad2;u64 blocks,rest[7];};
 _Static_assert(sizeof(struct RsStat)==128,"stat ABI");
 struct RsResult {u8 magic[8];u32 version,mode,phase,count;i64 status,rollback,readonly;u32 source_ok,prior,created,removed,counts[3],reserved;u64 sizes[3];};
@@ -28,7 +29,12 @@ static i64 rs_mount(int ro) {
  return count==1?0:-22;
 }
 static i64 rs_remount(int ro){i64 n=sc(40,0,(i64)"/usr",0,0xc30UL+(ro?1:0),0,0);return n?n:rs_mount(ro);}
-static i64 rs_sync(void){i64 fd=op("/usr/share/app",0x10000);if(fd<0)return fd;i64 n=sc(82,fd,0,0,0,0,0);cl(fd);return n;}
+static i64 rs_sync(void) {
+ i64 fd=op("/usr/share/app",ALIAS_DIRECTORY_READ);if(fd<0)return fd;
+ i64 synced=sc(82,fd,0,0,0,0,0);
+ i64 closed=sc(57,fd,0,0,0,0,0);
+ return synced?synced:closed;
+}
 static i64 rs_link_state(u32 i) {
  u8 buf[64];i64 n=sc(78,-100,(i64)dst[i],(i64)buf,sizeof(buf),0,0);
  if(n==-2)return 0;
@@ -36,7 +42,7 @@ static i64 rs_link_state(u32 i) {
  return (u32)n==rs_len(target[i])&&rs_same(buf,(const u8*)target[i],(u32)n)?1:-17;
 }
 static i64 rs_source(u32 i) {
- i64 fd=op(src[i],0x20000);if(fd<0)return fd;
+ i64 fd=op(src[i],ALIAS_SOURCE_READ);if(fd<0)return fd;
  struct RsStat st;u8 head[16];i64 n=sc(80,fd,(i64)&st,0,0,0,0);
  if(!n&&((st.mode&0170000)!=0100000||st.size<20||st.size>33554432))n=-22;
  if(!n&&sc(67,fd,(i64)head,16,0,0,0)!=16)n=-5;
@@ -69,7 +75,7 @@ __attribute__((visibility("default"))) void _init(void) {
   if(fd<0)r.status=fd;
   else {u8 more;i64 n=sc(67,fd,(i64)request,16,0,0,0),tail=sc(67,fd,(i64)&more,1,16,0,0);cl(fd);
    if(n!=16||tail||!rs_same(request,magic,8)||*(u32*)(request+12))r.status=-22;
-   else {r.mode=*(u32*)(request+8);if(r.mode>2)r.status=-22;}
+   else {r.mode=*(u32*)(request+8);if(r.mode>2||(VERTICAL_RECOVERY&&r.mode==1))r.status=-22;}
   }
  }
  if(!r.status) {

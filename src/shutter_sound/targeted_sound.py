@@ -19,18 +19,27 @@ MECHANICAL_TAIL=(2,10,11,12)
 KINDS=(1,2,3,10,11,12,13,14,15)
 READER_HELPER=0x275a29c
 READER_BRANCH=0x275a298
+SHARE_OPEN_HELPER=0x2759b78
 SHARE_HELPER=0x275a2b0
 SHARE_ALLOC_CALL=0x305f194
-SHARE_UPGRADE_OFFSETS={SHARE_HELPER,SHARE_HELPER+64,SHARE_ALLOC_CALL}
+SHARE_UPGRADE_OFFSETS={SHARE_OPEN_HELPER,SHARE_HELPER,SHARE_HELPER+64,SHARE_ALLOC_CALL}
 LEGACY_BRANCH=boot_sound.branch(READER_BRANCH,0x2759bc8)
 READER_UPGRADE_OFFSETS={READER_HELPER,READER_BRANCH}|SHARE_UPGRADE_OFFSETS
+# The missing-CSV fatal block is unreachable after MISSING branches to 0x2759bc8.
+# Right after SLICE_HELPER (0x2759b40..0x2759b78), 36 bytes host the share+open
+# tail: dmm_alloc_share (0x34d3628, IPC op 0x21 option=0) only bumps share_count
+# and leaves resp.addr/size zero, so calling dmm_open (0x34d35a8, IPC op 0x24)
+# populates cp_addr/size and balances open_count for 0x34d36e8 shutdown free.
+SHARE_OPEN_BEFORE=bytes.fromhex('e10314aae00316aac22a8052519a3c94e10313aae00315aa4e9a3c94c22a8052407d00f0')
+SHARE_OPEN_AFTER=bytes.fromhex('e00740a90c0800b9aae63594fe0b40f9e007c2a8291840b94900003585e63514c0035fd6')
 # The bounded reader now branches around this retired invalid-kind error block.
 # The original table publishes mechanical rows1/2 before electronic row3.
 # Row3 always allocates independently. Validated mechanical aliases share the
-# earlier mechanical file, retaining an original DMM reference per descriptor.
+# earlier mechanical file, retaining both DMM share and open references per descriptor.
 SHARE_BEFORE=bytes.fromhex('a2208052b40b01b0360b01b094223091143c3e94d65e2e91e10314aae00316aa103c3e94e10315aae00318aaa22080527a983c94e10314aae00316aa77983c94407d00d0e10315aa00202291a2208052d40fbc97407d00d0e10314aa00642291d00fbc9700d490522000a072d511bc9765403994')
 SHARE_PREVIOUS=bytes.fromhex('e007bea9fe0b00f974ac0494e90300aaea03162aab7307916a0200342cb10091ed030baa8e154038af154038df010f6b410100548effff352c2940b9ec007836cc00f837e00740a90c0800b9fe0b40f9ff830091c9e4351429c102914a050071e1fdff54e00740a9fe0b40f9ff830091b2e43514')
-SHARE_AFTER=bytes.fromhex('e007bea9fe0b00f9df0a0071e002005472ac0494e90300aaea03162aab7307914a0200342cb10091ed030baa8e154038af154038df010f6b210100548effff352c2940b9cc007836ac00f837fe0b40f9e007c2a80c0800b9c8e4351429c102914a05007101feff54fe0b40f9e007c2a8b2e43514')
+SHARE_V2=bytes.fromhex('e007bea9fe0b00f9df0a0071e002005472ac0494e90300aaea03162aab7307914a0200342cb10091ed030baa8e154038af154038df010f6b210100548effff352c2940b9cc007836ac00f837fe0b40f9e007c2a80c0800b9c8e4351429c102914a05007101feff54fe0b40f9e007c2a8b2e43514')
+SHARE_AFTER=bytes.fromhex('e007bea9fe0b00f9df0a0071e002005472ac0494e90300aaea03162aab7307914a0200342cb10091ed030baa8e154038af154038df010f6b210100548effff352c2940b9cc007836ac00f8371ffeff171f2003d51f2003d51f2003d529c102914a05007101feff54fe0b40f9e007c2a8b2e43514')
 EXTRA=(
     (0x275a290,bytes.fromhex('3f630071'),bytes.fromhex('9f0f0071')),
     # The old bounds-error block is unreachable after the sparse reader's
@@ -42,6 +51,9 @@ EXTRA=(
     (READER_BRANCH,bytes.fromhex('b50b01b0'),boot_sound.branch(READER_BRANCH,READER_HELPER)),
     (0x275a324,bytes.fromhex('00168052a2e34139207f209b6103008b626b203800b00091a27340b96003008b'),
      bytes.fromhex('9907005100168052207f209b6103008ba2e3413922000039a27340b920b00091')),
+    # Publish SHARE_OPEN_HELPER before SHARE_HELPER and SHARE_ALLOC_CALL so no
+    # partial upgrade can branch into unpatched fatal-block instructions.
+    (SHARE_OPEN_HELPER,SHARE_OPEN_BEFORE,SHARE_OPEN_AFTER),
     # Keep individual upgrade windows within the API's existing 64-byte buffer.
     *((SHARE_HELPER+at,SHARE_BEFORE[at:at+64],SHARE_AFTER[at:at+64])
       for at in range(0,len(SHARE_BEFORE),64)),
@@ -58,7 +70,7 @@ def descriptor_index(kind):
 def allowed(at,old,new):
     if at in (SHARE_HELPER,SHARE_HELPER+64):
         offset=at-SHARE_HELPER
-        return old,new,SHARE_PREVIOUS[offset:offset+len(new)]
+        return old,new,SHARE_PREVIOUS[offset:offset+len(new)],SHARE_V2[offset:offset+len(new)]
     return (old,new,LEGACY_BRANCH) if at==READER_BRANCH else (old,new)
 
 
@@ -116,7 +128,7 @@ def decode(csv):
             raise ValueError('Custom sound row dimensions differ')
         if offset+size>51200:raise ValueError('Custom sound row exceeds audio bounds')
         rows[kind]=dict(name=match[2].decode(),size=size,offset=offset)
-    if not rows or encode(rows)!=csv:raise ValueError('Unrecognized custom sound configuration; preserve diagnostics')
+    if encode(rows)!=csv:raise ValueError('Unrecognized custom sound configuration; preserve diagnostics')
     if (1 in rows)!=(2 in rows):raise ValueError('Incomplete mechanical sound pair')
     if 1 in rows and (rows[2]['name']!=rows[1]['name'] or rows[2]['size']!=64 or
                       rows[2]['offset']!=rows[1]['size'] or rows[1]['offset']):
@@ -209,11 +221,12 @@ def install_connected(camera,root,state,payload,selection,backup_copy,zig=None):
     runtime=boot_trial.probe(camera,root,state,dict(probe=str(probe),wbi=str(wbi)))
     reserved={Path(row['filename']).name for row in runtime['entries'] if row.get('kind') in KINDS
               if row.get('filename','').startswith(ROOT) and Path(row['filename']).name in FILES}
-    # Card builds include the sparse loader before the first custom clip exists.
-    # Only that pristine state may initialize a missing CSV: neither RAM nor
-    # persistent owned files may contain a previous custom sound to preserve.
-    initial=installed and csv_source is None and sparse(ap) and not reserved
-    if initial:
+    # Card builds include the sparse loader before the first custom clip exists,
+    # and `a7c2-api sound both reset` clears custom.txt to encode({}).
+    # Only those explicit empty states may initialize without prior rows.
+    empty_reset=csv_source==encode({})
+    initial=installed and sparse(ap) and not reserved and (empty_reset or csv_source is None)
+    if initial and not empty_reset:
         initial=all(camera.read(ROOT+name,True) is None for name in FILES)
     audio,csv,filename,rows=configuration(old_csv,payload,selection,installed=installed,
         reserved_names=reserved,initialize_missing=initial)

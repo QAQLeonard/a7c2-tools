@@ -165,6 +165,15 @@ class InstallGuide(W.QWidget):
         self.trust_restore_button.setEnabled(idle)
         self.config_button.setEnabled(idle)
         self.config_summary.setText('本次配置：'+('FL2／FL3、'if v.config_fl23.isChecked()else'')+('竖屏显示、'if v.config_vertical.isChecked()else'')+'关闭语音指南。')
+        if self.steps.layout() is not None:self.steps.layout().invalidate()
+        self.steps.updateGeometry()
+        if self.layout() is not None:self.layout().invalidate()
+        self.updateGeometry()
+        page=v.page_widgets.get('install')
+        if page is not None and page.widget() is not None:
+            body=page.widget()
+            if body.layout() is not None:body.layout().invalidate()
+            body.updateGeometry()
 
     def finished(self,status,success):
         if self.pending is None or status.get('action')!=self.pending:return

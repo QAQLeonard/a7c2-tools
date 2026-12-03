@@ -60,19 +60,27 @@ def isAxfs(file):
 
 def readAxfs(file):
  header = AxfsHeader.unpack(file)
- if header.magic != axfsHeaderMagic or header.signature != axfsHeaderSignature:
-  raise Exception('Wrong magic')
+ if header is None or header.magic != axfsHeaderMagic or header.signature != axfsHeaderSignature:
+  raise ValueError('Wrong magic')
 
  regions = {}
  tables = {}
  for i, k in enumerate(axfsRegions):
   region = AxfsRegionDesc.unpack(file, parse64be(header.regions[i*8:(i+1)*8]))
+  if region is None:
+   raise ValueError('Truncated AXFS region descriptor')
   regions[k] = FilePart(file, region.offset, region.size)
   if i >= 4:
    regionData = regions[k].read()
-   tables[k] = [sum([ord(regionData[j*region.maxIndex+i:j*region.maxIndex+i+1]) << (8*j) for j in range(region.tableByteDepth)]) for i in range(region.maxIndex)]
+   if len(regionData) < region.tableByteDepth * region.maxIndex:
+    raise ValueError('Truncated AXFS table region')
+   tables[k] = [sum([regionData[j*region.maxIndex+idx] << (8*j) for j in range(region.tableByteDepth)]) for idx in range(region.maxIndex)]
 
- def readInode(id, path=''):
+ def readInode(id, path='', visited=frozenset()):
+  if id in visited:
+   raise ValueError('AXFS directory cycle detected')
+  if id < 0 or id >= len(tables['fileSize']):
+   raise ValueError('AXFS inode index out of range')
   size = tables['fileSize'][id]
   nameOffset = tables['nameOffset'][id]
   mode = tables['modes'][tables['modeIndex'][id]]
@@ -81,11 +89,16 @@ def readAxfs(file):
   numEntries = tables['numEntries'][id]
   arrayIndex = tables['arrayIndex'][id]
 
-  name = b''
+  name = bytearray()
   regions['strings'].seek(nameOffset)
   while b'\0' not in name:
-   name += regions['strings'].read(1024)
-  name = name.partition(b'\0')[0].decode('ascii')
+   chunk = regions['strings'].read(1024)
+   if not chunk:
+    raise ValueError('Unterminated AXFS filename')
+   name.extend(chunk)
+   if len(name) > 65536:
+    raise ValueError('AXFS filename exceeds limit')
+  name = bytes(name).partition(b'\0')[0].decode('ascii')
 
   path += name if id != 0 else ''
   isDir = S_ISDIR(mode)
@@ -100,13 +113,19 @@ def readAxfs(file):
      contents = regions['xip'].read(4096)
     elif nodeType == 1:
      cnodeIndex = tables['cnodeIndex'][nodeIndex]
-     regions['compressed'].seek(tables['cblockOffset'][cnodeIndex])
-     contents = zlib.decompress(regions['compressed'].read(tables['cblockOffset'][cnodeIndex+1] - tables['cblockOffset'][cnodeIndex]))
+     startOff = tables['cblockOffset'][cnodeIndex]
+     endOff = tables['cblockOffset'][cnodeIndex+1]
+     if endOff < startOff:
+      raise ValueError('Invalid AXFS compressed block range')
+     regions['compressed'].seek(startOff)
+     contents = zlib.decompress(regions['compressed'].read(endOff - startOff))
     elif nodeType == 2:
      regions['byteAligned'].seek(tables['banodeOffset'][nodeIndex])
+     if size < read:
+      raise ValueError('AXFS chunk read overflow')
      contents = regions['byteAligned'].read(size - read)
     else:
-     raise Exception('Unknown type')
+     raise ValueError('Unknown type')
     yield contents
     read += len(contents)
 
@@ -121,8 +140,9 @@ def readAxfs(file):
   )
 
   if isDir:
+   seen = visited | {id}
    for i in range(numEntries):
-    for f in readInode(arrayIndex + i, path + '/'):
+    for f in readInode(arrayIndex + i, path + '/', seen):
      yield f
 
  for f in readInode(0):

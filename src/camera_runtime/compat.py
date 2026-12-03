@@ -57,12 +57,22 @@ def plan(ap,cp,version=core.VERSION,*,transitions=True):
             result[at:at+len(new)]=new;changed=True
             for offset in range(0,len(new),4096):spans.append((at+offset,min(4096,len(new)-offset)))
         if chip==1:
-            from looktool import photoio,photobuild
+            from looktool import photoio,photobuild,photofull,fixedbank,fixedbankcode,fixedregion
             if photoio.present(source):
                 refreshed=photoio.refresh_gamma_table(bytes(result))
                 if refreshed!=result:
                     result=bytearray(refreshed);changed=True
                     spans.append((photobuild.TABLE_FILE,50*28))
+            elif photofull.present(source):
+                refreshed=photofull.refresh_gamma_table(bytes(result))
+                if refreshed!=result:
+                    result=bytearray(refreshed);changed=True
+                    spans.append((photobuild.TABLE_FILE,50*28))
+            elif fixedbankcode.present(source):
+                refreshed=fixedbank.refresh_native(bytes(result))
+                if refreshed!=result:
+                    result=bytearray(refreshed);changed=True
+                    spans.append((fixedregion.SOURCE_DATA_START+fixedbank.GAMMA_OFFSET,1400))
         after[name]=bytes(result);regions[name]=spans
     identity={'kind':'lut' if lut else 'version-2.01','mask':mask,'provenance_checked':False,'firmware_version':version,'version_source':'user-camera-version-screen'}
     if not changed:return identity,True,before,None,None

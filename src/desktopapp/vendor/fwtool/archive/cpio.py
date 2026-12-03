@@ -29,20 +29,29 @@ def _roundUp(n, i):
 
 def readCpio(file):
  """Unpacks a cpio archive and returns the contained files"""
+ file.seek(0, 2)
+ fileEnd = file.tell()
  offset = 0
  while True:
   header = CpioHeader.unpack(file, offset)
-  if header.magic != cpioHeaderMagic:
-   raise Exception('Wrong magic')
+  if header is None or header.magic != cpioHeaderMagic:
+   raise ValueError('Wrong magic')
   header = CpioHeader.tuple._make(int(i, 16) for i in header)
 
+  if header.nameSize <= 0 or offset + CpioHeader.size + header.nameSize > fileEnd:
+   raise ValueError('Truncated cpio entry name')
   file.seek(offset + CpioHeader.size)
-  name = file.read(header.nameSize).rstrip(b'\0').decode('ascii')
+  rawName = file.read(header.nameSize)
+  if len(rawName) != header.nameSize:
+   raise ValueError('Truncated cpio entry name')
+  name = rawName.rstrip(b'\0').decode('ascii')
 
   if name == 'TRAILER!!!':
    break
 
   dataStart = _roundUp(offset + CpioHeader.size + header.nameSize, 4)
+  if dataStart + header.size > fileEnd:
+   raise ValueError('Truncated cpio entry payload')
   offset = _roundUp(dataStart + header.size, 4)
 
   yield UnixFile(
