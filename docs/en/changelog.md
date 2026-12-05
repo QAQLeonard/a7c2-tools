@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — install-guide layout fix
+
+- In the install guide's firmware step, turning on custom looks (自选外观) or a custom sound no longer makes the pre-flash notice and the build button overlap the features card or the navigation buttons. The guide now re-fits its borrowed page section when it changes height or the window width changes, and the Generate firmware page keeps its own layout. Covered by `dev/desktop/test_install_guide_layout.py`. Layout only: no camera behavior changed and there is no physical test.
+
 ## 3.11
 
 Fixed a known custom-look bug.
