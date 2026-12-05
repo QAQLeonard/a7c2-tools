@@ -1,5 +1,14 @@
 # 开发说明
 
+## 界面语言（i18n）
+
+`src/desktopapp/i18n.py` 用一个字典（`STRINGS[key][language]`）保存全部已翻译的界面文字。它是普通 Python 文件：不需要 `.ts`／`.qm` 编译，审阅时直接看差异；现有打包配置已收集整个 `src/desktopapp`，无需改动。简体中文（`zh-CN`）是默认语言，也是缺失文字时的回退。
+
+- 启动顺序：`A7C2_LANGUAGE`，然后是 `desktop.json` 中保存的 `language`，最后是 `locale.getlocale()`（仅以 `en` 开头时使用英文）。
+- `i18n.bind(widget, key_or_literal, setter='setText', **values)` 设置文字并在切换语言时重新应用。直接传入中文字面量只设置一次，未迁移的调用点照常工作。与状态有关的文字在 `Window.language_changed` 中刷新。
+- 日志、工作进程／状态信息、异常、事务记录和硬件标识一律不翻译；标识以 `{占位符}` 传入。只有界面模块可以导入 `i18n`，测试会检查。
+- 迁移页面时，把字面量换成键，补齐 `zh-CN` 与 `en`，并将页面加入 `window.TRANSLATED_PAGES`，测试随即要求该页无中文残留且无截断。现有界面测试在 `dev/desktop/conftest.py` 中固定 `A7C2_LANGUAGE=zh-CN`。
+
 ## 3.11 custom-look migration (2026-11-24)
 
 固定外观迁移在覆盖旧适配器代码前恢复原厂 Gamma 记录读取及两处调用；旧式 native_photo 和完整记录来源都读取固定区内预先生成的曲线。发布回归覆盖不选外观、空白六槽、默认六款、旧式自选、混合类型和单槽，并交叉原厂、电子、机械及双选音效，检查原厂 Gamma 指令和实际记录指针。离线与包内测试不代表实机冷启动验收。

@@ -2,11 +2,12 @@
 import json
 from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets as W
+from . import i18n
 from .theme import COLORS, EDITOR as STYLE
 
 
 def label(text, *, muted=False):
-    result=W.QLabel(text)
+    result=i18n.bind(W.QLabel(),text)
     result.setProperty('muted',muted)
     return result
 
@@ -30,36 +31,47 @@ class Operation(W.QFrame):
         self.file_path=''
         box=W.QVBoxLayout(self);box.setContentsMargins(17,15,17,15);box.setSpacing(12)
         top=W.QHBoxLayout();box.addLayout(top)
-        top.addWidget(label('目标槽位',muted=True))
+        top.addWidget(label('editor.slot',muted=True))
         self.slot=Choice()
-        for number in range(1,7):self.slot.addItem('自订 '+str(number),number)
-        self.slot.setCurrentIndex(slot-1);self.slot.setFixedWidth(115)
+        for number in range(1,7):
+            self.slot.addItem('',number)
+            i18n.bind(self.slot,'editor.slot_item',lambda combo,text,index=number-1:combo.setItemText(index,text),slot=number)
+        self.slot.setCurrentIndex(slot-1);self.fit(self.slot,115)
         top.addWidget(self.slot);top.addSpacing(18)
-        top.addWidget(label('本次操作',muted=True))
-        self.action=Choice();self.action.addItems(['恢复 ST 默认','写入 A7Look'])
-        self.action.setFixedWidth(160);top.addWidget(self.action);top.addStretch()
-        remove=W.QPushButton('移除这项');remove.setProperty('quiet',True)
-        remove.setToolTip('仅移除此操作项，该槽保持原样')
+        top.addWidget(label('editor.action',muted=True))
+        self.action=Choice()
+        for index,key in enumerate(('editor.restore','editor.write')):
+            self.action.addItem('')
+            i18n.bind(self.action,key,lambda combo,text,index=index:combo.setItemText(index,text))
+        self.fit(self.action,160);top.addWidget(self.action);top.addStretch()
+        remove=i18n.bind(W.QPushButton(),'editor.remove');remove.setProperty('quiet',True)
+        i18n.bind(remove,'editor.remove_tip','setToolTip')
         remove.clicked.connect(lambda:self.remove_requested.emit(self));top.addWidget(remove)
         self.details=W.QStackedWidget();self.details.setObjectName('operationStack');box.addWidget(self.details)
         restore=W.QWidget();restore.setObjectName('operationDetails');restore_box=W.QHBoxLayout(restore);restore_box.setContentsMargins(0,0,0,0)
-        note=label('此槽恢复为 ST 默认；不会找回导入前的旧配方。',muted=True)
+        note=label('editor.restore_note',muted=True)
         restore_box.addWidget(note);restore_box.addStretch();self.details.addWidget(restore)
         write=W.QWidget();write.setObjectName('operationDetails');grid=W.QGridLayout(write);grid.setContentsMargins(0,0,0,0);grid.setHorizontalSpacing(12);grid.setVerticalSpacing(6)
-        grid.addWidget(label('A7Look 文件',muted=True),0,0)
-        grid.addWidget(label('机内显示名称',muted=True),0,2)
-        self.file=W.QLineEdit();self.file.setReadOnly(True);self.file.setPlaceholderText('请选择 .a7look 文件')
-        self.browse=W.QPushButton('选择文件…');self.browse.clicked.connect(self.choose_file)
-        self.name=W.QLineEdit();self.name.setPlaceholderText('留空沿用文件内名称')
+        grid.addWidget(label('editor.file',muted=True),0,0)
+        grid.addWidget(label('editor.name',muted=True),0,2)
+        self.file=W.QLineEdit();self.file.setReadOnly(True);i18n.bind(self.file,'editor.file_placeholder','setPlaceholderText')
+        self.browse=i18n.bind(W.QPushButton(),'editor.browse');self.browse.clicked.connect(self.choose_file)
+        self.name=W.QLineEdit();i18n.bind(self.name,'editor.name_placeholder','setPlaceholderText')
         grid.addWidget(self.file,1,0);grid.addWidget(self.browse,1,1);grid.addWidget(self.name,1,2)
-        self.icon_button=W.QPushButton('菜单图标…');self.icon_button.setEnabled(False);self.icon_button.clicked.connect(self.edit_icon)
-        self.icon_status=label('可选，随 A7Look 保存',muted=True)
+        self.icon_button=i18n.bind(W.QPushButton(),'editor.icon');self.icon_button.setEnabled(False);self.icon_button.clicked.connect(self.edit_icon)
+        self.icon_status=label('editor.icon_optional',muted=True)
         grid.addWidget(self.icon_button,2,1);grid.addWidget(self.icon_status,2,0,1,1)
         grid.setColumnStretch(0,3);grid.setColumnStretch(2,2);self.details.addWidget(write)
         self.action.currentIndexChanged.connect(self.update_mode)
         self.slot.currentIndexChanged.connect(self.changed)
         self.name.textChanged.connect(self.changed)
         self.update_mode()
+
+    @staticmethod
+    def fit(combo,width):
+        """Keep the original width as a floor but grow to fit longer translations."""
+        combo.setMinimumWidth(width);combo.setSizeAdjustPolicy(W.QComboBox.AdjustToContents)
+        combo.setSizePolicy(W.QSizePolicy.Fixed,W.QSizePolicy.Fixed)
 
     def update_mode(self):
         self.details.setCurrentIndex(self.action.currentIndex())
@@ -69,7 +81,7 @@ class Operation(W.QFrame):
 
     def choose_file(self):
         from .profilelibrary import location
-        path=W.QFileDialog.getOpenFileName(self,'选择 A7Look 文件',self.file_path or str(location()),'A7Look (*.a7look)')[0]
+        path=W.QFileDialog.getOpenFileName(self,i18n.t('editor.choose_file'),self.file_path or str(location()),'A7Look (*.a7look)')[0]
         if path:self.set_file(path)
 
     def set_file(self,path):
@@ -78,14 +90,14 @@ class Operation(W.QFrame):
         try:
             document=json.loads(Path(path).read_text(encoding='utf-8-sig'))
             icon=document.get('menu_icon')if isinstance(document,dict)else None
-            self.icon_status.setText('已嵌入菜单图标 · 与外观一起写入' if icon else '未附带图标 · 沿用原生 ST 图标')
-        except (OSError,ValueError):self.icon_status.setText('请先选择有效的 A7Look')
+            i18n.bind(self.icon_status,'editor.icon_embedded' if icon else 'editor.icon_none')
+        except (OSError,ValueError):i18n.bind(self.icon_status,'editor.icon_invalid')
         self.changed.emit()
 
     def edit_icon(self):
         from .iconeditor import MenuIconDialog
         try:dialog=MenuIconDialog(self.file_path,self)
-        except (OSError,ValueError) as exc:W.QMessageBox.warning(self,'无法编辑图标',str(exc));return
+        except (OSError,ValueError) as exc:W.QMessageBox.warning(self,i18n.t('editor.icon_error'),str(exc));return
         if dialog.exec()==W.QDialog.Accepted and dialog.output:self.set_file(dialog.output)
 
     def value(self):
@@ -100,17 +112,16 @@ class LookEditor(W.QWidget):
     def __init__(self,*,write_only=False,for_firmware=False):
         super().__init__();self.rows=[];self._loading=False;self.write_only=write_only;self.for_firmware=for_firmware;self.setStyleSheet(STYLE)
         box=W.QVBoxLayout(self);box.setContentsMargins(0,0,0,0);box.setSpacing(12)
-        top=W.QHBoxLayout();self.add=W.QPushButton('+ 添加外观' if for_firmware else '+ 添加操作项')
+        top=W.QHBoxLayout();self.add=i18n.bind(W.QPushButton(),'editor.add_look' if for_firmware else 'editor.add')
         self.add.clicked.connect(lambda:self.add_row());top.addWidget(self.add)
-        top.addWidget(label('选择槽位和 A7Look 文件，最多六款。' if for_firmware else
-            '添加要更新的槽位，选择 A7Look 文件。' if write_only else '新增项默认“恢复 ST 默认”，可切换为写入。',muted=True));top.addStretch();box.addLayout(top)
+        top.addWidget(label('editor.intro_firmware' if for_firmware else
+            'editor.intro_write' if write_only else 'editor.intro',muted=True));top.addStretch();box.addLayout(top)
         self.row_box=W.QVBoxLayout();self.row_box.setSpacing(12);box.addLayout(self.row_box)
         self.empty=W.QFrame();self.empty.setProperty('card',True)
         empty_box=W.QVBoxLayout(self.empty);empty_box.setContentsMargins(20,25,20,25)
-        empty_title=label('尚未选择自选外观' if for_firmware else '尚未添加操作项');empty_title.setAlignment(QtCore.Qt.AlignCenter)
+        empty_title=label('editor.empty_firmware' if for_firmware else 'editor.empty');empty_title.setAlignment(QtCore.Qt.AlignCenter)
         empty_title.setStyleSheet('font-size:17px;font-weight:600;');empty_box.addWidget(empty_title)
-        note=label('点击“添加外观”选择文件；未选择的槽位使用原生 ST。' if for_firmware else
-            '点击“添加操作项”，选择目标槽位和操作。当前六个槽位均保持原样。',muted=True)
+        note=label('editor.empty_note_firmware' if for_firmware else 'editor.empty_note',muted=True)
         note.setWordWrap(True);note.setAlignment(QtCore.Qt.AlignCenter);empty_box.addWidget(note)
         self.row_box.addWidget(self.empty)
         summary=W.QFrame();summary.setProperty('card',True)
@@ -149,9 +160,9 @@ class LookEditor(W.QWidget):
 
     def errors(self):
         values=self.values();slots=[r['slot'] for r in values];errors=[]
-        if len(slots)!=len(set(slots)):errors.append('同一槽位只能添加一个操作。')
+        if len(slots)!=len(set(slots)):errors.append(i18n.t('editor.duplicate_slot'))
         missing=[str(r['slot']) for r in values if r['action']=='write' and not r['path']]
-        if missing:errors.append('请为自订 '+'、'.join(missing)+' 选择 A7Look 文件。')
+        if missing:errors.append(i18n.t('editor.missing_file',slots=i18n.t('guide.item_separator').join(missing)))
         return errors
 
     def update_summary(self):
@@ -159,12 +170,12 @@ class LookEditor(W.QWidget):
         self.empty.setVisible(not values);self.add.setEnabled(len(values)<6)
         for row in self.rows:
             for i in range(6):row.slot.model().item(i).setEnabled(i+1 not in used or i+1==row.slot.currentData())
-        self.summary.setText('已选择 %d 款外观'%writes if self.for_firmware else
-            '本次更改 %d 个槽位：%d 项写入 · %d 项恢复'%(len(values),writes,len(values)-writes))
-        kept=[str(n) for n in range(1,7) if n not in used]
-        self.preserved.setText(('使用原生 ST：' if self.for_firmware else '保持原样：')+
-            ('槽位 '+'、'.join(kept) if self.for_firmware and kept else
-             '自订 '+'、'.join(kept) if kept else '无（六个槽位均在本次清单中）'))
+        if self.for_firmware:i18n.bind(self.summary,'editor.summary_firmware',count=writes)
+        else:i18n.bind(self.summary,'editor.summary',count=len(values),writes=writes,restores=len(values)-writes)
+        kept=i18n.t('guide.item_separator').join(str(n) for n in range(1,7) if n not in used)
+        i18n.bind(self.preserved,lambda:i18n.t(('editor.native_slots' if self.for_firmware else 'editor.kept_slots') if kept else
+            ('editor.native_none' if self.for_firmware else 'editor.kept_none'),
+            slots=i18n.t('guide.item_separator').join(str(n) for n in range(1,7) if n not in used)))
         errors=self.errors()
-        self.validation.setText(' '.join(errors));self.validation.setVisible(bool(errors))
+        i18n.bind(self.validation,lambda:' '.join(self.errors()));self.validation.setVisible(bool(errors))
         if not self._loading:self.changed.emit()

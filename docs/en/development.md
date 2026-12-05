@@ -1,5 +1,14 @@
 # Development guide
 
+## Interface languages (i18n)
+
+`src/desktopapp/i18n.py` holds every translated interface string in one dict (`STRINGS[key][language]`). It is plain Python: no `.ts`/`.qm` compilation, reviewed as a diff, and bundled by the existing spec because all of `src/desktopapp` is collected. Simplified Chinese (`zh-CN`) is the default and the fallback for missing text.
+
+- Start-up order: `A7C2_LANGUAGE`, then the saved `language` in `desktop.json`, then `locale.getlocale()` (English only if it starts with `en`).
+- `i18n.bind(widget, key_or_literal, setter='setText', **values)` sets text and re-applies it on language change. A plain literal is set once, so unmigrated Chinese call sites keep working. State-dependent text is refreshed in `Window.language_changed`.
+- Never translate logs, worker/status messages, exceptions, transaction records or hardware identifiers. Pass identifiers as `{placeholders}`. Only GUI modules may import `i18n`; the test enforces this.
+- To migrate a page, replace its literals with keys, add `zh-CN` and `en` text, and add the page to `window.TRANSLATED_PAGES` so the test requires no Chinese and no clipping there. Existing GUI tests pin `A7C2_LANGUAGE=zh-CN` in `dev/desktop/conftest.py`.
+
 ## 3.11 custom-look migration (2026-11-24)
 
 Fixed-look migration restores the native Gamma record load and both native Gamma calls before replacing the retired adapter code. Both legacy native-photo and full-record sources use precomputed fixed-bank curves. Release regression covers no looks, neutral slots, defaults, legacy looks, mixed types and a single selected slot crossed with factory, electronic, mechanical and both audio selections; original Gamma instructions and native record pointers are checked. These local and packaged tests do not establish physical cold-boot acceptance.

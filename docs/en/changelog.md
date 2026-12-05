@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — optional English interface
+
+- Add an opt-in interface translation layer (`src/desktopapp/i18n.py`). Simplified Chinese stays the default and fallback; English is chosen when the system locale starts with `en`, and the sidebar language picker (saved in `desktop.json`) or `A7C2_LANGUAGE` overrides it. Switching applies immediately without restarting.
+- Translated so far: sidebar, footer, every page header, the install guide, and the Drivers/USB, Generate firmware, First Trust, Recovery and Advanced settings pages, plus every camera-write confirmation and the driver, pre-flash and cold-reload dialogs. The startup risk notice is translated too; its English follows the maintainer's `docs/en/notices.md` wording, opens the English full text, and the Chinese text remains authoritative. The notice has its own language picker, so a Chinese reader on an English-locale system can switch before agreeing; switching clears the agreement and saves the choice. The Looks and Shutter sound pages, the look editor, the menu-icon editor, the A7Look + DCP conversion dialog, the LUT format guide and the sound pop-ups are translated too. To fit the 960 px minimum width in both languages (Chinese already overflowed there), the Looks tool buttons use two columns, the sound clip row wraps when narrow, and the look editor's slot/action menus grow to fit their text. The Windows-only Zadig guide still shows Chinese.
+- Fix an existing install-guide layout bug (in both languages): turning on "Choose looks" or a custom sound inside the guide's firmware step no longer makes the pre-flash notice and build button overlap the features card. `dev/desktop/test_install_guide_layout.py` covers it. The Chinese interface text is unchanged; the log keeps `reloadguide`/`connectionguide` wording, and a test keeps the Chinese dialog text identical to it.
+- Logs, job status lines, exception messages and hardware identifiers stay untranslated. `dev/desktop/test_i18n.py` checks that the tables are complete, placeholders match, and switching updates widgets without clipping or overflow. No camera behavior changed and there is no physical test.
+
 ## 3.11
 
 Fixed a known custom-look bug.
