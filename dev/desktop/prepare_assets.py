@@ -37,12 +37,17 @@ FITTING_INPUTS = (
     'src/looks/assets/cube-dcp-base.dcp',
     'calibration/a7c2-2.01.virtual.npz',
 )
+BUILD_INPUTS = FITTING_INPUTS + (
+    'desktop-assets/ssh/dropbear',
+    'desktop-assets/ssh/password.hash',
+    'desktop-assets/ssh/dropbear-LICENSE.txt',
+)
 
 
-def fitting_values(archive):
-    """Only the existing numerical/reference inputs; never code or programs."""
+def build_values(archive):
+    """Collect fitting references and camera SSH distribution assets."""
     result={}
-    for relative in FITTING_INPUTS:
+    for relative in BUILD_INPUTS:
         matches=[name for name in archive.namelist()if name==relative or name.endswith('/'+relative)]
         if len(matches)>1:raise ValueError('Multiple build inputs: '+relative)
         if matches:result[relative]=archive.read(matches[0])
@@ -70,7 +75,7 @@ def native_values(archive):
 
 
 def import_presets(archive, root=ROOT):
-    """Import existing native/default packs and data; never executable inputs."""
+    """Import native/default packs, fitting references and SSH assets."""
     target=Path(root)/'desktop-assets/presets/default-six-v1'
     with zipfile.ZipFile(archive) as source:
         values=native_values(source)
@@ -85,13 +90,13 @@ def import_presets(archive, root=ROOT):
                            if prefix+name in source.namelist()})
             library=archive_values(source)
         else:library={}
-        numerical=fitting_values(source)
+        build_inputs=build_values(source)
     target.mkdir(parents=True,exist_ok=True)
     for name,value in values.items():(target/name).write_bytes(value)
     library_root=Path(root)/'desktop-assets/profile-library-v1'
     for name,value in library.items():
         path=library_root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(value)
-    for name,value in numerical.items():
+    for name,value in build_inputs.items():
         path=Path(root)/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(value)
     return target
 
@@ -111,7 +116,7 @@ def export_presets(destination, root=ROOT):
     with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED) as output:
         for name,value in values.items():output.writestr('default-six-v1/'+name,value)
         for name,path in library.items():output.write(path,'profile-library-v1/'+name)
-        for name in FITTING_INPUTS:
+        for name in BUILD_INPUTS:
             path=Path(root)/name
             if path.is_file():output.write(path,name)
     return destination

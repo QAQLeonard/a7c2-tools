@@ -81,13 +81,13 @@ def test_existing_build_asset_download_supports_both_project_repositories(reposi
     assert assets.fetch(f'https://api.github.com/repos/QAQLeonard/{repository}/releases/assets/123')==b'fixture asset bytes'
 
 
-def test_native_six_asset_roundtrip_carries_existing_fitting_inputs_only(tmp_path):
+def test_native_six_asset_roundtrip_carries_declared_build_inputs(tmp_path):
     from looktool import lookfile
     before=tmp_path/'native-source';folder=before/'desktop-assets/presets/default-six-v1'
     folder.mkdir(parents=True)
     for slot in range(1,7):
         shutil.copyfile(ROOT/f'desktop-assets/presets/default-six-v1/MenuIcons/slot{slot}.a7look',folder/f'slot{slot}.a7look')
-    for name in assets.FITTING_INPUTS:
+    for name in assets.BUILD_INPUTS:
         path=before/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(('existing '+name).encode())
     archive=assets.export_presets(tmp_path/'native-presets.zip',before)
     with zipfile.ZipFile(archive,'a')as stream:
@@ -99,7 +99,7 @@ def test_native_six_asset_roundtrip_carries_existing_fitting_inputs_only(tmp_pat
         new=lookfile.read(target/f'slot{slot}.a7look')
         assert new=={key:value for key,value in old.items()if key not in ('raw_profile','raw_profile_status')}
     assert json.loads((target/'catalog.json').read_text())['schema']=='a7c2-install-looks/1'
-    for name in assets.FITTING_INPUTS:assert (after/name).read_bytes()==(before/name).read_bytes()
+    for name in assets.BUILD_INPUTS:assert (after/name).read_bytes()==(before/name).read_bytes()
     assert not list(after.rglob('*.exe'))and not list(after.rglob('*.py'))
     build.check_build_inputs(after)
     (after/assets.FITTING_INPUTS[0]).unlink()
