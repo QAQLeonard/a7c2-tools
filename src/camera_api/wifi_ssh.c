@@ -1,4 +1,4 @@
-/* Wi-Fi events start/stop SSH. Blocking netlink poll; no polling/timers. */
+/* Wi-Fi events start and stop SSH. Block on netlink except during retries. */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -77,8 +77,8 @@ static int open_wake_pipe(void) {
     }
     return 0;
 }
-static void wifi_address_ex(char *out,size_t size,unsigned *ifindex) {
-    struct ifaddrs *all=NULL;out[0]=0;if(ifindex)*ifindex=0;if(getifaddrs(&all))return;
+static int wifi_address_ex(char *out,size_t size,unsigned *ifindex) {
+    struct ifaddrs *all=NULL;out[0]=0;if(ifindex)*ifindex=0;if(getifaddrs(&all))return -1;
     for(struct ifaddrs *a=all;a;a=a->ifa_next) {
         if(!a->ifa_name||!a->ifa_addr||a->ifa_addr->sa_family!=AF_INET)continue;
         if((a->ifa_flags&IFF_LOOPBACK)||!(a->ifa_flags&IFF_UP)||!(a->ifa_flags&IFF_RUNNING))continue;
@@ -93,6 +93,7 @@ static void wifi_address_ex(char *out,size_t size,unsigned *ifindex) {
         }
     }
     freeifaddrs(all);
+    return 0;
 }
 #ifdef WIFI_SSH_TEST
 static void wifi_address(char *out,size_t size) {wifi_address_ex(out,size,NULL);}
@@ -249,18 +250,7 @@ static int stop_service(pid_t *child) {
     kill(-pid,SIGKILL);kill(pid,SIGKILL);
     return wait_child_bounded(child,STOP_KILL_STEPS);
 }
-#ifndef WIFI_SSH_TEST
-int main(void) {
-    if(!bootmode_allows_path(BOOTMODE_PATH))return 0;
-    detach_daemon();
-    int lock=open(STATE_ROOT "/a7c2-wifi-ssh.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(lock<0||flock(lock,LOCK_EX|LOCK_NB)){if(lock>=0)close(lock);return 1;}
-    if(open_wake_pipe()){close(lock);return 2;}
-    int fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC,NETLINK_ROUTE);
-    struct sockaddr_nl address={.nl_family=AF_NETLINK,.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_IFADDR};
-    if(fd<0||bind(fd,(struct sockaddr*)&address,sizeof(address))){
-        if(fd>=0)close(fd);close(wake_pipe[0]);close(wake_pipe[1]);close(lock);return 2;
-    }
+static int supervise_listener(int fd,int lock) {
     struct sigaction stop_act={.sa_handler=stop_signal};sigemptyset(&stop_act.sa_mask);
     sigaction(SIGTERM,&stop_act,NULL);sigaction(SIGINT,&stop_act,NULL);sigaction(SIGHUP,&stop_act,NULL);
     struct sigaction chld_act={.sa_handler=child_signal,.sa_flags=SA_NOCLDSTOP};sigemptyset(&chld_act.sa_mask);
@@ -281,8 +271,10 @@ int main(void) {
         if(needs_refresh) {
             needs_refresh=0;
             char ready[INET_ADDRSTRLEN];unsigned ready_ifindex=0;
-            wifi_address_ex(ready,sizeof(ready),&ready_ifindex);
-            if(strcmp(ready,active)&&stop_service(&child)) {
+            if(wifi_address_ex(ready,sizeof(ready),&ready_ifindex)) {
+                /* Keep the listener and its last known address on a failed scan. */
+                if(!retry_at)retry_at=retry_listener(now,&retry_delay);
+            } else if(strcmp(ready,active)&&stop_service(&child)) {
                 snprintf(active,sizeof(active),"%s",ready);
                 active_ifindex=active[0]?ready_ifindex:0;
                 retry_at=0;retry_delay=RETRY_INITIAL_MS;
@@ -346,6 +338,21 @@ int main(void) {
     }
     int stopped=stop_service(&child);
     if(stopped)cleanup_session_dir();
+    return stopped;
+}
+#ifndef WIFI_SSH_TEST
+int main(void) {
+    if(!bootmode_allows_path(BOOTMODE_PATH))return 0;
+    detach_daemon();
+    int lock=open(STATE_ROOT "/a7c2-wifi-ssh.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(lock<0||flock(lock,LOCK_EX|LOCK_NB)){if(lock>=0)close(lock);return 1;}
+    if(open_wake_pipe()){close(lock);return 2;}
+    int fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC,NETLINK_ROUTE);
+    struct sockaddr_nl address={.nl_family=AF_NETLINK,.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_IFADDR};
+    if(fd<0||bind(fd,(struct sockaddr*)&address,sizeof(address))){
+        if(fd>=0)close(fd);close(wake_pipe[0]);close(wake_pipe[1]);close(lock);return 2;
+    }
+    int stopped=supervise_listener(fd,lock);
     close(fd);close(wake_pipe[0]);close(wake_pipe[1]);close(lock);return stopped?0:1;
 }
 #endif

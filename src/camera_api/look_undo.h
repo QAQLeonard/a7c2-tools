@@ -4,7 +4,8 @@
 struct undo_row { int fd; off_t at, size; size_t count; unsigned char *before; unsigned file_id; int owns_fd, extended, attempted; };
 static struct undo_row undo_rows[UNDO_LIMIT];
 static unsigned undo_count;
-static int undo_fd=-1,undo_created,undo_active,undo_rolled_back;
+static int undo_fd=-1,undo_created,undo_active,undo_rolled_back,undo_commit_attempted;
+static off_t undo_end;
 static char undo_path[640];
 static const char *icon_names[]={"image_00_32_IPSX.uxc","image_01_32_IPSX.uxc",
                                "image_00_23_IPSX.uxc","image_01_23_IPSX.uxc"};
@@ -106,7 +107,16 @@ static int undo_begin(int whole_files) {
         close(undo_fd);undo_fd=-1;unlink(undo_path);undo_path[0]=0;return bad("undo-create");
     }
     if(sync_setting_dir("undo-directory","undo-sync"))return -1;
-    undo_active=1;return 0;
+    undo_end=8;undo_active=1;return 0;
+}
+
+/* Only complete records advance the journal's logical end. */
+static int undo_write_record(uint64_t header[4],unsigned char *before,size_t count) {
+    const size_t header_size=4*sizeof(header[0]);
+    if(transfer(undo_fd,header,header_size,undo_end,1)||
+       (count&&transfer(undo_fd,before,count,undo_end+(off_t)header_size,1)))return bad("undo-write");
+    undo_end+=(off_t)(header_size+count);
+    return 0;
 }
 
 /* Append one before-image without flushing. Callers flush with undo_sync()
@@ -114,9 +124,9 @@ static int undo_begin(int whole_files) {
 static int undo_append(int fd,off_t at,size_t count) {
     if(!undo_active)return 0;
     if(undo_count>=UNDO_LIMIT||at<0||count>1024*1024)return bad("undo-bound");
-    int id=undo_id(fd);struct stat file,journal;
+    int id=undo_id(fd);struct stat file;
     if(id<0)return -1;
-    if(fstat(fd,&file)||!S_ISREG(file.st_mode)||fstat(undo_fd,&journal))return bad("undo-stat");
+    if(fstat(fd,&file)||!S_ISREG(file.st_mode))return bad("undo-stat");
     size_t keep=at<file.st_size?(size_t)(file.st_size-at):0;
     if(keep>count)keep=count;
     unsigned char *old=malloc(keep?keep:1);
@@ -132,9 +142,8 @@ static int undo_append(int fd,off_t at,size_t count) {
         owns_fd=1;
     }
     uint64_t header[4]={(uint64_t)id,(uint64_t)at,(uint64_t)file.st_size,(uint64_t)keep};
-    if(transfer(undo_fd,header,sizeof header,journal.st_size,1)||
-       (keep&&transfer(undo_fd,old,keep,journal.st_size+sizeof header,1))){
-        if(owns_fd)close(copy);free(old);return bad("undo-write");
+    if(undo_write_record(header,old,keep)){
+        if(owns_fd)close(copy);free(old);return -1;
     }
     undo_rows[undo_count++]=(struct undo_row){copy,at,file.st_size,keep,old,(unsigned)id,owns_fd,count>keep,0};
 #ifdef CAMERA_API_TEST
@@ -195,15 +204,14 @@ static int replace_unpublished(int fd,const struct edit *rows,unsigned count) {
 static int undo_snapshot_file(unsigned id) {
     if(!undo_active||undo_count>=UNDO_LIMIT)return bad("undo-bound");
     char p[640];if(undo_file_path(id,p,sizeof p))return -1;
-    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat file,journal;off_t size=-1;
+    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat file;off_t size=-1;
     if(fd>=0){if(fstat(fd,&file)||!S_ISREG(file.st_mode)||file.st_size<0||file.st_size>51200){close(fd);return bad("undo-stat");}size=file.st_size;}
     else if(errno!=ENOENT)return bad("undo-open");
     size_t count=size<0?0:(size_t)size;unsigned char *before=malloc(count?count:1);
     if(!before){if(fd>=0)close(fd);return bad("undo-memory");}
     int failed=count&&transfer(fd,before,count,0,0);if(fd>=0)close(fd);
     uint64_t header[4]={id,UINT64_MAX,size<0?UINT64_MAX:(uint64_t)size,count};
-    if(failed||fstat(undo_fd,&journal)||transfer(undo_fd,header,sizeof header,journal.st_size,1)||
-        (count&&transfer(undo_fd,before,count,journal.st_size+sizeof header,1))||fsync(undo_fd)){free(before);return bad("undo-write");}
+    if(failed||undo_write_record(header,before,count)||undo_sync()){free(before);return bad("undo-write");}
     undo_rows[undo_count++]=(struct undo_row){-1,-1,size,count,before,id,0,0,0};
 #ifdef CAMERA_API_TEST
     const char *fail=getenv("A7C2_API_FAIL_WRITE");
@@ -236,12 +244,23 @@ done:if(fd>=0)close(fd);if(result&&!renamed)unlink(temporary);return result;
 
 static int undo_mark(const char *marker) {
     struct stat s;
-    if(undo_fd<0||fstat(undo_fd,&s)||transfer(undo_fd,(void*)marker,8,s.st_size,1)||fsync(undo_fd))
+    if(undo_fd<0||fstat(undo_fd,&s)||s.st_size<undo_end)return bad("undo-finish");
+    /* A short record can leave bytes past the end of the terminal marker. */
+    if(s.st_size>undo_end+8&&ftruncate(undo_fd,undo_end))return bad("undo-finish");
+    if(transfer(undo_fd,(void*)marker,8,undo_end,1)||fsync(undo_fd))
         return bad("undo-finish");
     return 0;
 }
 
+static int undo_commit(void) {
+    undo_commit_attempted=1;
+    return undo_mark("COMMIT01");
+}
+
 static int undo_abort(void) {
+    /* A failed commit sync may already have persisted COMMIT01. Invalidate it
+       durably before changing any committed target bytes during rollback. */
+    if(undo_commit_attempted&&undo_mark("RBFAIL01"))return bad("rollback-incomplete");
     int failed=0;
     /* A later row can disarm a pointer to an earlier row's data. Finish
        restoring and verifying it before truncating or re-publishing data. */

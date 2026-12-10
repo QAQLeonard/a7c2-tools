@@ -109,6 +109,19 @@ def test_usbapi_collect_cleans_up_on_valid_response(tmp_path):
     assert 'a7c2.api.stdout' in conn.camera.link.deleted
 
 
+@pytest.mark.parametrize('final_exists', [False, True])
+def test_usbapi_preserves_a_staged_receipt(tmp_path, final_exists):
+    staged = 'a7c2.api.result.new'
+    files = {staged: b'\x00' * 8}
+    if final_exists:
+        files.update({'a7c2.api.result': bytes(8), 'a7c2.api.stdout': b'{"state":"idle"}'})
+    conn = _connection(tmp_path, files)
+    with pytest.raises(RuntimeError, match='保留现场'):
+        conn.execute_api('/usr/bin/a7c2-api sound both off')
+    assert conn.camera.link.files == files
+    assert conn.camera.link.deleted == []
+
+
 def test_usb_task_retains_the_recovered_reply_next_to_its_own_response(tmp_path, monkeypatch):
     import json
     from desktopapp import cameraapi
@@ -1987,6 +2000,7 @@ def test_command_protect_transaction_detaches_pgrp_and_undo_deduplicates_fds(tmp
         '#include <unistd.h>\n'
         '#ifdef __APPLE__\n'
         '#include <sys/param.h>\n'
+        '#define st_mtim st_mtimespec\n'
         'static ssize_t test_readlink(const char *p, char *buf, size_t sz) {\n'
         '    if (!strncmp(p, "/proc/self/fd/", 14)) {\n'
         '        int qfd = atoi(p + 14);\n'
@@ -2269,7 +2283,8 @@ def test_pass7_cross_namespace_foreign_protection_and_preload_guard(tmp_path):
         return cam
 
     # 1. Both requestcleanup.supersede_temporary and replacement.prepare_current preserve a7c2.api.* and a7c2.trust.* untouched.
-    for foreign in ('a7c2.api.request', 'a7c2.api.result', 'a7c2.trust.staged.so', 'a7c2.trust.result'):
+    for foreign in ('a7c2.api.request', 'a7c2.api.result', 'a7c2.api.result.new',
+                    'a7c2.trust.staged.so', 'a7c2.trust.result'):
         files = {'/tmp/jiritsu/' + foreign: b'active-foreign', '/tmp/jiritsu/lut-names-staged.so': b'old'}
         cam = fake_cam(dict(files))
         with pytest.raises(ValueError, match=foreign):

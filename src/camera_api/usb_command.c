@@ -30,9 +30,16 @@ static void sync_dir(const char *path){
     if(fd>=0){sc(82,fd,0,0,0,0,0);cl(fd);}
 }
 static void finish(i64 status){
-    /* Linux AArch64: O_CLOEXEC=0x80000, O_NOFOLLOW=0x8000, O_WRONLY|O_CREAT|O_TRUNC=0x241. */
-    i64 fd=op(USB_API_DIR "a7c2.api.result",0x88241);
-    if(fd>=0){write_all(fd,&status,8);sc(82,fd,0,0,0,0,0);cl(fd);sync_dir(USB_API_DIR);}
+    const char *staged=USB_API_DIR "a7c2.api.result.new";
+    const char *result=USB_API_DIR "a7c2.api.result";
+    /* Linux AArch64: O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC. */
+    i64 fd=op(staged,0x880c1);
+    if(fd<0)return;
+    int failed=write_all(fd,&status,8)||sc(82,fd,0,0,0,0,0);
+    i64 closed=sc(57,fd,0,0,0,0,0);
+    /* The desktop polls the final name. Keep an interrupted stage for review. */
+    if(failed||closed||sc(38,-100,(i64)staged,-100,(i64)result,0,0))return;
+    sync_dir(USB_API_DIR);
 }
 static int equal(const u8 *a,const char *b){u32 i=0;while(b[i]&&a[i]==(u8)b[i])i++;return !b[i]&&!a[i];}
 __attribute__((visibility("default"))) void USB_API_ENTRY(void){

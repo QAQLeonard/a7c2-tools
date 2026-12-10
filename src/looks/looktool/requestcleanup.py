@@ -5,7 +5,7 @@ from pathlib import Path
 
 PROTECTED_FOREIGN = (
     'a7c2.api.request', 'a7c2.api.stdin', 'a7c2.api.stdout', 'a7c2.api.stderr',
-    'a7c2.api.result', 'a7c2.api.staged.so',
+    'a7c2.api.result', 'a7c2.api.result.new', 'a7c2.api.staged.so',
     'a7c2.trust.staged.so', 'a7c2.trust.result', 'a7c2.trust.chunk',
 )
 

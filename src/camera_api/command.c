@@ -513,13 +513,13 @@ operation_done:
     const char *operation=argv[1];
 #if API_FIXED_BANK
     if(is_look){
-        if(!result&&undo_active&&undo_mark("COMMIT01"))result=-1;
+        if(!result&&undo_active&&undo_commit())result=-1;
         if(!result){fixed_commit_started=1;if(save_state("pending_reload",operation,NULL))result=-1;else fixed_task_done=1;}
     }else
 #endif
     {
         if(!result&&save_state("pending_reload",operation,NULL))result=-1;
-        if(!result&&undo_active&&undo_mark("COMMIT01"))result=-1;
+        if(!result&&undo_active&&undo_commit())result=-1;
     }
     if(result){
 #if API_FIXED_BANK

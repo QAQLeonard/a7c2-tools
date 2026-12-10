@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The on-camera installer restores attempted windows in reverse order after a failed write, including a partially written window. It verifies the full original state after rollback.
+
+- The camera's Wi-Fi SSH daemon keeps the current listener when interface enumeration fails and retries with bounded backoff. A successful query that confirms address loss still stops the listener.
+
+- Fix the on-camera look and shutter-sound recovery journal after short writes or a failed commit sync. Rollback records a single final status after the last complete record. If the previous commit marker cannot be cleared and synced, the camera keeps the transaction lock and stops before restoring target files.
+
+- The USB camera API now writes and syncs its exit receipt before publishing the filename the desktop polls. An interrupted receipt stays staged for review.
+
 - White Balance presets (issue #101): voice cleanup no longer hides Incandescent and the four Fluor. presets. Builds up to 3.11 changed five White Balance option rows (0x7d0..0x7d4) that had been taken for screen-reader menu controls; Sony's own label IDs identify them as White Balance presets. The voice patch now leaves them unchanged and restores their original flags on bodies that carry the 3.11 change (rebuild the local firmware, run voice-disable or factory recovery). Deleting voice audio requires only the four loaded speech-code guards, and the completion message no longer claims greyed controls. Offline and Zig-native tests only; the restored menu has not been checked on a camera.
 
 - Desktop startup (issue #94): a stale or malformed saved look job (for example a job status with `result: null`, a non-object record, missing slot lists or non-text paths/names) no longer stops the main window from opening. The look page shows the old record as unfinished or unreadable and never retries it automatically. A malformed journal is not treated as proof that writing never began. An unreadable `desktop.json` is renamed `desktop.invalid-*.json` and kept. If the window still cannot be built, a dialog shows the reason and the path of `startup-error.log` instead of exiting silently. Verifying an older completed job also keeps newly prepared operations. Offline GUI tests only; no camera access.

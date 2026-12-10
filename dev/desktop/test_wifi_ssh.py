@@ -346,6 +346,123 @@ def test_listener_restart_backoff_is_bounded(wifi_harness):
     assert done.returncode == 0, done.stderr
 
 
+@pytest.fixture(scope='module')
+def wifi_refresh_harness(tmp_path_factory):
+    cc = shutil.which('cc')
+    if os.name != 'posix' or not cc:
+        pytest.skip('A POSIX host C compiler is required')
+    work = tmp_path_factory.mktemp('wifi-refresh-harness')
+    source = work / 'harness.c'
+    source.write_text(r'''
+#define WIFI_SSH_TEST 1
+#define getifaddrs fake_getifaddrs
+#define freeifaddrs fake_freeifaddrs
+#define if_nametoindex fake_if_nametoindex
+#define clock_gettime fake_clock_gettime
+#define poll fake_poll
+#define fork fake_fork
+#define setpgid fake_setpgid
+#define waitid fake_waitid
+#define waitpid fake_waitpid
+#define kill fake_kill
+#include "wifi_ssh.c"
+#include <assert.h>
+
+enum {BOOT_FAILURE, ACTIVE_FAILURE, ADDRESS_LOST};
+static int scenario, queries, polls, started, stopped;
+static int64_t time_ms = 10000;
+static struct sockaddr_in wifi_addr;
+static struct ifaddrs wifi;
+
+int fake_getifaddrs(struct ifaddrs **result) {
+    int sample = queries++;
+    *result = NULL;
+    if ((scenario == BOOT_FAILURE && sample == 0) || (scenario == ACTIVE_FAILURE && sample == 1)) {
+        errno = EIO;
+        return -1;
+    }
+    if (scenario != ADDRESS_LOST || sample != 1) *result = &wifi;
+    return 0;
+}
+void fake_freeifaddrs(struct ifaddrs *entry) { (void)entry; }
+unsigned fake_if_nametoindex(const char *name) { assert(!strcmp(name, "wlan0")); return 5; }
+int fake_clock_gettime(clockid_t clock, struct timespec *ts) {
+    assert(clock == CLOCK_MONOTONIC);
+    ts->tv_sec = time_ms / 1000;
+    ts->tv_nsec = time_ms % 1000 * 1000000;
+    return 0;
+}
+pid_t fake_fork(void) { started++; return 500; }
+int fake_setpgid(pid_t pid, pid_t group) { assert(pid == 500 && group == pid); return 0; }
+int fake_waitid(idtype_t type, id_t pid, siginfo_t *info, int opts) {
+    assert(type == P_PID && pid == 500 && opts == (WEXITED | WNOHANG | WNOWAIT));
+    info->si_pid = stopped ? 500 : 0;
+    return 0;
+}
+pid_t fake_waitpid(pid_t pid, int *status, int opts) {
+    (void)status;
+    assert(pid == 500 && stopped && opts == WNOHANG);
+    return pid;
+}
+int fake_kill(pid_t pid, int sig) {
+    assert(pid == -500);
+    if (sig == SIGTERM) stopped++;
+    return 0;
+}
+int fake_poll(struct pollfd *fds, nfds_t count, int timeout) {
+    assert(count == 2);  /* The synthetic child acknowledges stop immediately. */
+    int step = polls++;
+    if (scenario != BOOT_FAILURE && step == 0) {
+        assert(timeout == -1 && started == 1 && stopped == 0);
+        fds[0].revents = POLLIN;
+        return 1;
+    }
+    if ((scenario == BOOT_FAILURE && step == 0) || (scenario == ACTIVE_FAILURE && step == 1)) {
+        assert(timeout == RETRY_INITIAL_MS && stopped == 0);
+        assert(started == (scenario == ACTIVE_FAILURE));
+        time_ms += timeout;
+        return 0;
+    }
+    assert(timeout == -1 && started == 1 && stopped == (scenario == ADDRESS_LOST));
+    raise(SIGTERM);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    scenario = argv[1][0] == 'b' ? BOOT_FAILURE : argv[1][0] == 'a' ? ACTIVE_FAILURE : ADDRESS_LOST;
+    wifi_addr.sin_family = AF_INET;
+    assert(inet_pton(AF_INET, "192.0.2.8", &wifi_addr.sin_addr) == 1);
+    wifi.ifa_addr = (struct sockaddr *)&wifi_addr;
+    wifi.ifa_name = "wlan0";
+    wifi.ifa_flags = IFF_UP | IFF_RUNNING;
+    int link[2];
+    assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, link) == 0);
+    assert(open_wake_pipe() == 0);
+    if (scenario != BOOT_FAILURE) {
+        struct nlmsghdr address_event = {sizeof(address_event), RTM_NEWADDR, 0, 0, 0};
+        assert(write(link[1], &address_event, sizeof(address_event)) == sizeof(address_event));
+    }
+    assert(supervise_listener(link[0], -1));
+    assert(queries == (scenario == ACTIVE_FAILURE ? 3 : 2));
+    assert(stopped == 1);
+    return 0;
+}
+''', encoding='ascii')
+    binary = work / 'wifi-refresh-harness'
+    done = subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Wno-unused-function', '-Werror',
+                           f'-DSTATE_ROOT="{work}"', '-I', str(ROOT / 'src/camera_api'),
+                           str(source), '-o', str(binary)], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return binary
+
+
+@pytest.mark.parametrize('case', ['boot-query-failure', 'active-query-failure', 'confirmed-address-loss'])
+def test_wifi_address_refresh_distinguishes_query_failure_from_disconnection(wifi_refresh_harness, case):
+    result = subprocess.run([str(wifi_refresh_harness), case], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+
+
 def test_netlink_filter_suppresses_chatter_and_catches_real_transitions(tmp_path):
     cc = shutil.which('cc')
     if os.name != 'posix' or not cc:

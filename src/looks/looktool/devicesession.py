@@ -149,7 +149,7 @@ def clear_stale_probe(camera,record):
     others=(TEMP_NAMES|TEMPS|{'a7c2-preview-staged.so','shutter.staged.so','shutter.probe.result',
                               'shutter.custom.lease','a7c2.api.request','a7c2.api.stdin',
                               'a7c2.api.stdout','a7c2.api.stderr','a7c2.api.result',
-                              'a7c2.api.staged.so'})-{probe}
+                              'a7c2.api.result.new','a7c2.api.staged.so'})-{probe}
     if any(camera.link.read('/tmp/jiritsu/'+n,True) is not None for n in sorted(others)):return
     if camera.read('/etc/ld.so.preload',True):return
     record('stale_probe_result_removed',bytes=len(raw),sha256=firmware.sha(raw),contents_hex=raw[:4096].hex())

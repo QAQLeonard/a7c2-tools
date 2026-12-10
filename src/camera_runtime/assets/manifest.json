@@ -6,7 +6,7 @@
   "files": {
     "colors.json": "4b40c7b5c8a5d47ef3df0002086b7c8e1d4aaff33bc80a51ae279387573e7eed",
     "fx2_fl23_donor.json": "3025ead729c9e4d73ff71a2b95a4448b4d7cce627451bcdab84f3e57c4d72768",
-    "installer.so": "164a5f8c55af4698b7b30d1aaef722b2b101ff7b4f3c6e376a73ec37066316b7",
+    "installer.so": "b69feae07293ee0a417a26e7bddbbe153a379d13c78a4605415ad80e4769c393",
     "patches.json": "92931b700112c5b906dc255f79be9943df1d0f7d28ea9b366e6f74f00cb16a9d",
     "probe.so": "89bef5622fee1e355a873951049016f3e41207e291828ea8aea7ad39554f2949",
     "r5_fl23_reference.json": "1553c8d42c89a43c13e9618faab04aaa3a9c068f5b841efa6c0ab76ed61f303f",

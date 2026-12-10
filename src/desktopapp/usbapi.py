@@ -9,7 +9,7 @@ import uuid
 from .paths import ROOT,write_json
 
 NAMES=('a7c2.api.request','a7c2.api.stdin','a7c2.api.stdout','a7c2.api.stderr',
-       'a7c2.api.result','a7c2.api.staged.so','libJit.so','a7c2.probe.result')
+       'a7c2.api.result','a7c2.api.result.new','a7c2.api.staged.so','libJit.so','a7c2.probe.result')
 
 
 def _other_temp_names():
@@ -47,6 +47,8 @@ class Connection:
 
     def _collect(self,raw,*,recovered=False):
         if len(raw)!=8:raise RuntimeError('USB API 结果尚未完整保存；不会重发。')
+        if self._read('a7c2.api.result.new',True) is not None:
+            raise RuntimeError('相机仍有未发布的 USB API 回执；保留现场，不重复写入。')
         code=struct.unpack('<q',raw)[0]
         output=self._read('a7c2.api.stdout',True)
         stderr_raw=self._read('a7c2.api.stderr',True)

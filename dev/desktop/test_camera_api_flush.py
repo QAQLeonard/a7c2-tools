@@ -51,6 +51,7 @@ static ssize_t a7c2_test_readlink(const char *p, char *buf, size_t sz) {
 #endif
 #define mount(s, t, fs, f, d) ((void)(s), (void)(t), (void)(fs), (void)(f), (void)(d), 0)
 static unsigned long a7c2_fsyncs;
+static int journal_sync_fd = -1;
 static void a7c2_report(void) { fprintf(stderr, "FSYNCS %lu\n", a7c2_fsyncs); }
 static void a7c2_trace(char kind, int fd, long long at, size_t size) {
     struct stat st;
@@ -63,6 +64,11 @@ static int a7c2_fsync(int fd) {
     struct stat st;
     if (!a7c2_fsyncs++) atexit(a7c2_report);
     a7c2_trace('F', fd, 0, 0);
+    if (fd == journal_sync_fd) {
+        journal_sync_fd = -1;
+        errno = EIO;
+        return -1;
+    }
     if (fail && fstat(fd, &st) == 0 && S_ISDIR(st.st_mode)) {
         ++directory_syncs;
         if (directory_syncs == 2 || (directory_syncs > 2 && !strcmp(fail, "persist"))) {
@@ -74,8 +80,29 @@ static int a7c2_fsync(int fd) {
 }
 static ssize_t a7c2_pwrite(int fd, const void *data, size_t size, off_t at) {
     static int matching_writes;
+    static int short_write_fd = -1;
     const char *fail_at = getenv("A7C2_FAIL_SECOND_WRITE_AT");
+    const char *journal_failure = getenv("A7C2_FAIL_JOURNAL");
     a7c2_trace('W', fd, (long long)at, size);
+    if (fd == short_write_fd) {
+        short_write_fd = -1;
+        errno = EIO;
+        return -1;
+    }
+    if (journal_failure && size == 8 && !memcmp(data, "COMMIT01", 8)) {
+        if (!strcmp(journal_failure, "commit-sync") || !strcmp(journal_failure, "rollback-sync"))
+            journal_sync_fd = fd;
+        if (!strcmp(journal_failure, "commit-write")) {
+            short_write_fd = fd;
+            return pwrite(fd, data, 4, at);
+        }
+    }
+    if (journal_failure && !strcmp(journal_failure, "rollback-sync") &&
+        size == 8 && !memcmp(data, "RBFAIL01", 8)) journal_sync_fd = fd;
+    if (journal_failure && !strcmp(journal_failure, "record-write") && at == 8 && size == 32) {
+        short_write_fd = fd;
+        return pwrite(fd, data, 16, at);
+    }
     if (fail_at && at == strtoll(fail_at, NULL, 10) && ++matching_writes == 2) {
         errno = EIO;
         return -1;
@@ -249,6 +276,65 @@ def test_sound_switch_keeps_ordered_rows_with_one_journal_flush(flush_api, tmp_p
     assert cp[24:29] == b'\x01' * 5 and cp[32:36] == b'\x01' * 4
     assert cp[40:42] == b'\xaa\xbb' and cp[44:46] == b'\xcc\xdd'
     assert flushes == 12, flushes  # previously 15: four rows each flushed the journal
+
+
+@pytest.mark.parametrize('failure', ['commit-sync', 'commit-write', 'record-write'])
+def test_journal_has_one_terminal_marker_after_write_failure(flush_api, tmp_path, failure):
+    camera, run, _, _ = flush_api
+    cam = camera(tmp_path / 'cam')
+    before = digests(cam)
+    code, body, _ = run(cam, ['sound', 'mechanical', 'on'], A7C2_FAIL_JOURNAL=failure, A7C2_TRACE='1')
+    assert code == 1
+    error = 'undo-write' if failure == 'record-write' else 'undo-finish'
+    assert body == dict(state='failed', error=error, rollback_complete=True)
+    assert digests(cam) == before
+    assert not (cam / 'tmp_wbshd/a7c2-resource-update.lock').exists()
+
+    expected = b'A7IUNDO1'
+    if failure != 'record-write':
+        for offset, old in [(24, b'\x09' * 5), (32, b'\x08' * 4), (40, b'\x11\x22'), (44, b'\x33\x44')]:
+            expected += struct.pack('<4Q', 0, offset, CP_SIZE, len(old)) + old
+    journal, = (cam / 'setting').glob('a7c2-api.undo.*')
+    assert journal.read_bytes() == expected + b'ROLLBK01'
+    if failure != 'record-write':
+        inode = journal.stat().st_ino
+        marker_writes = [i for i, row in enumerate(run.trace) if row == ('W', inode, len(expected), 8)]
+        assert len(marker_writes) == 3  # commit attempt, invalidation, completed rollback
+        invalidation = marker_writes[1]
+        assert run.trace[invalidation + 1] == ('F', inode, 0, 0)
+        cp_inode = (cam / 'cp/cpapp-b.bin').stat().st_ino
+        cp_writes = [i for i, (op, ino, _, _) in enumerate(run.trace) if op == 'W' and ino == cp_inode]
+        assert len(cp_writes) == 8 and cp_writes[3] < invalidation < cp_writes[4]
+
+
+def test_failed_commit_marker_invalidation_stops_rollback(flush_api, tmp_path):
+    camera, run, _, _ = flush_api
+    cam = camera(tmp_path / 'cam')
+    code, body, _ = run(cam, ['sound', 'mechanical', 'on'], A7C2_FAIL_JOURNAL='rollback-sync', A7C2_TRACE='1')
+    assert code == 1 and body == dict(state='failed', error='rollback-incomplete', rollback_complete=False)
+    cp = cam / 'cp/cpapp-b.bin'
+    assert len([row for row in run.trace if row[:2] == ('W', cp.stat().st_ino)]) == 4
+    assert (cam / 'tmp_wbshd/a7c2-resource-update.lock').is_dir()
+    assert (cam / 'setting/a7c2-api.task').read_text().startswith('failed ')
+
+
+def test_fixed_look_commit_sync_failure_restores_the_previous_root(flush_api, tmp_path):
+    camera, run, _, _ = flush_api
+    cam = camera(tmp_path / 'cam')
+    control = camera(tmp_path / 'control')
+    before = digests(cam)
+    args = ['look', '3', 'New']
+    data = bytes(1324)
+    code, body, _ = run(control, args, data)
+    assert code == 0
+    committed = (control / 'setting' / body['undo']).read_bytes()
+    assert committed.endswith(b'COMMIT01')
+
+    code, body, _ = run(cam, args, data, A7C2_FAIL_JOURNAL='commit-sync')
+    assert code == 1 and body == dict(state='failed', error='undo-finish', rollback_complete=True)
+    assert digests(cam) == before
+    journal, = (cam / 'setting').glob('a7c2-api.undo.*')
+    assert journal.read_bytes() == committed[:-8] + b'ROLLBK01'
 
 
 def test_title_batch_reuses_undo_descriptors(flush_api, tmp_path):
