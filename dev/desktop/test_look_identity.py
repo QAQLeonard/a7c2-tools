@@ -54,8 +54,15 @@ def test_file_roundtrip_normalizes_only_optional_identity(tmp_path):
     assert lookfile.read(path)==doc
 
 
+def native_record():
+    from test_photoformat import curve
+    record=bytearray(fixedbank.FIXED_RECORD+4)
+    record[912:912+14*576]=curve()*14
+    return bytes(record)
+
+
 def bank():
-    record=bytes(fixedbank.FIXED_RECORD+4)
+    record=native_record()
     entries=[(bytes([i])*1215,record,0) for i in range(6)]
     return fixedbank.build(bytes(1400),bytes(fixedbank.BASIS_BYTES),entries,63,
                            ids=['NC','CC','NN','AS','RP','RN'])
@@ -95,7 +102,7 @@ def test_native_refresh_preserves_ids_and_all_slot_records():
 
 def test_static_migration_attaches_ids_without_changing_records():
     from looktool import six
-    cp=bytearray(0x1140b80);record=bytes(fixedbank.FIXED_RECORD+4)
+    cp=bytearray(0x1140b80);record=native_record()
     size=1920+6*len(record)
     struct.pack_into('<4I',cp,0xa000,0x33465041,1,size,63)
     for i in range(6):

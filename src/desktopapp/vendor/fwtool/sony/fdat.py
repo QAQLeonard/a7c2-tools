@@ -349,8 +349,8 @@ def _calcCrc(file):
  return crc32(FilePart(file, 12, FdatHeader.size - 12))
 
 
-def readFdat(file, *, fileSize=None):
- """Read a decrypted FDAT. Header-only callers supply the measured stream size."""
+def readFdatHeader(file):
+ """Validate a decrypted FDAT header without reading image sections."""
  header = FdatHeader.unpack(file)
 
  if header is None:
@@ -369,6 +369,13 @@ def readFdat(file, *, fileSize=None):
 
  if header.luwFlag != luwFlagNormal:
   raise Exception('Unsupported LUW flag')
+
+ return header
+
+
+def readFdat(file, *, fileSize=None):
+ """Read a decrypted FDAT and validate its section extents."""
+ header = readFdatHeader(file)
 
  if fileSize is None:
   file.seek(0, io.SEEK_END)

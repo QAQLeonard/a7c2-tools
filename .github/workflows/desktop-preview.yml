@@ -59,7 +59,7 @@ jobs:
       - name: Focused desktop contracts
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -p no:faulthandler dev/desktop/test_packaging.py dev/desktop/test_source_layout.py dev/desktop/test_macos_host.py dev/desktop/test_macadmin.py dev/desktop/test_compiler_cache.py dev/desktop/test_look_identity.py dev/desktop/test_more_look_slots.py dev/desktop/test_advertised_look_slots.py dev/desktop/test_firmware_source_slots.py src/looks/tests/test_lookfile.py -q
+        run: python -m pytest -p no:faulthandler dev/desktop/test_packaging.py dev/desktop/test_source_layout.py dev/desktop/test_macos_host.py dev/desktop/test_macadmin.py dev/desktop/test_compiler_cache.py dev/desktop/test_look_identity.py dev/desktop/test_more_look_slots.py dev/desktop/test_advertised_look_slots.py dev/desktop/test_firmware_source_slots.py dev/desktop/test_firmware_input_bounds.py src/looks/tests/test_lookfile.py -q
       - name: SciPy Mach-O header contracts
         run: python -m pytest dev/desktop/test_macos_binary.py -q
       - name: Startup consent and native resources (no USB)

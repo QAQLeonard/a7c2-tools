@@ -146,10 +146,11 @@ def source_header(source):
             chunks,_=dat.readChunks(stream)
             _,plain=fdat.decryptFdat(dict(chunks)[dat.fdatChunkType])
         prefix=plain.read(fdat.FdatHeader.size)
-        header=fdat.readFdat(io.BytesIO(prefix))
-    if header.model!=MODEL or header.version!='2.01':
+        header=fdat.readFdatHeader(io.BytesIO(prefix))
+    version = '%x.%02x' % (header.versionMajor, header.versionMinor)
+    if header.model!=MODEL or version!='2.01':
         raise ValueError('请选择官方 A7C II（ILCE-7CM2）2.01 BODYDATA.DAT')
-    return dict(version=header.version,custom_slots=6)
+    return dict(version=version,custom_slots=6)
 
 
 def decode(source,destination,*,versions=('2.01',)):
