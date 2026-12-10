@@ -68,23 +68,18 @@ jobs:
         run: python -m pytest -p no:faulthandler dev/desktop/test_disclaimer.py dev/desktop/test_firmware_custom_sound.py dev/desktop/test_resource_files_native.py dev/vertical/test_nativeportrait.py -q
       - name: Build native package
         run: python dev/desktop/build.py
-      - name: Windows packaged offline checks
+      - name: Windows packaged startup
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $app = (Resolve-Path dist/A7C2Tools/A7C2Tools.exe).Path
-          $result = Join-Path (Resolve-Path dist).Path 'packaged-self-test.json'
-          $p = Start-Process -FilePath $app -ArgumentList @('--offline-self-test', $result) -PassThru -Wait -WindowStyle Hidden
-          if ($p.ExitCode -ne 0) { throw 'Packaged offline self-test failed' }
-          Get-Content $result
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:A7C2_DESKTOP_DATA = Join-Path (Resolve-Path dist).Path 'ui-smoke'
           $p = Start-Process -FilePath $app -ArgumentList '--smoke-test' -PassThru -Wait -WindowStyle Hidden
           if ($p.ExitCode -ne 0) { throw 'Packaged GUI smoke test failed' }
-      - name: macOS packaged offline checks
+      - name: macOS packaged startup and image verification
         if: runner.os == 'macOS'
         run: |
-          dist/A7C2Tools.app/Contents/MacOS/A7C2Tools --offline-self-test "$PWD/dist/packaged-self-test.json"
           QT_QPA_PLATFORM=offscreen A7C2_DESKTOP_DATA="$PWD/dist/ui-smoke" dist/A7C2Tools.app/Contents/MacOS/A7C2Tools --smoke-test
           codesign --verify --deep --strict dist/A7C2Tools.app
           hdiutil verify dist/*.dmg

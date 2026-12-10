@@ -1,0 +1,67 @@
+name: Verify existing macOS 3.20 package
+on:
+  push:
+    branches: [build/macos-320-20261211]
+    paths: [.github/workflows/verify-macos-package.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48620299278
+          name: A7C2Tools-macOS-ARM64
+          path: ${{ runner.temp }}/native-artifact
+      - name: Verify the delivered DMG through normal application entry points
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import plistlib
+          import subprocess
+          import sys
+          temporary = Path(os.environ['RUNNER_TEMP'])
+          images = list((temporary / 'native-artifact').rglob('*.dmg'))
+          assert len(images) == 1
+          image = images[0]
+          subprocess.run(['hdiutil', 'verify', str(image)], check=True)
+          mount = temporary / 'verified-application'
+          mount.mkdir()
+          subprocess.run(['hdiutil', 'attach', '-readonly', '-nobrowse',
+                          '-mountpoint', str(mount), str(image)], check=True)
+          try:
+              app = mount / 'A7C2Tools.app'
+              binary = app / 'Contents/MacOS/A7C2Tools'
+              metadata = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+              assert metadata['CFBundleShortVersionString'] == '3.20'
+              subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
+              environment = dict(os.environ, QT_QPA_PLATFORM='offscreen',
+                                 A7C2_DESKTOP_DATA=str(temporary / 'normal-startup'))
+              subprocess.run([str(binary), '--smoke-test'], env=environment, check=True, timeout=90)
+              sys.path.insert(0, 'dev/desktop')
+              from startup_state_smoke import run as startup_states
+              from mac_authorization_smoke import run as authorization
+              report = dict(version='3.20', normal_startup=True,
+                            minimum_macos=metadata['LSMinimumSystemVersion'],
+                            existing_state_startup=startup_states([str(binary)]),
+                            privileged_worker=authorization(binary),
+                            dmg_verified=True, signature_verified=True, camera_io=False)
+              Path('macos-existing-package-verification.json').write_text(
+                  json.dumps(report, indent=2), encoding='utf-8')
+              print(json.dumps(report))
+          finally:
+              subprocess.run(['hdiutil', 'detach', str(mount)], check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-existing-package-verification
+          path: macos-existing-package-verification.json
