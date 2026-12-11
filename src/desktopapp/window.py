@@ -540,6 +540,7 @@ class Window(W.QMainWindow):
                     update_version=self.text('firmware_update_version'),
                     fl23=self.local_fl23.isChecked(),whitebalance=self.local_wb.isChecked(),
                     histogram_level=self.local_histlevel.isChecked(),
+                    third_party_lens=self.local_third_party_lens.isChecked(),
                     sound=self.local_sound.isChecked(),ssh=self.local_ssh.isChecked(),
                     custom_looks=self.local_looks.isChecked(),vertical=self.local_vertical.isChecked(),
                     custom_slots=self.firmware_slot_count(),
@@ -573,6 +574,8 @@ class Window(W.QMainWindow):
         self.local_sound=W.QCheckBox('加入快门音效与自定义声音支持');self.local_sound.setChecked(True)
         self.local_histlevel=W.QCheckBox('DISP 直方图页同时显示水平仪')
         self.local_histlevel.setToolTip('取景器与背屏的直方图页改用索尼内置的“直方图和水平仪”布局；尚待实机验证。')
+        self.local_third_party_lens=W.QCheckBox('副厂镜头 AF-C 异步对焦增强（实验性）')
+        self.local_third_party_lens.setToolTip('仅修改 10 字节解锁副厂镜头已声明的 AF-C 异步命令与行程/频率能力，保留真实镜头 ID 与原厂安全回退；尚待各副厂实镜验证。')
         self.local_looks=W.QCheckBox('应用自定义外观');self.local_looks.setChecked(True)
         self.local_vertical=W.QCheckBox('加入竖屏显示资源');self.local_vertical.setChecked(True)
         self.local_voice=W.QCheckBox('删除无障碍音频并禁用无障碍功能（必选，保留索引）')
@@ -644,7 +647,7 @@ class Window(W.QMainWindow):
         self.local_slot_count.currentIndexChanged.connect(lambda _index:self.refresh_firmware_source())
         self.local_look_choices.idToggled.connect(lambda _index,_checked:refresh_looks())
         refresh_looks()
-        for item in (self.local_voice,self.local_fl23,self.local_wb,self.local_histlevel,self.local_sound):layout.addWidget(item)
+        for item in (self.local_voice,self.local_fl23,self.local_wb,self.local_histlevel,self.local_third_party_lens,self.local_sound):layout.addWidget(item)
         sound_layout=layout
         self.local_sound_panel=W.QFrame();self.local_sound_panel.setProperty('subpanel',True)
         sounds=W.QVBoxLayout(self.local_sound_panel);sounds.setContentsMargins(16,12,16,14);sounds.setSpacing(10)
@@ -856,7 +859,8 @@ class Window(W.QMainWindow):
             W.QMessageBox.warning(self,'无法打开配对库','系统未能打开配对库文件夹。位置：\n'+str(folder))
 
     def look_pending_state(self):
-        prior=self.settings.get('look_direct_work')or self.settings.get('ssh_look_work')
+        ssh_work=self.settings.get('look_ssh_work')or self.settings.get('ssh_look_work')
+        prior=self.settings.get('look_direct_work')or ssh_work
         if not prior:return None
         if not isinstance(prior,str):return str(prior),dict(phase='UNREADABLE',error='保存的外观任务路径无效。')
         def read_record(path):
@@ -864,13 +868,13 @@ class Window(W.QMainWindow):
             if not isinstance(value,dict):raise ValueError('历史滤镜任务记录格式无效：'+str(path))
             return value
         try:
-            for candidate in dict.fromkeys((prior,self.settings.get('ssh_look_work'))):
-                if not candidate:continue
+            for candidate in dict.fromkeys((prior,ssh_work,self.settings.get('ssh_look_work'))):
+                if not candidate or not isinstance(candidate,str):continue
                 command=Path(candidate,'command.private.json')
                 if command.is_file():
                     state=read_record(command)
                     if state.get('phase')not in ('AWAITING_RELOAD','LOADED','COMPLETE','IDLE',
-                            'ROLLED_BACK','REJECTED','PARTIALLY_APPLIED'):
+                            'NOT_STARTED','ROLLED_BACK','REJECTED','PARTIALLY_APPLIED'):
                         return candidate,state
             job=self.settings.get('look_job_dir')
             if isinstance(job,str) and job and Path(job,'status.private.json').is_file():

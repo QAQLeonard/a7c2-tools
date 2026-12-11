@@ -2,6 +2,11 @@
 
 ## 3.20 release preparation (2026-12-11)
 
+- Fix local firmware staging variable shadowing when adding portrait image banks, and permit extended PP TAR member growth (`SONY_PP_DEFAULT_MEMBER_GROWTH`) during 12/18-slot candidate verification while preserving exact-size checks for non-growth overlays.
+- Fix camera API menu-icon slot validation (`look_icons.h`) to accept slots up to `LOOK_SLOT_COUNT` (1–18), guard `look_id` under `API_FIXED_BANK` for `-Wall -Wextra -Werror` builds, and clamp `wifi_ssh` poll retry timeouts against negative underflow.
+- Port native worker transaction fixes: report `portrait_frames.c` file `close()` failures before remounting/reporting success, retry interrupted/short `wbi.c` result writes, and roll back only attempted `installer.c` windows (with updated `wbi.so`/`installer.so` and manifests).
+- Fix desktop `look_pending_state()` to inspect `look_ssh_work` (with legacy fallback) and treat `NOT_STARTED` as resolved, wire expanded-slot/histlevel/lens controls into install-guide cache invalidation, restore `0600` RSA private-key creation in `identity.py`, clean up partial outputs/temps in `firmwarearchive.py`, `firmwaresign.py`, `backupstore.py`, and `save_json()`, handle empty/malformed macOS `ioreg` plists and Lightroom `Config.lua` gracefully, preserve uppercase `.XMP` sidecar casing, enrich USB API failure diagnostics, and add `--custom-slots` to `dev/firmware/build.py`.
+- Add experimental opt-in third-party E-mount lens AF-C async capability unlock (`looktool/thirdpartylens.py`, default off) modifying 10 guarded bytes in `cpapp-b.bin` (`z_mask[8..11]` + `cmd 0x3d` AF-C capability bytes) with exact factory-layout recovery coverage; offline disassembly and Thumb-2 emulation verified, physical per-lens acceptance pending.
 - Add a required user-entered photo ID to the look generator and include stable IDs in the six bundled looks and their catalog.
 - Refresh the six distribution presets from Michael's current C2 resource files, retaining their established names and IDs.
 - Add the reviewed optional histogram-plus-level layout with factory recovery coverage, disabled by default.

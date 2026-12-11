@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'src/looks'), str(ROOT / 'src/shutter_sound')]
 from desktopapp.worker import setup_runtime
 setup_runtime()
-from looktool import checkpointworker, device_layout, histlevel, photoio, photofull, photobuild, six, uploadpending,voicelock,whitebalance
+from looktool import checkpointworker, device_layout, histlevel, photoio, photofull, photobuild, six, thirdpartylens, uploadpending,voicelock,whitebalance
 from looktool.devicesession import modules
 
 
@@ -59,6 +59,8 @@ def main():
     import candidate
     regions['cpapp-b.bin'].extend((at, len(old)) for at, old, _ in candidate.WINDOWS)
     regions['cpapp-b.bin'].extend((at, len(old)) for at, old, _ in whitebalance.WINDOWS)
+    if thirdpartylens.active(programs['cpapp-b.bin']):raise ValueError('Original third-party lens AF-C region differs')
+    regions['cpapp-b.bin'].extend((at, len(old)) for at, old, _ in thirdpartylens.WINDOWS)
     regions['cpapp-b.bin'].extend((w['offset'], len(bytes.fromhex(w['before']))) for w in photoio.template()['hooks'])
     regions['cpapp-b.bin'].extend((w['offset'], len(bytes.fromhex(w['before']))) for w in photofull.template()['hooks'])
     for at, raw in uploadpending.factory_windows():

@@ -87,7 +87,6 @@ def _connection(tmp_path, files):
 
 @pytest.mark.parametrize('code,files,pattern', [
     (-19, {}, 'code=-19'),
-    (127 << 8, {'a7c2.api.stdout': b''}, 'exit=127'),
     (256, {'a7c2.api.stdout': b'', 'a7c2.api.stderr': b'exec error'}, 'exec error'),
     (0, {'a7c2.api.stdout': b'not-json', 'a7c2.api.stderr': b'truncated'}, 'truncated'),
 ])
@@ -97,6 +96,14 @@ def test_usbapi_collect_reports_diagnostics_and_preserves_state_on_failure(tmp_p
         conn._collect(struct.pack('<q', code))
     # Never delete camera state when an invocation outcome is incomplete/failed.
     assert conn.camera.link.deleted == []
+
+
+def test_usbapi_collect_reports_exit_for_unstarted_api(tmp_path):
+    raw = struct.pack('<q', 127 << 8)
+    conn = _connection(tmp_path, {'a7c2.api.result': raw, 'a7c2.api.stdout': b''})
+    with pytest.raises(usbapi.ApiNotStarted, match='exit=127'):
+        conn._collect(raw)
+    assert 'a7c2.api.result' in conn.camera.link.deleted
 
 
 def test_usbapi_collect_cleans_up_on_valid_response(tmp_path):
@@ -1697,32 +1704,41 @@ def test_edit_ext2_catches_silent_debugfs_errors_and_verifies_metadata(tmp_path)
     good_debugfs = tmp_path / 'fake_debugfs_ok.py'
     good_debugfs.write_text(
         f'#!{sys.executable}\n'
-        'import json, re, sys\n'
+        'import json, posixpath, sys\n'
         f'STATE = {str(state_file)!r}\n'
         'args = sys.argv[1:]\n'
-        'cmd = args[args.index("-R") + 1]\n'
+        'cmds = [args[args.index("-R") + 1]] if "-R" in args else [l.strip() for l in sys.stdin.read().splitlines() if l.strip() and l.strip() != "quit"]\n'
         'sys.stderr.write("debugfs 1.47.0 (5-Feb-2023)\\n")\n'
         'db = json.loads(open(STATE).read())\n'
-        'if cmd.startswith("stat "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    if p in db:\n'
-        '        e = db[p]\n'
-        '        print(f"Inode: 10   Type: {e[\'kind\']}    Mode:  {e[\'mode\']:04o}   Flags: 0x0")\n'
-        '        print(f"User:     {e[\'uid\']}   Group:     {e[\'gid\']}   Size: {e[\'size\']}")\n'
-        'elif cmd.startswith("mkdir "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    db[p] = {"kind": "directory", "mode": 0o700, "uid": 501, "gid": 20, "size": 1024}\n'
-        'elif cmd.startswith("write "):\n'
-        '    parts = cmd.split(\'"\')\n'
-        '    src_path, dst_path = parts[1], parts[3]\n'
-        '    db[dst_path] = {"kind": "regular", "mode": 0o600, "uid": 501, "gid": 20, "size": len(open(src_path, "rb").read())}\n'
-        'elif cmd.startswith("set_inode_field "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    tail = cmd.split(\'"\')[2].strip().split()\n'
-        '    field, val = tail[0], int(tail[1])\n'
-        '    if field == "mode": db[p]["mode"] = val & 0o7777\n'
-        '    elif field == "uid": db[p]["uid"] = val\n'
-        '    elif field == "gid": db[p]["gid"] = val\n'
+        'cwd = "/"\n'
+        'def full(p): return p if p.startswith("/") else posixpath.normpath(posixpath.join(cwd, p))\n'
+        'for cmd in cmds:\n'
+        '    if cmd.startswith("cd "):\n'
+        '        target = full(cmd.split(\'"\')[1])\n'
+        '        if target != "/" and target not in db:\n'
+        '            sys.stderr.write(f"cd: File not found by ext2_lookup {target}\\n")\n'
+        '            break\n'
+        '        cwd = target\n'
+        '    elif cmd.startswith("stat "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        if p in db:\n'
+        '            e = db[p]\n'
+        '            print(f"Inode: 10   Type: {e[\'kind\']}    Mode:  {e[\'mode\']:04o}   Flags: 0x0")\n'
+        '            print(f"User:     {e[\'uid\']}   Group:     {e[\'gid\']}   Size: {e[\'size\']}")\n'
+        '    elif cmd.startswith("mkdir "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        db[p] = {"kind": "directory", "mode": 0o700, "uid": 501, "gid": 20, "size": 1024}\n'
+        '    elif cmd.startswith("write "):\n'
+        '        parts = cmd.split(\'"\')\n'
+        '        src_path, dst_path = parts[1], full(parts[3])\n'
+        '        db[dst_path] = {"kind": "regular", "mode": 0o600, "uid": 501, "gid": 20, "size": len(open(src_path, "rb").read())}\n'
+        '    elif cmd.startswith("set_inode_field "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        tail = cmd.split(\'"\')[2].strip().split()\n'
+        '        field, val = tail[0], int(tail[1])\n'
+        '        if field == "mode": db[p]["mode"] = val & 0o7777\n'
+        '        elif field == "uid": db[p]["uid"] = val\n'
+        '        elif field == "gid": db[p]["gid"] = val\n'
         'open(STATE, "w").write(json.dumps(db))\n',
         encoding='utf-8',
     )
@@ -1881,35 +1897,44 @@ def test_edit_ext2_inplace_preserves_layout_for_same_size_regular_file_and_falls
     fake_debugfs = tmp_path / 'fake_debugfs_rec.py'
     fake_debugfs.write_text(
         f'#!{sys.executable}\n'
-        'import json, sys\n'
+        'import json, posixpath, sys\n'
         f'LOG = {str(log_file)!r}\n'
         f'STATE = {str(state_file)!r}\n'
         'args = sys.argv[1:]\n'
-        'cmd = args[args.index("-R") + 1]\n'
+        'cmds = [args[args.index("-R") + 1]] if "-R" in args else [l.strip() for l in sys.stdin.read().splitlines() if l.strip() and l.strip() != "quit"]\n'
         'calls = json.loads(open(LOG).read())\n'
-        'calls.append(cmd)\n'
-        'open(LOG, "w").write(json.dumps(calls))\n'
         'db = json.loads(open(STATE).read())\n'
-        'if cmd.startswith("stat "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    if p in db:\n'
-        '        e = db[p]\n'
-        '        print(f"Inode: 13   Type: {e[\'kind\']}    Mode:  {e[\'mode\']:04o}   Flags: 0x0")\n'
-        '        print(f"User:     {e[\'uid\']}   Group:     {e[\'gid\']}   Size: {e[\'size\']}")\n'
-        'elif cmd.startswith("rm "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    db.pop(p, None)\n'
-        'elif cmd.startswith("write "):\n'
-        '    parts = cmd.split(\'"\')\n'
-        '    src_path, dst_path = parts[1], parts[3]\n'
-        '    db[dst_path] = {"kind": "regular", "mode": 0o600, "uid": 501, "gid": 20, "size": len(open(src_path, "rb").read())}\n'
-        'elif cmd.startswith("set_inode_field "):\n'
-        '    p = cmd.split(\'"\')[1]\n'
-        '    tail = cmd.split(\'"\')[2].strip().split()\n'
-        '    field, val = tail[0], int(tail[1])\n'
-        '    if field == "mode": db[p]["mode"] = val & 0o7777\n'
-        '    elif field == "uid": db[p]["uid"] = val\n'
-        '    elif field == "gid": db[p]["gid"] = val\n'
+        'cwd = "/"\n'
+        'def full(p): return p if p.startswith("/") else posixpath.normpath(posixpath.join(cwd, p))\n'
+        'for cmd in cmds:\n'
+        '    if cmd.startswith("cd "):\n'
+        '        cwd = full(cmd.split(\'"\')[1])\n'
+        '        continue\n'
+        '    if cmd.startswith("stat "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        calls.append(f\'stat "{p}"\')\n'
+        '        if p in db:\n'
+        '            e = db[p]\n'
+        '            print(f"Inode: 13   Type: {e[\'kind\']}    Mode:  {e[\'mode\']:04o}   Flags: 0x0")\n'
+        '            print(f"User:     {e[\'uid\']}   Group:     {e[\'gid\']}   Size: {e[\'size\']}")\n'
+        '    elif cmd.startswith("rm "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        calls.append(f\'rm "{p}"\')\n'
+        '        db.pop(p, None)\n'
+        '    elif cmd.startswith("write "):\n'
+        '        parts = cmd.split(\'"\')\n'
+        '        src_path, dst_path = parts[1], full(parts[3])\n'
+        '        calls.append(f\'write "{src_path}" "{dst_path}"\')\n'
+        '        db[dst_path] = {"kind": "regular", "mode": 0o600, "uid": 501, "gid": 20, "size": len(open(src_path, "rb").read())}\n'
+        '    elif cmd.startswith("set_inode_field "):\n'
+        '        p = full(cmd.split(\'"\')[1])\n'
+        '        tail = cmd.split(\'"\')[2].strip().split()\n'
+        '        calls.append(f\'set_inode_field "{p}" {tail[0]} {tail[1]}\')\n'
+        '        field, val = tail[0], int(tail[1])\n'
+        '        if field == "mode": db[p]["mode"] = val & 0o7777\n'
+        '        elif field == "uid": db[p]["uid"] = val\n'
+        '        elif field == "gid": db[p]["gid"] = val\n'
+        'open(LOG, "w").write(json.dumps(calls))\n'
         'open(STATE, "w").write(json.dumps(db))\n',
         encoding='utf-8',
     )
@@ -2151,7 +2176,7 @@ def test_firmware_updater_and_space_and_cli_hardening(tmp_path):
     # The firmware CLI uses the same default version as the desktop builder.
     build_src = (ROOT / 'dev/firmware/build.py').read_text(encoding='utf-8')
     assert "default='3.01'" not in build_src and 'default=VERSION' in build_src
-    assert VERSION == '3.11'
+    assert VERSION == '3.20'
 
 
 def test_pass7_zero_endpoint_edit_gamma_rejected_in_python_and_c(tmp_path):
@@ -2973,7 +2998,7 @@ def test_pass10_sound_v2_to_v3_upgrade_and_factory_layout_completeness(tmp_path)
 
     for at, old, _ in boot_sound.expected_windows() + list(targeted_sound.EXTRA):
         assert covered(ap_rows, at, len(old)), f'Missing AP sound window {hex(at)}'
-    for at, old, _ in voicelock.WINDOWS + voicelock.MENU_WINDOWS:
+    for at, old, _ in voicelock.WINDOWS + voicelock.WB_PRESET_WINDOWS:
         assert covered(ap_rows, at, len(old)), f'Missing AP voicelock window {hex(at)}'
     for portrait, _, delta, _ in portraitlayout.PAIRS:
         assert covered(ap_rows, portrait + delta, 4), f'Missing AP portraitlayout window {hex(portrait + delta)}'
@@ -3135,8 +3160,12 @@ static const unsigned char sound_mechanical[] = {{0,0}};
             for args, payload in ((command, b''), ([str(binary), 'look', '1', 'Test'], bytes(1324))):
                 denied = subprocess.run(args, input=payload, env=dict(env, A7C2_TEST_PGID_DENIED='1'),
                                         capture_output=True, timeout=5)
-                assert (denied.returncode, denied.stdout.strip()) == (
-                    1, b'{"state":"failed","error":"transaction-process-group"}')
+                assert denied.returncode == 1
+                assert json.loads(denied.stdout.decode('utf-8')) == {
+                    'state': 'failed',
+                    'error': 'transaction-process-group',
+                    'write_attempted': False,
+                }
             assert (cam / 'usr/lib/appFw.so').read_bytes() == ap
             assert (cam / 'cp/cpapp-b.bin').read_bytes() == bytes(64)
             assert not list((cam / 'setting').iterdir())
@@ -3178,7 +3207,8 @@ static const unsigned char sound_mechanical[] = {{0,0}};
         assert json.loads(task.stdout) == dict(state='pending_reload', operation='sound')
         another_sound = [str(binary), 'sound', 'electronic', 'off']
         denied = subprocess.run(another_sound, env=env, capture_output=True, timeout=5)
-        assert denied.returncode == 1 and json.loads(denied.stdout) == dict(state='failed', error='pending-reload')
+        assert denied.returncode == 1 and json.loads(denied.stdout) == dict(
+            state='failed', error='pending-reload', write_attempted=False)
         (cam / 'proc/sys/kernel/random/boot_id').write_text('00000000-0000-0000-0000-000000000003\n', encoding='ascii')
         subprocess.run(another_sound, env=env, check=True, capture_output=True, timeout=5)
 

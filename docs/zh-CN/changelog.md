@@ -2,6 +2,11 @@
 
 ## 3.20 发布准备（2026-12-11）
 
+- 修复本地固件构建加入竖屏图像库时的输出目录变量遮蔽问题，并在 12/18 槽位构建中允许 `SONY_PP_DEFAULT_MEMBER_GROWTH` 扩展 PP TAR 长度校验，同时保留非扩展覆盖的等长校验。
+- 修复机内 API 菜单图标槽位校验（`look_icons.h`）以支持 `1..LOOK_SLOT_COUNT`（1–18 槽），为 `command.c` 的 `look_id` 补充 `API_FIXED_BANK` 条件编译以通过 `-Wall -Wextra -Werror`，并防止 `wifi_ssh.c` 的 `poll` 超时负值下溢。
+- 合并原生 worker 事务修复：`portrait_frames.c` 在重新只读挂载及回报前检查并报告 `close()` 失败，`wbi.c` 对中断/短写入补齐重试循环，`installer.c` 回滚仅撤销已尝试写入的窗口（同步更新 `wbi.so`、`installer.so` 与 `manifest.json`）。
+- 修复桌面端 `look_pending_state()` 漏查 `look_ssh_work`（保留旧键兼容）及未将 `NOT_STARTED` 视为已完结的问题；在安装向导刷新监听中补齐扩槽、直方图水平仪与副厂镜头开关；恢复 `identity.py` 生成 RSA 私钥的 `0600` 权限；为 `firmwarearchive.py`、`firmwaresign.py`、`backupstore.py` 与 `save_json()` 补齐异常临时文件清理；兼容 macOS `ioreg` 空输出与异常 `Config.lua`；保留大写 `.XMP` 文件名大小写；增强 USB API 异常诊断信息，并为 `dev/firmware/build.py` 增加 `--custom-slots` 参数。
+- 新增实验性副厂 E 卡口镜头 AF-C 异步能力增强选项（`looktool/thirdpartylens.py`，默认关闭），仅修改 `cpapp-b.bin` 中 10 字节受保护窗口（`z_mask[8..11]` 与 `cmd 0x3d` AF-C 能力位）并覆盖 `factory-layout-2.01.json` 恢复区域；已完成离线反汇编与 Thumb-2 仿真验证，各副厂实镜验收仍待完成。
 - 生成器增加必填的照片 ID，并在内置六款外观及目录中保存稳定 ID。
 - 内置默认六款采用 Michael 当前 C2 资源更新，沿用既有名称和 ID。
 - 加入已复核的可选直方图与水平仪同屏功能，默认关闭，并覆盖恢复出厂区域。

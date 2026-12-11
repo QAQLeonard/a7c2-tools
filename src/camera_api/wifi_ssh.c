@@ -309,7 +309,12 @@ int main(void) {
             sigprocmask(SIG_SETMASK,&previous,NULL);
         }
         struct pollfd fds[2]={{.fd=fd,.events=POLLIN},{.fd=wake_pipe[0],.events=POLLIN}};
-        int pr=poll(fds,2,retry_at?(int)(retry_at-now):-1);
+        int timeout=-1;
+        if(retry_at){
+            uint64_t diff=retry_at>now?retry_at-now:0;
+            timeout=diff>2147483647ULL?2147483647:(int)diff;
+        }
+        int pr=poll(fds,2,timeout);
         if(pr<0){if(errno==EINTR)continue;break;}
         if(fds[1].revents&(POLLERR|POLLHUP|POLLNVAL))break;
         if(fds[1].revents&POLLIN)drain_wake();

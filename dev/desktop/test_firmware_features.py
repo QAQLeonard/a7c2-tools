@@ -73,7 +73,7 @@ def test_build_installs_only_required_camera_interface(tmp_path,monkeypatch,cust
     def entries(rows):
         return [SimpleNamespace(path=name,mode=stat.S_IFREG|0o644,size=len(payload),
                                 contents=io.BytesIO(payload))for name,payload in rows]
-    usr=[('lib/appFw.so',b'AP')]+[('share/screenreader/'+name,b'audio')for name in NAMES]
+    usr=[('lib/appFw.so',b'AP')]+[(f'share/app/image_{i:02d}_32_IPSX.uxc',b'UXC')for i in range(3)]+[('share/screenreader/'+name,b'audio')for name in NAMES]
     monkeypatch.setattr(firmwarelocal,'source_header',lambda source:None)
     def decode(source,target):
         shutil.copyfile(source,target)

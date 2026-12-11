@@ -397,8 +397,8 @@ def build(args,job):
             if suffix.startswith('/share/app/image_'):
                 name='images/'+Path(suffix).name
                 if name not in baseline_names:
-                    destination=baseline/name;destination.parent.mkdir(parents=True,exist_ok=True)
-                    destination.write_bytes(value);baseline_names.append(name)
+                    baseline_file=baseline/name;baseline_file.parent.mkdir(parents=True,exist_ok=True)
+                    baseline_file.write_bytes(value);baseline_names.append(name)
         write_json(baseline/'baseline.private.json',dict(schema='a7c2-ssh-update-baseline/1',model='ILCE-7CM2',version='2.01',
             files=sorted(baseline_names),wanted=[{str(k):v.hex() for k,v in fields.items()} for fields in wanted]))
         for name,raw in default_members.items():
@@ -458,7 +458,11 @@ def build(args,job):
         archive_size=archive_path.stat().st_size
         if header.firmwareOffset<fdat.FdatHeader.size or header.firmwareOffset+header.firmwareSize!=decoded_size:
             raise ValueError('Original FDAT firmware extent does not end at EOF')
-        if archive_size!=header.firmwareSize:
+        overlay_method=report['archive_overlay']['method']
+        if overlay_method=='SONY_PP_DEFAULT_MEMBER_GROWTH':
+            if archive_size!=report['archive_overlay']['bytes'] or archive_size<header.firmwareSize or archive_size>0xffffffff:
+                raise ValueError('Candidate extended firmware archive length is invalid')
+        elif archive_size!=header.firmwareSize:
             raise ValueError('Candidate firmware archive length changed')
         with decoded.open('rb') as source:prefix=bytearray(source.read(header.firmwareOffset))
         if len(prefix)!=header.firmwareOffset:raise ValueError('Truncated FDAT prefix')
@@ -470,7 +474,9 @@ def build(args,job):
         with candidate.open('xb') as result,archive_path.open('rb') as archive:
             result.write(prefix);shutil.copyfileobj(archive,result)
             result.flush();os.fsync(result.fileno())
-        if candidate.stat().st_size!=decoded_size:raise ValueError('Candidate FDAT length differs from original')
+        expected_candidate_size=header.firmwareOffset+archive_size
+        if candidate.stat().st_size!=expected_candidate_size:
+            raise ValueError('Candidate FDAT length differs from expected archive extent')
         with candidate.open('rb') as stream,decoded.open('rb') as original_fdat:
             cand_head=stream.read(fdat.FdatHeader.size);orig_head=original_fdat.read(fdat.FdatHeader.size)
             if len(cand_head)!=fdat.FdatHeader.size or len(orig_head)!=fdat.FdatHeader.size:
@@ -498,7 +504,8 @@ def build(args,job):
                 report['packaged_wbi_final']=audit_packaged_wbi(archive,originals/'wbi.img')
         report.update(phase='OFFLINE_CANDIDATE',candidate=str(candidate),workspace=str(out),
                       changed_members=sorted(replacements),checksum_targets=sorted(set(sums)),
-                      whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')),ssh=bool(args.get('ssh')),
+                      whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')),
+                      third_party_lens=bool(features.get('third_party_lens')),ssh=bool(args.get('ssh')),
                       filter_slots=[row['slot'] for row in selected],
                       menu_icon_slots=composition.get('menu_icon_slots',[]),
                       fixed_creative_looks=composition.get('fixed_creative_looks'),

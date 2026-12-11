@@ -44,9 +44,22 @@ def test_migration_does_not_overwrite_an_unrelated_gamma_hook(legacy,site):
 
 @pytest.mark.parametrize('site',fixedbankcode.NATIVE_GAMMA_HOOKS)
 def test_fixed_inspection_rejects_surviving_retired_gamma_calls(site):
-    _,patches,_=fixedbankcode.generate()
-    cp=bytearray(0x1140b80)
+    from looktool import fixedbank,fixedlayout,fixedregion
+    code,patches,_=fixedbankcode.generate()
+    record=bytearray(fixedbank.FIXED_RECORD+4)
+    shifts=bytes((3,3,3,3,3,3,3,3,4,4,4,4))
+    for col in range(14):
+        at=912+col*576
+        record[at+0x204:at+0x210]=shifts
+        struct.pack_into('<I',record,at+0x200,65535)
+        struct.pack_into('<I',record,at+0x220,65535)
+    entries=[(bytes(fixedbank.GRID_BYTES),bytes(record),0)for _ in range(6)]
+    image=fixedbank.build(bytes(1400),bytes(fixedbank.BASIS_BYTES),entries,0)
+    cp=bytearray(max(0x1140b80,fixedregion.SOURCE_DATA_START+len(image)))
+    cp[fixedregion.SOURCE_CODE_START:fixedregion.SOURCE_CODE_START+len(code)]=code
+    cp[fixedregion.SOURCE_DATA_START:fixedregion.SOURCE_DATA_START+len(image)]=image
     for at,raw in patches.items():cp[at:at+len(raw)]=raw
+    cp[fixedbankcode.ROOT_VA-fixedbankcode.BASE:fixedbankcode.ROOT_VA-fixedbankcode.BASE+8]=struct.pack('<2I',fixedlayout.DATA_START,fixedbankcode.DATA_BYTES)
     old=next(h for h in photoio.template()['hooks']if h['offset']==site)
     cp[site:site+4]=bytes.fromhex(old['after'])
     with pytest.raises(ValueError,match='Fixed look consumer differs at '+hex(site)):

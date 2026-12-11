@@ -404,6 +404,11 @@
           "sha256": "f0e5739c4dd1ecda705fc6a594d17df17e11ff90a9c5aadf457ce999af797df8"
         },
         {
+          "offset": 3133040,
+          "bytes": 4,
+          "sha256": "99c95ab148a9e412ad6b684d5e433b0b77a701b8761028277013abb692817e8d"
+        },
+        {
           "offset": 3289458,
           "bytes": 8,
           "sha256": "34b0212b730d7631aff14b1f1af7b768b8cbb421d2dd1b9eb9c9be20bca58753"
@@ -537,6 +542,21 @@
           "offset": 6826696,
           "bytes": 4,
           "sha256": "8b2e9ca0b5fce2e6237de9198306d2a615c3558e68553de144a8f43507ef22d0"
+        },
+        {
+          "offset": 10031978,
+          "bytes": 2,
+          "sha256": "3e59a98415631888ffce35fe888dd25d72fbe1bea4daeb79315c05872643cedc"
+        },
+        {
+          "offset": 10031982,
+          "bytes": 2,
+          "sha256": "151ba2db5929224a54efa40afc16cc885ea9ae2926a99512e34dfac35fc04570"
+        },
+        {
+          "offset": 10032010,
+          "bytes": 2,
+          "sha256": "1f0a0e6fdbaf0cfe022c8b1bf320ce1c22f4cac60763e4b58e670dd57c0bd0f9"
         },
         {
           "offset": 10283192,
