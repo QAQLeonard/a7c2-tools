@@ -546,7 +546,58 @@ class Window(W.QMainWindow):
                     precapture=False,voice_cleanup=True,
                     automatic_identity=True,
                     looks=custom,custom_sound=self.firmware_sound_args(),
+                    screen_color=self.firmware_screen_color_args(),
                     preset_pack=presets.PACK if self.local_looks.isChecked() and self.local_presets.isChecked() else None)
+
+    def firmware_screen_color_args(self):
+        if not self.local_screen_color.isChecked():
+            return None
+        cfg = dict(
+            temp_ab=float(self.screen_temp_ab.value()),
+            tint_gm=float(self.screen_tint_gm.value()),
+            saturation=float(self.screen_saturation.value()),
+            gamma=self.screen_gamma.currentData(),
+            in_camera_menu=bool(self.local_looks.isChecked() and self.local_screen_color_menu.isChecked()),
+        )
+        if self.screen_rgb_custom.isChecked():
+            r_q7 = max(32, min(240, int(round(self.screen_rgb_r.value() * 128.0 / 100.0))))
+            g_q7 = max(32, min(240, int(round(self.screen_rgb_g.value() * 128.0 / 100.0))))
+            b_q7 = max(32, min(240, int(round(self.screen_rgb_b.value() * 128.0 / 100.0))))
+            cfg['rgb_gain_q7'] = [b_q7, g_q7, r_q7]
+        return cfg
+
+    def generate_screen_patches_dialog(self):
+        donor = W.QFileDialog.getOpenFileName(
+            self, '选择一张相机直出 Sony JPEG 作为元数据模板', '', 'JPEG (*.jpg *.JPG *.jpeg *.JPEG);;All files (*)'
+        )[0]
+        if not donor:
+            return
+        out_dir = W.QFileDialog.getExistingDirectory(self, '选择测试色块保存目录（建议直接选 SD 卡 DCIM/100MSDCF）')
+        if not out_dir:
+            return
+        try:
+            from looktool import screenpatches
+            cs = 'adobe_rgb' if self.screen_patch_adobergb.isChecked() else 'srgb'
+            try:
+                manifest = screenpatches.generate_patches(donor, out_dir, preset='blog30', color_space=cs, allow_download=True, overwrite=False)
+            except FileExistsError as exc:
+                ans = W.QMessageBox.question(
+                    self,
+                    '目标目录已有同名文件',
+                    f'{exc}\n\n是否覆盖目录中的现有色块或清单文件？',
+                    W.QMessageBox.Yes | W.QMessageBox.No,
+                    W.QMessageBox.No,
+                )
+                if ans != W.QMessageBox.Yes:
+                    return
+                manifest = screenpatches.generate_patches(donor, out_dir, preset='blog30', color_space=cs, allow_download=True, overwrite=True)
+            W.QMessageBox.information(
+                self,
+                '测试色块已生成',
+                f"已生成 {manifest['count']} 张纯色测试图到：\n{out_dir}\n\n清单文件：patches.json（色彩空间：{cs}）",
+            )
+        except Exception as exc:
+            W.QMessageBox.warning(self, '生成测试色块失败', str(exc))
 
     def firmware_sound_args(self):
         if not(self.local_sound.isChecked()and self.local_custom_sound.isChecked()):return None
@@ -634,6 +685,9 @@ class Window(W.QMainWindow):
         def custom_changed(checked):
             self.local_ssh.setEnabled(checked)
             if not checked:self.local_ssh.setChecked(False)
+            if hasattr(self,'local_screen_color_menu'):
+                self.local_screen_color_menu.setEnabled(checked)
+                if not checked:self.local_screen_color_menu.setChecked(False)
             refresh_looks()
             self.refresh_firmware_source()
         def slots_changed(checked):
@@ -692,6 +746,74 @@ class Window(W.QMainWindow):
         self.local_sound.toggled.connect(refresh_sound)
         self.local_sound_choices.idToggled.connect(lambda _index,_checked:refresh_sound());refresh_sound()
         for item in (self.local_vertical,self.local_ssh):sound_layout.addWidget(item)
+        self.local_screen_color=W.QCheckBox('加入屏幕色彩调节（色温 A-B／色调 G-M／饱和度／RGB／伽马与机内菜单）')
+        self.local_screen_color.setChecked(False)
+        sound_layout.addWidget(self.local_screen_color)
+        self.local_screen_color_panel=W.QFrame();self.local_screen_color_panel.setProperty('subpanel',True)
+        sc_box=W.QVBoxLayout(self.local_screen_color_panel);sc_box.setContentsMargins(16,12,16,14);sc_box.setSpacing(10)
+        sc_box.setSizeConstraint(W.QLayout.SetMinimumSize)
+        self.local_screen_color_menu=W.QCheckBox('启用机内实时菜单（复用“无障碍 → 屏幕阅读器”：开关 / 色温 7 档 / 色彩 16 档）')
+        self.local_screen_color_menu.setChecked(True)
+        self.local_screen_color_menu.setEnabled(self.local_looks.isChecked())
+        self.local_screen_color_menu.setToolTip('需要启用“应用自定义外观”，仅调节后背 LCD，不影响 EVF 与原厂校准备份。')
+        sc_box.addWidget(self.local_screen_color_menu)
+        sc_form=W.QFormLayout();sc_form.setContentsMargins(0,0,0,0);sc_form.setHorizontalSpacing(18);sc_form.setVerticalSpacing(8)
+        sc_form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
+        self.screen_preset=W.QComboBox()
+        for label,data in (
+            ('sRGB 2.2 校准推荐（修正偏品红与 ~2.6 伽马）', dict(temp_ab=0.0,tint_gm=-1.5,saturation=0.0,gamma='srgb_22')),
+            ('原厂默认（仅启用调节／机内菜单）', dict(temp_ab=0.0,tint_gm=0.0,saturation=0.0,gamma='stock')),
+            ('暖色人像（A+2 / 柔和 2.0）', dict(temp_ab=2.0,tint_gm=-0.5,saturation=1.0,gamma='soft_20')),
+            ('清冷通透（B-2 / 饱和 +1）', dict(temp_ab=-2.0,tint_gm=0.0,saturation=1.0,gamma='srgb_22')),
+            ('自定义参数', None),
+        ):
+            self.screen_preset.addItem(label,data)
+        sc_form.addRow('预设方案',self.screen_preset)
+        self.screen_temp_ab=W.QDoubleSpinBox();self.screen_temp_ab.setRange(-5.0,5.0);self.screen_temp_ab.setSingleStep(0.5);self.screen_temp_ab.setDecimals(1)
+        self.screen_temp_ab.setSuffix('  （负蓝 B / 正暖 A）')
+        self.screen_tint_gm=W.QDoubleSpinBox();self.screen_tint_gm.setRange(-5.0,5.0);self.screen_tint_gm.setSingleStep(0.5);self.screen_tint_gm.setDecimals(1);self.screen_tint_gm.setValue(-1.5)
+        self.screen_tint_gm.setSuffix('  （负绿 G / 正品 M）')
+        self.screen_saturation=W.QDoubleSpinBox();self.screen_saturation.setRange(-5.0,5.0);self.screen_saturation.setSingleStep(0.5);self.screen_saturation.setDecimals(1)
+        self.screen_gamma=W.QComboBox()
+        for label,code in (('sRGB 2.2（推荐）','srgb_22'),('原厂（≈2.6）','stock'),('柔和 2.0','soft_20'),('鲜艳 2.4','vivid_24'),('深沉 2.8','dark_28')):
+            self.screen_gamma.addItem(label,code)
+        sc_form.addRow('开机默认色温',self.screen_temp_ab)
+        sc_form.addRow('开机默认色调',self.screen_tint_gm)
+        sc_form.addRow('开机默认饱和',self.screen_saturation)
+        sc_form.addRow('开机默认伽马',self.screen_gamma)
+        self.screen_rgb_custom=W.QCheckBox('手动微调 R / G / B 增益（%）')
+        rgb_row=W.QHBoxLayout();rgb_row.setSpacing(10)
+        self.screen_rgb_r=W.QSpinBox();self.screen_rgb_g=W.QSpinBox();self.screen_rgb_b=W.QSpinBox()
+        for tag,box in (('R',self.screen_rgb_r),('G',self.screen_rgb_g),('B',self.screen_rgb_b)):
+            box.setRange(50,150);box.setValue(100);box.setSuffix('%');box.setEnabled(False)
+            rgb_row.addWidget(W.QLabel(tag));rgb_row.addWidget(box)
+        rgb_row.addStretch()
+        self.screen_rgb_custom.toggled.connect(lambda on:(self.screen_rgb_r.setEnabled(on),self.screen_rgb_g.setEnabled(on),self.screen_rgb_b.setEnabled(on)))
+        sc_form.addRow(self.screen_rgb_custom,rgb_row)
+        patch_row=W.QHBoxLayout();patch_row.setSpacing(10)
+        self.screen_patch_button=W.QPushButton('生成 30 色块校色 JPEG...')
+        self.screen_patch_adobergb=W.QCheckBox('Adobe RGB（-unsafe R03）')
+        self.screen_patch_button.clicked.connect(self.generate_screen_patches_dialog)
+        patch_row.addWidget(self.screen_patch_button);patch_row.addWidget(self.screen_patch_adobergb);patch_row.addStretch()
+        sc_form.addRow('屏幕校色工具',patch_row)
+        sc_box.addLayout(sc_form)
+        panel_row=W.QHBoxLayout();panel_row.setContentsMargins(48,4,0,8);panel_row.addWidget(self.local_screen_color_panel)
+        sound_layout.addLayout(panel_row)
+        def apply_screen_preset(index):
+            preset=self.screen_preset.itemData(index)
+            if not isinstance(preset,dict):return
+            self.screen_temp_ab.setValue(preset['temp_ab'])
+            self.screen_tint_gm.setValue(preset['tint_gm'])
+            self.screen_saturation.setValue(preset['saturation'])
+            idx=self.screen_gamma.findData(preset['gamma'])
+            if idx>=0:self.screen_gamma.setCurrentIndex(idx)
+            self.screen_rgb_custom.setChecked(False)
+        self.screen_preset.currentIndexChanged.connect(apply_screen_preset)
+        def refresh_screen_color():
+            on=self.local_screen_color.isChecked()
+            self.local_screen_color_panel.setVisible(on);self.local_screen_color_panel.setEnabled(on)
+            self.local_screen_color_panel.updateGeometry()
+        self.local_screen_color.toggled.connect(refresh_screen_color);refresh_screen_color()
         layout=page_layout
         self.firmware_config_notice=W.QLabel(reloadguide.PREFLASH_SETTINGS+
             '已授信的机身只需写配置；卡刷包沿用原厂设置迁移，不在更新末尾执行额外配置脚本。'

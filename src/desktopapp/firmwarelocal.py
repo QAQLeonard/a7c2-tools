@@ -345,6 +345,9 @@ def build(args,job):
                         if base in filenames():current['resources/'+base]=entry.contents.read()
                         if base in {f'image_{i:02d}_{orientation}_IPSX.uxc'for i in range(3)for orientation in ('32','23')}:
                             current['images/'+base]=stream_bytes(entry.contents)
+                        if features.get('screen_color') and features['screen_color'].get('in_camera_menu'):
+                            from looktool.screencolormenu import UXC_LABELS_BY_FILE
+                            if base in UXC_LABELS_BY_FILE:current['strings/'+base]=stream_bytes(entry.contents)
                     elif name.startswith('share/screenreader/'):
                         from .screenreader import NAMES
                         base=name.rsplit('/',1)[-1]

@@ -3,7 +3,7 @@ from pathlib import Path
 import json,struct
 
 
-def prepare_source(current,out,records,selected):
+def prepare_source(current,out,records,selected,*,extra_code=None):
     """Migrate compiled records and preserve an exact inverse of CP edits.
 
     It retains the static API's restart workflow. Live reload is outside this
@@ -23,7 +23,15 @@ def prepare_source(current,out,records,selected):
         basis=photoformat.extract_bank(source,records[1][0x02a40001].data,records[1][0x02a4000d].data,
             gamma_table_va=0x1209480,regular_row=0,still_row=10,color_parameter=0)[0]
         image=fixedbank.from_documents(source,basis,{r['slot']:r['document']for r in selected},mask=mask)
-    staged,code,consumers=fixedbankcode.prepare(source)
+    staged,fixed_code,consumers=fixedbankcode.prepare(source)
+    code=bytearray(fixed_code)
+    if extra_code:
+        items=(extra_code,) if isinstance(extra_code,tuple) and len(extra_code)==2 and isinstance(extra_code[0],int) else tuple(extra_code)
+        for offset,payload in sorted(items):
+            if offset<len(code):raise ValueError('Fixed extra code overlaps earlier payload at '+hex(offset))
+            if offset>len(code):code.extend(bytes(offset-len(code)))
+            code.extend(payload)
+    code=bytes(code)
     # Source ownership comes from the known predecessor, never from an arbitrary
     # search for unused bytes. Keep the old image solely as local inverse proof.
     retired=bytearray(staged);retired[0xa000:0x20000]=bytes(0x16000)

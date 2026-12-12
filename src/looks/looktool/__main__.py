@@ -57,6 +57,31 @@ def main(argv=None):
     p.add_argument("native_cp",type=Path)
     p.add_argument("bindings",type=Path)
     p.add_argument("output",type=Path)
+    p = sub.add_parser("screen-patches",help="Generate Sony playback solid-color JPEG test patches via Pillow + ExifTool")
+    p.add_argument("donor",type=Path,help="Sony camera JPEG donor for EXIF/XMP metadata transfer")
+    p.add_argument("output",type=Path,help="Destination directory for numbered JPEGs and patches.json")
+    p.add_argument("--preset",choices=["blog30","grayscale18","primaries9"],default="blog30")
+    p.add_argument("--patches-json",type=Path,default=None,help="Custom RGB patch list JSON")
+    p.add_argument("--width",type=int,default=1920)
+    p.add_argument("--height",type=int,default=1080)
+    p.add_argument("--match-donor-size",action="store_true")
+    p.add_argument("--color-space",choices=["srgb","adobe_rgb"],default="srgb")
+    p.add_argument("--prefix",default="DSC")
+    p.add_argument("--start-index",type=int,default=1)
+    p.add_argument("--quality",type=int,default=98)
+    p.add_argument("--exiftool",type=Path,default=None)
+    p.add_argument("--allow-download",action="store_true")
+    p.add_argument("--overwrite",action="store_true")
+    p = sub.add_parser("screen-color",help="Inspect or apply rear-LCD core color calibration to A7C II 2.01 cpapp-b.bin")
+    p.add_argument("cp",type=Path)
+    p.add_argument("--output",type=Path,default=None,help="Write modified cpapp-b.bin here; omit to inspect only")
+    p.add_argument("--disable",action="store_true",help="Restore stock bytes cleanly")
+    p.add_argument("--temp-ab",type=float,default=None)
+    p.add_argument("--tint-gm",type=float,default=None)
+    p.add_argument("--saturation",type=float,default=None)
+    p.add_argument("--gamma",default=None)
+    p.add_argument("--config-json",type=Path,default=None)
+    p.add_argument("--in-camera-menu",action="store_true",help="Inspect or normalize with live in-camera menu mode")
     args = parser.parse_args(argv)
     try:
         if args.command == "inspect":
@@ -114,6 +139,55 @@ def main(argv=None):
             result={"status":forward["status"],"camera_io":False,
                     "changed_bytes":sum(window["bytes"] for component in forward["files"].values() for window in component["windows"]),
                     "physical_validation_required":True}
+        elif args.command == "screen-patches":
+            from . import screenpatches
+            custom = screenpatches.load_custom_patches(args.patches_json) if args.patches_json else None
+            result = screenpatches.generate_patches(
+                args.donor,
+                args.output,
+                preset=args.preset,
+                patches=custom,
+                size=(args.width, args.height),
+                match_donor_size=args.match_donor_size,
+                color_space=args.color_space,
+                prefix=args.prefix,
+                start_index=args.start_index,
+                quality=args.quality,
+                exiftool_path=args.exiftool,
+                allow_download=args.allow_download,
+                overwrite=args.overwrite,
+            )
+        elif args.command == "screen-color":
+            from . import screencolor, screencolormenu
+            cp_bytes = args.cp.read_bytes()
+            if args.output is None:
+                info = screencolormenu.inspect_cp_live(cp_bytes) if args.in_camera_menu else screencolor.inspect(cp_bytes)
+                result = {"active": info is not None, "screen_color": info, "camera_io": False}
+            else:
+                if args.disable:
+                    cfg = None
+                else:
+                    cfg = read_json(args.config_json) if args.config_json else {}
+                    if args.temp_ab is not None: cfg["temp_ab"] = args.temp_ab
+                    if args.tint_gm is not None: cfg["tint_gm"] = args.tint_gm
+                    if args.saturation is not None: cfg["saturation"] = args.saturation
+                    if args.gamma is not None: cfg["gamma"] = args.gamma
+                    if args.in_camera_menu: cfg["in_camera_menu"] = True
+                if cfg and cfg.get("in_camera_menu"):
+                    raise ValueError("In-camera live menu mode requires A7_FIXED firmware composition via firmwarefeatures/desktopapp")
+                out_bytes = screencolor.plan(cp_bytes, cfg)
+                if args.output.exists() and args.output.resolve() == args.cp.resolve():
+                    raise ValueError("Write patched CP to a new output path instead of overwriting the source in place")
+                args.output.write_bytes(out_bytes)
+                info = screencolor.inspect(out_bytes)
+                result = {
+                    "active": info is not None,
+                    "before_sha256": firmware.sha(cp_bytes),
+                    "after_sha256": firmware.sha(out_bytes),
+                    "screen_color": info,
+                    "camera_io": False,
+                    "physical_validation_required": info is not None,
+                }
         else:
             data = read_json(args.candidate/"candidate.json")
             if data.get("schema") != "a7c2-look-candidate/1":
@@ -155,7 +229,7 @@ def main(argv=None):
             result = {"status":forward["status"],"selected_slots":list(replacements),"files":{k:{x:v[x] for x in ("before_sha256","after_sha256")} for k,v in forward["files"].items()},"camera_io":False}
         print(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
         return 0
-    except (ValueError,KeyError,OSError,TypeError) as exc:
+    except (ValueError,KeyError,OSError,TypeError,RuntimeError) as exc:
         print("Error: "+str(exc),file=sys.stderr)
         return 2
 
