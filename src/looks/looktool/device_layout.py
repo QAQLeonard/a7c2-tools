@@ -10,6 +10,14 @@ from . import firmware,six,uploadgate
 
 CODE_SHA='5434cd40a746fef421fbe6825ebbdc1d41aa5304a686a162bb56378a6e94c4b5'  # Filled from the known complete v4 private fixture during build.
 
+# The pre-installed "camera build" 2.01 (Sony 23 Sep 2025) carries a different
+# converter instruction than the public 2.01 release. Recognize it only to emit
+# a precise, non-writing diagnostic; never admit it as an install source.
+CAMERA_BUILD_2_01_CONVERTER=bytes.fromhex('00b03d91')
+
+def camera_build_2_01(ap):
+    return CAMERA_BUILD_2_01_CONVERTER in ap[0x35287f0:0x3528874]
+
 def runtime():
     data=json.loads((Path(__file__).resolve().parents[1]/'assets/runtime-v1.json').read_text(encoding='utf-8'))
     if data['schema']!='a7c2-lut-runtime/1':raise ValueError('Unknown runtime patch schema')
@@ -119,6 +127,10 @@ def structural_ap(ap):
     converter=next(w for w in spec['restore'] if w['offset']==0x35287f0)
     raw=bytes.fromhex(converter['hex'])
     if ap[converter['offset']:converter['offset']+len(raw)]!=raw:
+        if camera_build_2_01(ap):
+            raise ValueError('This body runs the pre-installed Sony 2.01 camera build '
+                '(23 Sep 2025); its converter instruction is 00 B0 3D 91 instead of the '
+                'public 00 F0 3D 91, so no writes are performed. See issues #114 and #91.')
         raise ValueError('Custom-slot converter bytes conflict; no writes')
     return {'kind':base,'mask':0,'label_ids':labels,'first_install':True}
 
