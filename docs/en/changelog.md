@@ -1,5 +1,10 @@
 # Changelog
 
+## Local development · camera-build 2.01 diagnostic (2026-12-13)
+
+- Name the pre-installed Sony 2.01 camera build (23 Sep 2025) in `structural_ap` when its converter instruction `00 B0 3D 91` differs from the public `00 F0 3D 91`. The check still refuses every write; only the generic `Custom-slot converter bytes conflict` message is replaced with a build-specific one that points to #114 and #91. No firmware, offset or write path changes.
+- Add offline tests for the camera-build signature, the unchanged public-source path and the generic conflict message.
+
 ## 3.20 release preparation (2026-12-11)
 
 - Add a required user-entered photo ID to the look generator and include stable IDs in the six bundled looks and their catalog.

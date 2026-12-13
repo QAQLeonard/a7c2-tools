@@ -41,6 +41,9 @@ A desktop tool for the **Sony A7C II (ILCE-7CM2)**: build card-update firmware a
 > [!IMPORTANT]
 > **This tool supports only the Sony A7C II (ILCE-7CM2) on firmware 2.01.** It does **not** work on any other model, including the original A7C, the A7 IV, A7CR, A7R V, A6700 and A7 V. The app refuses to connect to them; please don't try.
 
+> [!NOTE]
+> **Pre-installed "camera build" 2.01 is not the public 2.01 release.** Some bodies shipped with a Sony 2.01 build dated 23 Sep 2025 whose converter instruction is `00 B0 3D 91` instead of the public `00 F0 3D 91`. First Trust and the "set version to 2.00" action stop before any write with `Custom-slot converter bytes conflict`; the current build names this specific variant in the error. Do not bypass the check. Track [#114](https://github.com/QAQLeonard/a7c2-tools/issues/114) and [#91](https://github.com/QAQLeonard/a7c2-tools/issues/91).
+
 The following independent projects and research resources are grouped by camera. Refer to each project's own documentation for its supported scope, usage and risks.
 
 | Camera | Projects | What they cover |
@@ -111,7 +114,7 @@ Packages include six icon-bearing `.a7look` files for the camera. Get other look
 
 Firmware generation uses bundled tools. Windows needs no WSL, Ubuntu or separate Python installation; macOS needs no separate Python or Homebrew installation.
 
-Camera: **ILCE-7CM2 on firmware 2.01**. No other model or firmware version is supported.
+Camera: **ILCE-7CM2 on the public firmware 2.01 release**. Pre-installed "camera build" 2.01 is not supported (see the note above). No other model or firmware version is supported.
 
 ## Before you start
 
@@ -306,6 +309,7 @@ To flash Sony-signed firmware directly, also restore the original same-body publ
 | `0336` never appears | The app cools down and retries automatically, up to 3 times. If it still fails, see [Driver errors](#driver-errors-uninstall-then-reinstall) or [install with Zadig](#still-failing-install-with-zadig). |
 | After authentication the camera jumps to playback and `0336` never appears | Try a USB 2.0 port on the computer (or a USB 2.0 cable or hub). On some computers the camera won't enter service mode over a USB 3 high-speed link. |
 | `0336` appears but its interface can't be opened | A driver problem. Uninstall and reinstall the driver; don't keep clicking install. |
+| `Custom-slot converter bytes conflict` (camera-build 2.01) | The body has Sony's pre-installed 2.01 camera build (23 Sep 2025), not the public 2.01 release. The tool refuses every write by design; do not bypass it. Track [#114](https://github.com/QAQLeonard/a7c2-tools/issues/114) / [#91](https://github.com/QAQLeonard/a7c2-tools/issues/91). |
 | Install or restore was interrupted | **Stop and export diagnostics first.** Continue only when the app explicitly shows a reload/verification checkpoint and follow that phase's instructions. Do not restart installation or recovery after an unknown outcome. Confirmed completed program writes are not replayed. |
 | App reports an unknown result or asks for review | **Don't retry the write.** Click **导出诊断包 (Export diagnostics)** and share it in the community group. |
 | No shutter sound | Check that Audio Signals is on in the camera menu. |
