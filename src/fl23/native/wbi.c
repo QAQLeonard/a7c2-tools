@@ -85,10 +85,22 @@ static void work(void) {
     if(!r.fresh_drop_log&&!r.log_status)r.log_status=transient_log_error;
     if((r.log_status||!r.fresh_drop_log)&&!r.status)r.status=-61;
 }
+static void write_report(void) {
+    i64 fd=op("/tmp/jiritsu/a7c2.wbi.result",0x241);
+    if(fd<0)return;
+    const u8 *bytes=(const u8 *)&r;
+    u32 done=0,retries=0;
+    while(done<sizeof(r)) {
+        i64 n=sc(64,fd,(i64)(bytes+done),sizeof(r)-done,0,0,0);
+        if(n==-4&&retries++<3)continue;
+        if(n<=0||(u64)n>sizeof(r)-done)break;
+        done+=(u32)n;
+    }
+    sc(82,fd,0,0,0,0,0);sc(57,fd,0,0,0,0,0);
+}
 __attribute__((visibility("default"))) void _init(void) {
     const u8 magic[]="A7WBR001";for(u32 i=0;i<8;i++)r.magic[i]=magic[i];
     r.version=1;r.euid=sc(175,0,0,0,0,0,0);r.pid=sc(172,0,0,0,0,0,0);
     r.cleanup=sc(35,-100,(i64)"/tmp/jiritsu/libJit.so",0,0,0,0);work();
-    i64 fd=op("/tmp/jiritsu/a7c2.wbi.result",0x241);
-    if(fd>=0) {sc(64,fd,(i64)&r,sizeof(r),0,0,0);sc(82,fd,0,0,0,0,0);sc(57,fd,0,0,0,0,0);}
+    write_report();
 }

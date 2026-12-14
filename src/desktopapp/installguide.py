@@ -97,8 +97,9 @@ class InstallGuide(W.QWidget):
             if button is None:continue
             button.clicked.disconnect()
             button.clicked.connect(lambda _checked=False,a=action,f=args:self.run_original(a,f))
-        for name in ('fl23','wb','sound','looks','vertical','ssh'):
+        for name in ('fl23','wb','histlevel','third_party_lens','sound','looks','more_slots','vertical','ssh'):
             getattr(v,'local_'+name).toggled.connect(self.refresh)
+        v.local_slot_count.currentIndexChanged.connect(self.refresh)
         v.local_presets.toggled.connect(self.refresh)
         for key in ('firmware_source','firmware_output','firmware_update_version'):
             v.fields[key].textChanged.connect(self.refresh)

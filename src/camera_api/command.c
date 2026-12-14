@@ -426,7 +426,9 @@ int main(int argc,char **argv) {
     int reset_sound=argc==4&&!strcmp(argv[1],"sound")&&!strcmp(argv[3],"reset");
     int is_look=argc==4&&!strcmp(argv[1],"look"),selection=0,custom=0,enabled=0,slot=0;
     size_t size=0;struct audio_row rows[AUDIO_ROWS]={{0}};
+#if API_FIXED_BANK
     unsigned char look_id[4]={0};
+#endif
     if(is_look) {
         char *end;long value=strtol(argv[2],&end,10);if(*end||value<1||value>LOOK_SLOT_COUNT||!(slot_mask&(1<<(value-1)))){bad("slot");goto answer;}slot=value;
         size_t length=strlen(argv[3]);if(!length||length>63){bad("name");goto answer;}

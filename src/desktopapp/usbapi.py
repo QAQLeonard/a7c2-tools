@@ -66,8 +66,13 @@ class Connection:
                 stderr_hex=stderr.hex()if stderr is not None else None))
             if code in (126<<8,127<<8) and not output:
                 self._clear_result(raw)
-                raise ApiNotStarted('机内 API 未能启动，退出码 %d；原始回复已保存到 %s'%(code>>8,evidence))
-            raise RuntimeError('机内 API 回复不完整，原始回复已保存到 '+str(evidence))
+                raise ApiNotStarted('机内 API 未能启动，退出码 %d (exit=%d)；原始回复已保存到 %s'%(code>>8,code>>8,evidence))
+            detail=f'code={code}'
+            if code>0 and (code&0x7f)==0:detail+=f', exit={code>>8}'
+            if stderr:
+                excerpt=stderr.decode('utf-8',errors='replace').strip().replace('\r',' ').replace('\n',' ')
+                if excerpt:detail+=f', stderr={excerpt[:160]}'
+            raise RuntimeError(f'机内 API 回复不完整（{detail}），原始回复已保存到 {evidence}')
         name=f'recovered-response-{uuid.uuid4().hex}.private.json' if recovered else 'last-response.private.json'
         write_json(self.workspace/name,response)
         self._clear_result(raw)

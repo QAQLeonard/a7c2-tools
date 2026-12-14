@@ -26,7 +26,8 @@ def options(args,*,existing_precapture=False):
     if slots>6 and not fixed:raise ValueError('扩展LUT槽位需要固定外观数据区')
     return dict(custom_looks=custom,custom_slots=slots,fixed_looks=fixed,vertical=bool(args.get('vertical')),voice_cleanup=True,precapture=bool(existing_precapture and group_version),
                 ssh=bool(args.get('ssh')),sound=bool(args.get('sound')),fl23=bool(args.get('fl23',True)),
-                whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')))
+                whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')),
+                third_party_lens=bool(args.get('third_party_lens')))
 
 
 class Composition:
@@ -148,6 +149,10 @@ def compose(current,records,args):
     if features['histogram_level']:
         from looktool import histlevel
         composition.apply('histogram-level',{'appFw.so':histlevel.patch(target['appFw.so'])})
+        target.update(composition.current)
+    if features['third_party_lens']:
+        from looktool import thirdpartylens
+        composition.apply('third-party-lens-afc',{'cpapp-b.bin':thirdpartylens.plan(target['cpapp-b.bin'],True)})
         target.update(composition.current)
     if features['sound']:
         import boot_sound,targeted_sound

@@ -33,7 +33,7 @@ def candidate(tmp_path_factory):
 
 
 def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=False,shared=False,
-            drift=None,rw_readback_fails=False):
+            drift=None,rw_readback_fails=False,close_fault=None):
     build,plans,before,after=candidate
     paths=build.get('paths',portraitworker.PATHS)
     cpu=Uc(UC_ARCH_ARM64,UC_MODE_ARM);cpu.mem_map(0x10000000,0x400000)
@@ -56,7 +56,7 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
     files.update({'/proc/self/maps':bytearray(maps.encode()),'/proc/self/cmdline':bytearray(b'/usr/bin/app\0'),
                   '/tmp/jiritsu/libJit.so':bytearray(b'worker'),
                   '/tmp/jiritsu/portrait.request':bytearray(struct.pack('<8sII',portraitworker.MAGIC,mode,0))})
-    handles={};state={'ro':True,'fault_bytes':0};audit=[]
+    next_fd=10;handles={};state={'ro':True,'fault_bytes':0};audit=[]
 
     def text(address):
         out=bytearray()
@@ -73,6 +73,7 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
         return bytes(cpu.mem_read(address,size))
 
     def syscall(uc,number,user):
+        nonlocal next_fd
         no=uc.reg_read(UC_ARM64_REG_X8);a=[uc.reg_read(reg) for reg in REGS];ret=0
         if no in (172,175):ret=47 if no==172 else 0
         elif no==56:
@@ -82,7 +83,7 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
                 files[path]=bytearray()
             elif path not in files and path not in ('/proc/mounts','/proc/self/mem'):ret=-2
             if not ret:
-                ret=10+len(handles);handles[ret]=[path,0,flags]
+                ret=next_fd;next_fd+=1;handles[ret]=[path,0,flags]
                 if flags==0x88002 and path==portraitworker.PATHS[-1]:
                     if drift=='truncated':
                         del files[path][-1:]
@@ -92,7 +93,10 @@ def execute(candidate,mode,contents=None,*,short=0,fail_window=None,fail_ro=Fals
                     files[path][-1]^=1
         elif no==35:
             path=text(a[1]);assert path=='/tmp/jiritsu/libJit.so';files.pop(path,None)
-        elif no==57:pass
+        elif no==57:
+            path,_,flags=handles.pop(a[0])
+            if close_fault and (path,flags)==close_fault[:2]:
+                ret=close_fault[2]
         elif no in (63,67):
             path,position,flags=handles[a[0]];offset=a[3] if no==67 else position
             amount=min(a[2],short) if short else a[2]
@@ -238,6 +242,25 @@ def test_only_completed_readonly_busy_is_a_reload_result(candidate):
     raw,files,_,_=execute(candidate,1,fail_ro=True)
     result=portraitworker.decode(raw,1)
     assert result['readonly_deferred_busy'] and files==candidate[3]
+
+
+@pytest.mark.parametrize('error,fail_ro', [(-5, False), (-16, True)])
+def test_writable_close_failure_stops_even_if_mount_is_busy(candidate,error,fail_ro):
+    fault=(portraitworker.PATHS[0],0x88002,error)
+    raw,files,audit,state=execute(candidate,1,close_fault=fault,fail_ro=fail_ro)
+    with pytest.raises(ValueError,match=f'文件 0，步骤 4，窗口 0，错误 {error}'):
+        portraitworker.decode(raw,1)
+    assert files==candidate[3] and audit[-1]==('mount',True)
+    assert state['ro']==(not fail_ro)
+
+
+def test_preflight_handle_close_failure_stops_before_writes(candidate):
+    fault=(portraitworker.PATHS[0],0x88000,-5)
+    raw,files,audit,state=execute(candidate,1,close_fault=fault)
+    with pytest.raises(ValueError,match='文件 0，步骤 3，窗口 0，错误 -5'):
+        portraitworker.decode(raw,1)
+    assert files==candidate[2] and audit[-1]==('mount',True) and state['ro']
+    assert not any(row[0] in ('write','truncate') for row in audit)
 
 
 def test_tail_cleanup_requires_original_disk_and_loaded_references(candidate):

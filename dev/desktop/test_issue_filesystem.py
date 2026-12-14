@@ -7,8 +7,8 @@ from desktopapp import firmwarelocal
 
 
 def test_cross_volume_build_records_preserve_data_and_skip_appledouble(tmp_path,monkeypatch):
-    output=tmp_path/'card';baseline=output/'baseline';baseline.mkdir(parents=True)
-    (output/'BODYDATA.DAT').write_bytes(b'signed firmware')
+    output=tmp_path/'card';stage=output/'.a7c2-build-test';baseline=stage/'baseline';baseline.mkdir(parents=True)
+    candidate=stage/'BODYDATA.DAT';candidate.write_bytes(b'signed firmware')
     (baseline/'settings-ram.bin').write_bytes(b'original settings')
     (baseline/'._settings-ram.bin').write_bytes(b'filesystem metadata')
     (baseline/'.DS_Store').write_bytes(b'finder metadata')
@@ -18,8 +18,9 @@ def test_cross_volume_build_records_preserve_data_and_skip_appledouble(tmp_path,
         if source==baseline:raise OSError(errno.EXDEV,'Cross-device link')
         return rename(source,target)
     monkeypatch.setattr(Path,'rename',cross_volume)
-    report=dict(signed=True)
-    records=firmwarelocal.finish_output(output,report,job)
+    report=dict(signed=True,candidate=str(candidate))
+    firmwarelocal.finish_output(stage,report,job,destination=output)
+    records=Path(report['baseline']).parent
     assert (records/'baseline/settings-ram.bin').read_bytes()==b'original settings'
     assert not (records/'baseline/._settings-ram.bin').exists()
     assert not (records/'baseline/.DS_Store').exists()

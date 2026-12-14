@@ -222,7 +222,12 @@ def plan(files,registry,exiftool):
 def merge_xmp(raw,profile,replace_profile=False):
     """Change only the profile; retain existing exposure/crop/rating/keywords."""
     raw=Path(raw);sidecar=raw.with_suffix('.xmp')
-    if not sidecar.exists() and raw.with_suffix('.XMP').exists():sidecar=raw.with_suffix('.XMP')
+    upper=raw.with_suffix('.XMP')
+    try:names={entry.name for entry in raw.parent.iterdir()}
+    except OSError:names=set()
+    if sidecar.name in names:pass
+    elif upper.name in names:sidecar=upper
+    elif not sidecar.exists() and upper.exists():sidecar=upper
     old=sidecar.read_bytes() if sidecar.exists() else None
     if old is None:
         root=ET.Element('{'+X+'}xmpmeta');rdf=ET.SubElement(root,'{'+RDF+'}RDF')

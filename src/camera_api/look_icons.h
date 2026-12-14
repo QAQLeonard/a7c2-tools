@@ -1,4 +1,7 @@
 /* Existing C2 records only. The wire carries artwork, never device offsets. */
+#ifndef LOOK_SLOT_COUNT
+#define LOOK_SLOT_COUNT 6
+#endif
 #define I_PACKET_MAX 4253U
 #define I_MASK_BYTES 846U
 #if API_MENU_ICONS
@@ -94,7 +97,7 @@ static void i_paint(unsigned char *raw,int compact,int selected) {
 }
 
 static int i_one(unsigned bank,unsigned slot) {
-    if(slot<1||slot>6)return bad("icon-slot");
+    if(slot<1||slot>LOOK_SLOT_COUNT)return bad("icon-slot");
     struct icon_bank *v=&icon_banks[bank];unsigned group=bank&1;
     char p[640];snprintf(p,sizeof p,"%s/usr/share/app/%s",root,icon_names[bank]);
     int fd=open(p,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);struct stat st;

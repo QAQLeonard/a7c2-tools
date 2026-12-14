@@ -40,7 +40,10 @@ def plist_command(*command,lenient=False):
     if lenient:
         # Only other devices' free-text names are affected; IDs and BSD names are plain ASCII.
         data=INVALID_XML.sub('',data.decode('utf-8',errors='replace')).encode('utf-8')
-    return plistlib.loads(data)
+        if not data.strip():return []
+    try:return plistlib.loads(data)
+    except plistlib.InvalidFileException as exc:
+        raise RuntimeError('macOS command returned invalid plist: '+' '.join(command)) from exc
 
 
 def camera_media():

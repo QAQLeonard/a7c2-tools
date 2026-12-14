@@ -29,9 +29,13 @@ def read_json(path):return json.loads(Path(path).read_text(encoding='utf-8'))
 def save_json(path,data):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     temp=path.with_suffix(path.suffix+'.tmp')
-    with temp.open('w',encoding='utf-8') as f:
-        json.dump(data,f,ensure_ascii=False,indent=2);f.flush()
-        __import__('os').fsync(f.fileno())
+    try:
+        with temp.open('w',encoding='utf-8') as f:
+            json.dump(data,f,ensure_ascii=False,indent=2);f.flush()
+            __import__('os').fsync(f.fileno())
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
     for attempt in range(6):
         try:
             temp.replace(path)

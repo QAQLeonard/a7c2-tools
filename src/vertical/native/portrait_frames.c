@@ -16,6 +16,18 @@ static struct PfStat before_mount[PF_FILE_COUNT];
 enum {PF_READ=0x88000,PF_RDWR=0x88002};
 static u8 io_buf[4096],memory_buf[4096],verify_buf[4096];
 
+static void pf_close_file(u32 index) {
+ i64 fd=handles[index];
+ if(fd<0)return;
+ handles[index]=-1;
+ i64 error=sc(57,fd,0,0,0,0,0);
+ if(error&&!result.status) {
+  result.status=error;
+  result.file=index;
+  result.window=0;
+ }
+}
+
 static int pf_same(const u8*a,const u8*b,u32 n){for(u32 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
 static u32 pf_len(const char*s){u32 n=0;while(s[n])n++;return n;}
 static i64 pf_read(i64 fd,u8*out,u32 size,u64 offset) {
@@ -174,7 +186,9 @@ __attribute__((visibility("default"))) void _init(void) {
   if(remount_attempted){result.phase=3;result.status=pf_remount(0);}
   for(u32 i=0;i<pf_count&&!result.status;i++) {
    result.file=i;
-   cl(handles[i]);handles[i]=op(pf_files[i].path,PF_RDWR);
+   pf_close_file(i);
+   if(result.status)break;
+   handles[i]=op(pf_files[i].path,PF_RDWR);
    result.status=handles[i]<0?handles[i]:pf_check_file(i,1);
   }
   if(!result.status)result.phase=4;
@@ -182,13 +196,13 @@ __attribute__((visibility("default"))) void _init(void) {
    u32 i=result.mode>=2?pf_count-1-step:step;result.file=i;
    result.status=pf_apply_file(i);if(!result.status)result.completed++;
   }
+  for(u32 i=0;i<pf_count;i++)pf_close_file(i);
   if(!result.status)result.phase=5;
-  for(u32 i=0;i<pf_count;i++){cl(handles[i]);handles[i]=-1;}
   result.readonly=remount_attempted?pf_remount(1):pf_verify_readonly();
   if(!result.status&&result.readonly)result.status=result.readonly;
  }
  else if(!result.status)result.readonly=pf_verify_readonly();
- for(u32 i=0;i<pf_count;i++)cl(handles[i]);
+ for(u32 i=0;i<pf_count;i++)pf_close_file(i);
  i64 out=op("/tmp/jiritsu/portrait.result",0x88241);
  if(out>=0){write_all(out,&result,sizeof(result));sc(82,out,0,0,0,0,0);cl(out);}
 }

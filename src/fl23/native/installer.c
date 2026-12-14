@@ -107,9 +107,10 @@ static i64 verify_windows(int after) {
         if(!same(checkbytes,after?w->after:w->before,w->length))return -84;
     }return 0;
 }
-static i64 patch(int after,int reverse) {
-    for(u32 j=0;j<window_count;j++) {
-        u32 i=reverse?window_count-1-j:j;const struct Window*w=&windows[i];
+static i64 patch(int after,u32 count,int reverse) {
+    for(u32 j=0;j<count;j++) {
+        u32 i=reverse?count-1-j:j;const struct Window*w=&windows[i];
+        /* A failed exact_write may already have changed part of this window. */
         r.writes++;
         i64 v=exact_write(fd[w->chip],after?w->after:w->before,w->length,w->offset,0);
         if(v)return v;
@@ -149,10 +150,11 @@ static void work(void) {
     mounted_rw=1;r.remount=remount(0);if(r.remount) {r.status=r.remount;return;}
     for(u32 chip=0;chip<2;chip++) {r.status=inspect(chip,1);if(r.status)return;}
     r.status=verify_hashes(req.mode==2,r.before_hash);if(r.status)return;
-    r.phase=4;r.status=patch(req.mode==1,0);
+    r.phase=4;r.status=patch(req.mode==1,window_count,0);
     if(!r.status) {r.phase=5;r.status=verify_hashes(req.mode==1,r.after_hash);}
     if(r.status) {
-        r.phase=6;r.rollback=patch(req.mode==2,1);
+        u32 attempted=r.writes;
+        r.phase=6;r.rollback=patch(req.mode==2,attempted,1);
         if(!r.rollback)r.rollback=verify_hashes(req.mode==2,r.after_hash);
         return;
     }

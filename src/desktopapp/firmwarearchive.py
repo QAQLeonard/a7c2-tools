@@ -106,50 +106,55 @@ def grow_defaults(source,ranges,members,destination):
             padding=source.read(old_pad)if old_pad==new_pad else bytes(new_pad)
             if len(padding)!=new_pad:raise ValueError('Original PP padding is truncated')
         plans.append((start,end,name,path,size,header,padding))
-    pieces=[];destination=Path(destination);cursor=0;changes=[]
-    with destination.open('xb')as target:
-        def copied(begin,end):
-            if end<begin:raise ValueError('TAR member extents overlap')
-            source.seek(begin);position=target.tell();remaining=end-begin
-            while remaining:
-                block=source.read(min(CHUNK,remaining))
-                if not block:raise ValueError('Original TAR extent is truncated')
-                target.write(block);remaining-=len(block)
-            pieces.append(('source',begin,position,end-begin))
-        def literal(raw):
-            pieces.append(('literal',bytes(raw),target.tell(),len(raw)));target.write(raw)
-        for start,end,name,path,size,header,padding in plans:
-            copied(cursor,start-512 if header is not None else start)
-            if header is not None:literal(header)
-            position=target.tell()
-            with path.open('rb')as payload:shutil.copyfileobj(payload,target,CHUNK)
-            if target.tell()-position!=size:raise ValueError('TAR replacement size changed: '+name)
-            pieces.append(('replacement',path,position,size))
-            cursor=end
-            if header is not None:
-                literal(padding);cursor+=(-members[name].size)%512
-                changes.append(dict(name=name,before_bytes=members[name].size,after_bytes=size))
-        copied(cursor,total);new_total=target.tell();target.flush();os.fsync(target.fileno())
-    # Independently compare retained source, replacement and explicit header
-    # extents at their new positions; no digest or archive reserialization.
-    with destination.open('rb')as result:
-        for kind,value,position,size in pieces:
-            result.seek(position)
-            if kind=='literal':
-                if result.read(size)!=value:raise ValueError('PP TAR header/padding differs')
-                continue
-            expected=source if kind=='source'else value.open('rb')
-            try:
-                expected.seek(value if kind=='source'else 0);remaining=size
+    pieces=[];destination=Path(destination);cursor=0;changes=[];created=False
+    try:
+        with destination.open('xb')as target:
+            created=True
+            def copied(begin,end):
+                if end<begin:raise ValueError('TAR member extents overlap')
+                source.seek(begin);position=target.tell();remaining=end-begin
                 while remaining:
-                    block=expected.read(min(CHUNK,remaining))
-                    if not block or result.read(len(block))!=block:raise ValueError('TAR extent differs: '+kind)
-                    remaining-=len(block)
-                if kind=='replacement'and expected.read(1):raise ValueError('TAR replacement grew during verification')
-            finally:
-                if kind=='replacement':expected.close()
-        result.seek(0,2)
-        if result.tell()!=new_total:raise ValueError('TAR output length changed')
+                    block=source.read(min(CHUNK,remaining))
+                    if not block:raise ValueError('Original TAR extent is truncated')
+                    target.write(block);remaining-=len(block)
+                pieces.append(('source',begin,position,end-begin))
+            def literal(raw):
+                pieces.append(('literal',bytes(raw),target.tell(),len(raw)));target.write(raw)
+            for start,end,name,path,size,header,padding in plans:
+                copied(cursor,start-512 if header is not None else start)
+                if header is not None:literal(header)
+                position=target.tell()
+                with path.open('rb')as payload:shutil.copyfileobj(payload,target,CHUNK)
+                if target.tell()-position!=size:raise ValueError('TAR replacement size changed: '+name)
+                pieces.append(('replacement',path,position,size))
+                cursor=end
+                if header is not None:
+                    literal(padding);cursor+=(-members[name].size)%512
+                    changes.append(dict(name=name,before_bytes=members[name].size,after_bytes=size))
+            copied(cursor,total);new_total=target.tell();target.flush();os.fsync(target.fileno())
+        # Independently compare retained source, replacement and explicit header
+        # extents at their new positions; no digest or archive reserialization.
+        with destination.open('rb')as result:
+            for kind,value,position,size in pieces:
+                result.seek(position)
+                if kind=='literal':
+                    if result.read(size)!=value:raise ValueError('PP TAR header/padding differs')
+                    continue
+                expected=source if kind=='source'else value.open('rb')
+                try:
+                    expected.seek(value if kind=='source'else 0);remaining=size
+                    while remaining:
+                        block=expected.read(min(CHUNK,remaining))
+                        if not block or result.read(len(block))!=block:raise ValueError('TAR extent differs: '+kind)
+                        remaining-=len(block)
+                    if kind=='replacement'and expected.read(1):raise ValueError('TAR replacement grew during verification')
+                finally:
+                    if kind=='replacement':expected.close()
+            result.seek(0,2)
+            if result.tell()!=new_total:raise ValueError('TAR output length changed')
+    except BaseException:
+        if created:destination.unlink(missing_ok=True)
+        raise
     return dict(method='SONY_PP_DEFAULT_MEMBER_GROWTH',bytes=new_total,source_bytes=total,
         original_headers_padding_trailer_preserved=False,
         only_resized_member_size_and_checksum_fields_changed=True,

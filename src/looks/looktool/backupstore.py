@@ -70,8 +70,12 @@ class Store:
             return digest
         path.parent.mkdir(parents=True,exist_ok=True);packed=zlib.compress(raw,9)
         temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.new')
-        with temporary.open('xb') as stream:stream.write(packed);stream.flush();os.fsync(stream.fileno())
-        os.replace(temporary,path)
+        try:
+            with temporary.open('xb') as stream:stream.write(packed);stream.flush();os.fsync(stream.fileno())
+            os.replace(temporary,path)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
         if self._read(digest,len(raw))!=raw:raise ValueError('Backup object write verification failed')
         self.new_bytes+=len(packed);self.new_objects+=1
         return digest

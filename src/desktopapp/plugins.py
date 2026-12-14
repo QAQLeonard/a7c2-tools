@@ -11,15 +11,21 @@ from .paths import ROOT, data_root, write_json
 
 def installed_settings():
     """Read the settings path written in the installed plugin's Config.lua."""
-    if sys.platform=='win32':modules=Path(os.environ['APPDATA'])/'Adobe/Lightroom/Modules'
+    if sys.platform=='win32':
+        appdata=os.environ.get('APPDATA')
+        if not appdata:return None
+        modules=Path(appdata)/'Adobe/Lightroom/Modules'
     elif sys.platform=='darwin':modules=Path.home()/'Library/Application Support/Adobe/Lightroom/Modules'
     else:return None
     config=modules/'A7LookAuto.lrplugin/Config.lua'
-    if not config.is_file():return None
-    match=re.search(r'(?m)^\s*settings\s*=\s*("(?:[^"\\]|\\.)*")',config.read_text(encoding='utf-8'))
-    if match is None:return None
-    path=Path(json.loads(match.group(1)))
-    return path if path.is_file()else None
+    try:
+        if not config.is_file():return None
+        match=re.search(r'(?m)^\s*settings\s*=\s*("(?:[^"\\]|\\.)*")',config.read_text(encoding='utf-8'))
+        if match is None:return None
+        path=Path(json.loads(match.group(1)))
+        return path if path.is_file()else None
+    except (OSError,ValueError):
+        return None
 
 
 def install(arguments):

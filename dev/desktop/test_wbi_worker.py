@@ -28,11 +28,13 @@ def test_packaged_wbi_digests_match():
         assert json.loads((path / 'manifest.json').read_text())['files']['wbi.so'] == sha256(data).hexdigest()
 
 
-def run_snapshot(log=(), limit=32, text_interruptions=0, drop_result=1, drop_close=0, mode=1):
+def run_snapshot(log=(), limit=32, text_interruptions=0, drop_result=1, drop_close=0, mode=1,
+                 result_writes=(), result_size=192):
     handles = {}
     records = deque(log)
     writes = []
     report = bytearray()
+    result_steps = deque(result_writes)
     mode_value = b'2\n'
     log_reads = 0
     positioned = False
@@ -79,21 +81,29 @@ def run_snapshot(log=(), limit=32, text_interruptions=0, drop_result=1, drop_clo
             return len(block)
         if op == 64:
             path = handles[fd][0]
-            block = bytes(cpu.mem_read(address, size))
             if path == RESULT:
-                report.extend(block)
-            else:
-                assert positioned and path in (DROP, MODE)
-                writes.append((path, block))
-                if path == DROP:
-                    return drop_result
-                mode_value = block + b'\n'
+                count = result_steps.popleft() if result_steps else size
+                if count <= 0:
+                    return count
+                count = min(size, count)
+                report.extend(cpu.mem_read(address, count))
+                return count
+            block = bytes(cpu.mem_read(address, size))
+            assert positioned and path in (DROP, MODE)
+            writes.append((path, block))
+            if path == DROP:
+                return drop_result
+            mode_value = block + b'\n'
             return len(block)
         assert op in (35, 82, 172, 175), op
         return 0
 
     run_worker(ASSETS / 'wbi.so', syscall)
     assert not handles
+    assert len(report) == result_size
+    assert not result_steps
+    if result_size != 192:
+        return None, writes, log_reads
     fields = struct.unpack('<8sII9q16s16s32s32sII', report)
     assert fields[:3] == (b'A7WBR001', 1, mode)
     return (fields[3], fields[11], bool(fields[16])), writes, log_reads
@@ -128,6 +138,20 @@ def test_unconfirmed_drop_is_never_replayed():
 def test_drop_close_error_keeps_existing_transition_and_fails_report():
     status, writes, _ = run_snapshot(log=[MARKER], drop_close=-5)
     assert status == (-5, 0, True)
+    assert writes == [(DROP, b'1'), (MODE, b'0')]
+
+
+@pytest.mark.parametrize('chunks', [(-4,), (7, 11), (7, -4, 11, -4)])
+def test_drop_receipt_survives_recoverable_short_or_interrupted_writes(chunks):
+    status, writes, _ = run_snapshot(log=[MARKER], result_writes=chunks)
+    assert status == (0, 0, True)
+    assert writes == [(DROP, b'1'), (MODE, b'0')]
+
+
+@pytest.mark.parametrize('failure', [(0,), (-5,), (-4, -4, -4, -4)])
+def test_incomplete_receipt_does_not_repeat_the_wbi_transition(failure):
+    status, writes, _ = run_snapshot(log=[MARKER], result_writes=(7, *failure), result_size=7)
+    assert status is None
     assert writes == [(DROP, b'1'), (MODE, b'0')]
 
 
