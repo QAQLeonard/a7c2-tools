@@ -1,7 +1,7 @@
 """Extend fixed-bank color consumers inside their declared CP source extent."""
 import struct
 from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
-from keystone import Ks,KS_ARCH_ARM,KS_MODE_ARM,KS_MODE_THUMB,KS_MODE_V8
+from keystone import Ks,KS_ARCH_ARM,KS_MODE_THUMB,KS_MODE_V8
 
 BASE=0x108000
 CODE=0x2700000
@@ -149,12 +149,8 @@ def build(cp,code_bytes):
     copies=fixedbank.startup_copies(cp)
     code=[row for row in copies if row['destination']==CODE]
     if len(code)!=1 or code[0]['bytes']!=code_bytes:raise ValueError('Existing fixed code copy differs')
-    length=code[0]['length_words']
-    arm=Ks(KS_ARCH_ARM,KS_MODE_ARM)
-    for key,half,mnemonic in [('low',cursor&65535,'movw'),('high',cursor>>16,'movt')]:
-        offset=length[key];address=BASE+offset
-        payload=bytes(arm.asm(f'{mnemonic} r2,#{half}',address)[0])
-        patch(address,cp[offset:offset+4],payload,'code_copy_length')
+    for offset,payload in fixedbank.copy_length_edits(code[0],cursor):
+        patch(BASE+offset,cp[offset:offset+4],payload,'code_copy_length')
     result=bytes(target);inverse=bytearray(result)
     for change in reversed(changes):
         at=change['offset'];inverse[at:at+len(bytes.fromhex(change['before']))]=bytes.fromhex(change['before'])
@@ -200,10 +196,8 @@ def canonical(cp):
     thumb=Ks(KS_ARCH_ARM,KS_MODE_THUMB|KS_MODE_V8)
     for offset in [0x32325c,0x323278,0x9cf404]:
         value=bytes(thumb.asm('cmp r0,#62',BASE+offset)[0]);before[offset:offset+len(value)]=value
-    arm=Ks(KS_ARCH_ARM,KS_MODE_ARM)
-    for key,half,mnemonic in [('low',begin&65535,'movw'),('high',begin>>16,'movt')]:
-        offset=copies[0]['length_words'][key]
-        before[offset:offset+4]=bytes(arm.asm(f'{mnemonic} r2,#{half}',BASE+offset)[0])
+    fixedbank.check_startup(raw)
+    for offset,payload in fixedbank.copy_length_edits(copies[0],begin):before[offset:offset+4]=payload
     expected,report=build(bytes(before),begin)
     if expected!=raw:raise ValueError('Native extra-look consumer instructions differ')
     return bytes(before),report

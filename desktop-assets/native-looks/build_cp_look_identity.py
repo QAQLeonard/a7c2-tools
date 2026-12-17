@@ -4,7 +4,7 @@ This composes an offline CP component; it never opens USB or publishes it.
 The snapshot reader is the linked Frame-binding function, not a bank/menu read.
 """
 import struct
-from keystone import Ks,KS_ARCH_ARM,KS_MODE_ARM,KS_MODE_THUMB
+from keystone import Ks,KS_ARCH_ARM,KS_MODE_THUMB
 
 BASE=0x108000
 CODE=0x2700000
@@ -13,8 +13,9 @@ SOURCE_END=0x20000
 
 
 def build(cp,code_bytes,read_id,parameters=0x2700424):
+    from looktool.fixedbank import copy_length_edits,startup_copies
     cp=bytes(cp);target=bytearray(cp)
-    thumb=Ks(KS_ARCH_ARM,KS_MODE_THUMB);arm=Ks(KS_ARCH_ARM,KS_MODE_ARM)
+    thumb=Ks(KS_ARCH_ARM,KS_MODE_THUMB)
     def asm(text,at):return bytes(thumb.asm(text,at)[0])
     def call(at):return f'movw r12,#{at&65535};movt r12,#{at>>16};blx r12;'
     def jump(at,label):return f'ldr.w pc,{label};.align 2;{label}:.word {at|1};'
@@ -46,11 +47,11 @@ def build(cp,code_bytes,read_id,parameters=0x2700424):
             target[pos:pos+len(after)]=after
         helpers[name]=dict(address=at,bytes=len(helper),native_entry=entry)
         cursor=(cursor+len(helper)+3)&~3
-    before=bytes(arm.asm(f'movw r2,#{code_bytes&65535};movt r2,#{code_bytes>>16}',0x112034)[0])
-    assert cp[0xa034:0xa03c]==before
-    after=bytes(arm.asm(f'movw r2,#{cursor&65535};movt r2,#{cursor>>16}',0x112034)[0])
-    target[0xa034:0xa03c]=after
-    patches.append(dict(name='code_copy_length',offset=0xa034,before=before.hex(),after=after.hex()))
+    copies=[row for row in startup_copies(cp)if row['destination']==CODE]
+    assert len(copies)==1 and copies[0]['bytes']==code_bytes
+    for pos,after in copy_length_edits(copies[0],cursor):
+        patches.append(dict(name='code_copy_length',offset=pos,before=cp[pos:pos+4].hex(),after=after.hex()))
+        target[pos:pos+4]=after
     inverse=bytearray(target)
     for p in reversed(patches):inverse[p['offset']:p['offset']+len(bytes.fromhex(p['before']))]=bytes.fromhex(p['before'])
     assert inverse==cp

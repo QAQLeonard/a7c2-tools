@@ -138,6 +138,73 @@ def test_fixedregion_copier_avoids_uncached_4mib_zeroing_and_preserves_state(nor
     assert report['exact_inverse'] is True
 
 
+def _run_synthetic_copier(target):
+    """Run the copier of a synthetic CP and return A7_FIXED as it is after the boot."""
+    uc = pytest.importorskip('unicorn')
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+    size = fixedlayout.REGION_END - fixedlayout.REGION_START
+    cpu = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_ARM)
+    cpu.mem_map(0x00100000, 0x01200000)
+    cpu.mem_write(fixedregion.BASE, target)
+    cpu.mem_map(0x03E42000, 0x1000)  # source selector 0: RAM
+    cpu.mem_map(0x00090000, 0x10000)
+    cpu.mem_map(fixedlayout.REGION_START, size)
+    cpu.mem_write(fixedlayout.REGION_START, b'\xa5' * size)
+
+    def on_code(u, addr, length, user_data):
+        dst, src, count = (u.reg_read(reg) for reg in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        if addr == 0x108C54 and src:
+            u.mem_write(dst, bytes(src))
+        elif addr == 0x108A04 and count:
+            u.mem_write(dst, bytes(u.mem_read(src, count)))
+        if addr in (0x108974, 0x108A04, 0x108C54):
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+    cpu.hook_add(uc.UC_HOOK_CODE, on_code)
+    cpu.reg_write(UC_ARM_REG_SP, 0x0009F000)
+    cpu.reg_write(UC_ARM_REG_LR, 0x001083A4)
+    cpu.emu_start(0x1083A0, 0x1083A4, count=5000)
+    assert cpu.reg_read(UC_ARM_REG_PC) == 0x1083A4
+    return bytes(cpu.mem_read(fixedlayout.REGION_START, size))
+
+
+# 1140 -> 1387: the 245-byte 12/18-slot helper region; the others cross or end on a page.
+@pytest.mark.parametrize('code_len', [1140, 1141, 1387, 4096, 4097, 9499])
+def test_longer_code_copy_survives_its_own_page_tail_clear(code_len):
+    """12/18-slot builds lengthen the copies of a finished copier.
+
+    The copier clears the rest of the last page after each copy. While that clear still
+    started at the old end, it erased the appended helper on every start and the CP
+    then branched into zeroed memory.
+    """
+    from looktool import fixedbank
+
+    old = bytes(range(1, 115)) * 10
+    target, _ = fixedregion.prepare(_synthetic_cp(), old, b'\x5b' * 83456)
+    code = old + b'\xc3' * (code_len - len(old))
+    row = next(row for row in fixedbank.startup_copies(target) if row['destination'] == fixedlayout.CODE_START)
+    assert row['tail']['start'] == fixedlayout.CODE_START + len(old)
+    changed = bytearray(target)
+    changed[row['source']:row['source'] + code_len] = code
+    length_only = bytearray(changed)
+    for index, (offset, word) in enumerate(fixedbank.copy_length_edits(row, code_len)):
+        changed[offset:offset + 4] = word
+        if index < 2:
+            length_only[offset:offset + 4] = word
+
+    fixedbank.check_startup(bytes(changed))
+    region = _run_synthetic_copier(bytes(changed))
+    assert region[:code_len] == code
+    page_end = (code_len + 4095) & ~4095
+    assert not any(region[code_len:page_end])
+    assert region[page_end:page_end + 64] == b'\xa5' * 64
+
+    if code_len > len(old):
+        assert _run_synthetic_copier(bytes(length_only))[:code_len] != code
+        with pytest.raises(ValueError, match='启动程序会清除'):
+            fixedbank.check_startup(bytes(length_only))
+
+
 def _real_cp():
     import os
     from pathlib import Path

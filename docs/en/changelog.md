@@ -22,6 +22,8 @@
 - Use the installed API's advertised slots in the USB and Wi-Fi write page. Each API build carries its own slot count, resource identifiers and fixed-bank length.
 - Keep pre-capture activation exclusive to existing 4.x group outputs. Public 3.x output removes the optional AP modules and controller entry points. The desktop exposes the LUT selector.
 - Exclude development smoke scripts and third-party test data from the formal desktop package. Physical acceptance of the new ordinary-source variants remains pending.
+- Fix a likely boot failure in 12-slot (the desktop default) and 18-slot firmware. Since the boot-latency change of December 7, the CP start-up copier clears the rest of the last page after each copy, but extra slots extended only the copy length. Every start then erased 245 bytes of helper code and the end of the look data. The clear now moves with the copy, and a build whose copier would erase its own code or data is refused. 6-slot output is unchanged. Do not flash 12- or 18-slot firmware built between that change and this fix; rebuild it from official 2.01.
+- Let 12/18-slot builds finish: the firmware may grow by its extended regional defaults, while every other build must keep the original length. Recording the portrait baseline no longer replaces the chosen output folder. Evidence is offline emulation and package readback; a physical start is not confirmed.
 
 ## Local development · Eighteen custom slots on existing 4.11 (2026-12-07)
 

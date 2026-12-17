@@ -210,6 +210,7 @@ def compose(current,records,args):
         if changes:
             composition.apply('public-precapture-removal',changes)
             target.update(composition.current)
+    if features['fixed_looks']or existing_profile:fixedbank.check_startup(target['cpapp-b.bin'])
     return target,wanted,selected,files,dict(features=features,stages=composition.rows,
         precapture_removal=removal,
         fixed_creative_looks=fixed,fixed_look_storage=fixed_storage,look_identity=identity,custom_shutter_sound=custom_sound,
