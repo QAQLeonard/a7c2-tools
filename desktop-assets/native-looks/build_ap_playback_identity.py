@@ -248,10 +248,10 @@ def build(raw,*,adaptive_fonts=True):
     found=set()
     for sec in elf.iter_sections():
         if sec['sh_type']!='SHT_RELA':continue
-        for i,r in enumerate(sec.iter_relocations()):
-            if r['r_offset']in pointers:
-                if r['r_info_type']!=1027:raise ValueError('AP layout pointer is not relative')
-                va=r['r_offset'];value=pointers[va]
+        for i,(va,info_word,_) in enumerate(struct.iter_unpack('<QQq',sec.data())):
+            if va in pointers:
+                if info_word&0xffffffff!=1027:raise ValueError('AP layout pointer is not relative')
+                value=pointers[va]
                 struct.pack_into('<Q',out,offset(va),value)
                 struct.pack_into('<q',out,sec['sh_offset']+i*sec['sh_entsize']+16,value)
                 found.add(va)

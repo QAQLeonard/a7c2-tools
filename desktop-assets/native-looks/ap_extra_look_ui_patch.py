@@ -81,6 +81,16 @@ def remove_ui_fixes(raw):
         status_site=STATUS_SITE, extension_bytes=total, camera_io=False)
 
 
+def _changed_bytes(before, after, block=1 << 16):
+    """Count differing bytes; identical blocks of the 100 MB image are skipped whole."""
+    total = 0
+    for at in range(0, len(before), block):
+        old, new = before[at:at + block], after[at:at + block]
+        if old != new:
+            total += sum(a != b for a, b in zip(old, new))
+    return total
+
+
 def apply_ui_fixes(raw, *, playback_identity=True):
     """Append bounded UI helpers inside the current extended AP file."""
     from looktool import extraap
@@ -184,5 +194,5 @@ def apply_ui_fixes(raw, *, playback_identity=True):
     return bytes(out), dict(
         status='UI_PATCH_APPLIED', font=font, status_site=STATUS_SITE,
         status_wrapper=wrapper, extension_bytes=len(payload),
-        AP_file_bytes=len(out), changed_bytes=sum(a != b for a, b in zip(raw, out)),
+        AP_file_bytes=len(out), changed_bytes=_changed_bytes(raw, out),
         inverse_byte_exact=True, camera_io=False)

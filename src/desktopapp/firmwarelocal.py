@@ -252,6 +252,14 @@ def rewrite_sum(raw,replacements):
     return encoded,changed
 
 
+def expected_archive_size(overlay,original):
+    """Firmware archive bytes after replacement: only extended PP defaults may grow it."""
+    if overlay['method']=='R5_SAME_LENGTH_MEMBER_OVERLAY':return original
+    if overlay['source_bytes']!=original:raise ValueError('Original firmware archive length differs from its header')
+    padded=lambda size:(size+511)&~511
+    return original+sum(padded(row['after_bytes'])-padded(row['before_bytes']) for row in overlay['resized_members'])
+
+
 def default_template_names(members):
     names=[m.name for m in members if m.isfile()and m.name.startswith('0110_backup/')and m.name.endswith('.bin')]
     if len(names)!=12 or len(set(names))!=12 or not all(n.startswith('0110_backup/SYSIPSX-DSLR/PP/')for n in names):
@@ -345,6 +353,9 @@ def build(args,job):
                         if base in filenames():current['resources/'+base]=entry.contents.read()
                         if base in {f'image_{i:02d}_{orientation}_IPSX.uxc'for i in range(3)for orientation in ('32','23')}:
                             current['images/'+base]=stream_bytes(entry.contents)
+                        if features.get('screen_color') and features['screen_color'].get('in_camera_menu'):
+                            from looktool.screencolormenu import UXC_LABELS_BY_FILE
+                            if base in UXC_LABELS_BY_FILE:current['strings/'+base]=stream_bytes(entry.contents)
                     elif name.startswith('share/screenreader/'):
                         from .screenreader import NAMES
                         base=name.rsplit('/',1)[-1]
@@ -397,8 +408,8 @@ def build(args,job):
             if suffix.startswith('/share/app/image_'):
                 name='images/'+Path(suffix).name
                 if name not in baseline_names:
-                    destination=baseline/name;destination.parent.mkdir(parents=True,exist_ok=True)
-                    destination.write_bytes(value);baseline_names.append(name)
+                    baseline_file=baseline/name;baseline_file.parent.mkdir(parents=True,exist_ok=True)
+                    baseline_file.write_bytes(value);baseline_names.append(name)
         write_json(baseline/'baseline.private.json',dict(schema='a7c2-ssh-update-baseline/1',model='ILCE-7CM2',version='2.01',
             files=sorted(baseline_names),wanted=[{str(k):v.hex() for k,v in fields.items()} for fields in wanted]))
         for name,raw in default_members.items():
@@ -458,7 +469,8 @@ def build(args,job):
         archive_size=archive_path.stat().st_size
         if header.firmwareOffset<fdat.FdatHeader.size or header.firmwareOffset+header.firmwareSize!=decoded_size:
             raise ValueError('Original FDAT firmware extent does not end at EOF')
-        if archive_size!=header.firmwareSize:
+        candidate_size=header.firmwareOffset+expected_archive_size(report['archive_overlay'],header.firmwareSize)
+        if header.firmwareOffset+archive_size!=candidate_size:
             raise ValueError('Candidate firmware archive length changed')
         with decoded.open('rb') as source:prefix=bytearray(source.read(header.firmwareOffset))
         if len(prefix)!=header.firmwareOffset:raise ValueError('Truncated FDAT prefix')
@@ -470,7 +482,7 @@ def build(args,job):
         with candidate.open('xb') as result,archive_path.open('rb') as archive:
             result.write(prefix);shutil.copyfileobj(archive,result)
             result.flush();os.fsync(result.fileno())
-        if candidate.stat().st_size!=decoded_size:raise ValueError('Candidate FDAT length differs from original')
+        if candidate.stat().st_size!=candidate_size:raise ValueError('Candidate FDAT length differs from its header')
         with candidate.open('rb') as stream,decoded.open('rb') as original_fdat:
             cand_head=stream.read(fdat.FdatHeader.size);orig_head=original_fdat.read(fdat.FdatHeader.size)
             if len(cand_head)!=fdat.FdatHeader.size or len(orig_head)!=fdat.FdatHeader.size:
@@ -503,6 +515,7 @@ def build(args,job):
                       menu_icon_slots=composition.get('menu_icon_slots',[]),
                       fixed_creative_looks=composition.get('fixed_creative_looks'),
                       fixed_look_storage=composition.get('fixed_look_storage'),
+                      screen_color=composition.get('screen_color'),
                       features=features,voice_audio_removed=sum(name+'.bin'in voice_sources for name in LANGUAGES),
                       voice_bytes_removed=sum(voice_sources.get(name+'.bin',0) for name in LANGUAGES),
                       portrait_resources=sum(path.startswith('/share/app/')for path in resource_files),

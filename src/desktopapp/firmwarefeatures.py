@@ -24,9 +24,18 @@ def options(args,*,existing_precapture=False):
     fixed=bool(args.get('fixed_looks',custom))
     if fixed and not custom:raise ValueError('固定外观数据区依赖自定义创意外观')
     if slots>6 and not fixed:raise ValueError('扩展LUT槽位需要固定外观数据区')
+    raw_screen=args.get('screen_color')
+    if raw_screen is None or raw_screen is False:
+        screen_color=None
+    else:
+        from looktool import screencolor
+        screen_color=screencolor.normalize(raw_screen)
+        if screen_color and screen_color.get('in_camera_menu') and not fixed:
+            raise ValueError('机内实时屏幕色彩菜单依赖固定外观数据区（请启用自定义外观）')
     return dict(custom_looks=custom,custom_slots=slots,fixed_looks=fixed,vertical=bool(args.get('vertical')),voice_cleanup=True,precapture=bool(existing_precapture and group_version),
                 ssh=bool(args.get('ssh')),sound=bool(args.get('sound')),fl23=bool(args.get('fl23',True)),
-                whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')))
+                whitebalance=bool(args.get('whitebalance')),histogram_level=bool(args.get('histogram_level')),
+                screen_color=screen_color)
 
 
 class Composition:
@@ -109,11 +118,25 @@ def resources(current,records,features,selected=(),*,existing_profile=False):
         from . import portraitresources
         for group,raw in enumerate(portraitresources.targets(icons)[:2]):
             files[f'/share/app/image_{group:02d}_23_IPSX.uxc']=raw
+    if features.get('screen_color') and features['screen_color'].get('in_camera_menu'):
+        from looktool import screencolormenu
+        # BK4 defaults: 0x7d2 (0x02cf0476) = 4 Standard temperature, 0x7d3
+        # (0x02cf0477) = 8 boot-default profile. Screen Reader 0x7d1
+        # (0x02cf0475) is left to the voice lock, which keeps it at 1 (Off).
+        for key,value in ((screencolormenu.TEMP_KEY,screencolormenu.BOOT_TEMP_RAW),
+                          (screencolormenu.PROFILE_KEY,screencolormenu.BOOT_PROFILE_RAW)):
+            if key not in records[0] or len(records[0][key].data)!=1:
+                raise ValueError('LCD color menu setting is missing: '+hex(key))
+            wanted[0][key]=bytes((value,))
+        for fname in screencolormenu.UXC_LABELS_BY_FILE:
+            raw_uxc=current.get('strings/'+fname)
+            if raw_uxc is None:raise ValueError('LCD color menu string resource is missing: '+fname)
+            files['/share/app/'+fname],_=screencolormenu.relabel_uxc(raw_uxc,filename=fname)
     return result,wanted,files
 
 
 def compose(current,records,args):
-    from looktool import bundle,whitebalance,device_layout,photoio,fixedbank,fixedbankcode
+    from looktool import bundle,whitebalance,screencolor,device_layout,photoio,fixedbank,fixedbankcode
     from . import lookidentity,firmwareprecapture
     resident=lookidentity.resident(current)
     existing_profile=fixedbankcode.present(current['cpapp-b.bin'])
@@ -145,6 +168,18 @@ def compose(current,records,args):
     if features['whitebalance']:
         composition.apply('whitebalance',{'cpapp-b.bin':whitebalance.plan(target['cpapp-b.bin'],True)})
         target.update(composition.current)
+    in_camera_menu=bool(features['screen_color'] and features['screen_color'].get('in_camera_menu'))
+    if in_camera_menu and existing_profile:
+        raise ValueError('机内实时屏幕色彩菜单需基于官方 2.01 固件构建，暂不支持叠加在已有 4.x 群内固件上')
+    # Selected with stock values: an existing fixed adjustment is removed, not kept.
+    raw_screen=args.get('screen_color')
+    stock_color=existing_profile and isinstance(raw_screen,dict) and raw_screen.get('enabled') is not False and not features['screen_color']
+    if (features['screen_color'] and not in_camera_menu) or stock_color:
+        from looktool import screencolormenu
+        if screencolormenu.live_hooks_present(target['cpapp-b.bin']):
+            raise ValueError('当前固件已带机内屏幕色彩菜单，不能再叠加固定调色；请从官方 2.01 固件重新构建')
+        composition.apply('screen-color',{'cpapp-b.bin':screencolor.plan(target['cpapp-b.bin'],features['screen_color'])})
+        target.update(composition.current)
     if features['histogram_level']:
         from looktool import histlevel
         composition.apply('histogram-level',{'appFw.so':histlevel.patch(target['appFw.so'])})
@@ -163,6 +198,10 @@ def compose(current,records,args):
     programs,fields,files=resources(target,records,features,initial,existing_profile=existing_profile)
     files.update(sound_files)
     composition.apply('voice-disable',programs);target.update(composition.current)
+    if in_camera_menu:
+        from looktool import screencolormenu
+        composition.apply('screen-color-menu-ap',{'appFw.so':screencolormenu.patch_ap(target['appFw.so'])},replaces=('voice-disable',))
+        target.update(composition.current)
     for chip in (0,1):
         for key,value in fields[chip].items():
             if key in wanted[chip] and wanted[chip][key]!=value:raise ValueError('功能设置冲突：'+hex(key))
@@ -172,7 +211,12 @@ def compose(current,records,args):
     fixed_storage=None;identity=None
     if features['fixed_looks'] and not existing_profile:
         from .fixedruntime import prepare_source
-        cp,image,fixed_storage=prepare_source(target,Path(args['workspace'])/'fixed-look-source',records,initial)
+        extra_code=None
+        if in_camera_menu:
+            from looktool import screencolormenu
+            _,live_cp_code,_=screencolormenu.assemble_live_cp(features['screen_color'])
+            extra_code=(screencolormenu.LIVE_CODE_OFFSET,live_cp_code)
+        cp,image,fixed_storage=prepare_source(target,Path(args['workspace'])/'fixed-look-source',records,initial,extra_code=extra_code)
         composition.apply('fixed-look-source',{'cpapp-b.bin':cp},replaces=('looks-and-native-sound',))
         target.update(composition.current)
         device_layout.structural(target['appFw.so'],target['cpapp-b.bin'])
@@ -204,13 +248,36 @@ def compose(current,records,args):
         bank=fixedbank.parse(fixedbank.extract_cp(target['cpapp-b.bin']))
         fixed_storage=dict(slots=bank['count'],image_bytes=bank['bytes'],
             code_bytes=fixedbankcode.inspect(target['cpapp-b.bin'])['program_copy_bytes'],camera_io=False)
+    if in_camera_menu:
+        from looktool import screencolormenu
+        composition.apply('screen-color-menu-cp',{'cpapp-b.bin':screencolormenu.patch_cp_live(target['cpapp-b.bin'],features['screen_color'])})
+        target.update(composition.current)
+        device_layout.structural(target['appFw.so'],target['cpapp-b.bin'])
+    if features['fixed_looks']or existing_profile:fixedbank.check_startup(target['cpapp-b.bin'])
     removal=None
     if resident and not features['precapture']:
         changes,removal=firmwareprecapture.remove(target)
         if changes:
             composition.apply('public-precapture-removal',changes)
             target.update(composition.current)
+    screen_summary=None
+    if features['screen_color']:
+        if in_camera_menu:
+            from looktool import screencolormenu
+            screen_summary=screencolormenu.inspect_cp_live(target['cpapp-b.bin'])
+        else:
+            screen_summary=screencolor.inspect(target['cpapp-b.bin'])
+    elif existing_profile:
+        # An unselected option keeps what the source firmware already carries; report it.
+        from looktool import screencolormenu
+        from looktool.fixedregion import SOURCE_CODE_START
+        cp=target['cpapp-b.bin'];at=SOURCE_CODE_START+screencolormenu.LIVE_CODE_OFFSET
+        size=len(screencolormenu.assemble_live_cp(None)[1])
+        if screencolormenu.live_hooks_present(cp) and cp[at:at+size]!=current['cpapp-b.bin'][at:at+size]:
+            raise ValueError('重建会丢失机内屏幕色彩菜单的实时代码，请从官方 2.01 固件重新构建')
+        try:screen_summary=screencolormenu.inspect_any(target['cpapp-b.bin'])
+        except ValueError as error:screen_summary=dict(unrecognized=str(error))
     return target,wanted,selected,files,dict(features=features,stages=composition.rows,
-        precapture_removal=removal,
+        precapture_removal=removal,screen_color=screen_summary,
         fixed_creative_looks=fixed,fixed_look_storage=fixed_storage,look_identity=identity,custom_shutter_sound=custom_sound,
         menu_icon_slots=[row['slot'] for row in selected if row['document'].get('menu_icon') is not None],camera_io=False)

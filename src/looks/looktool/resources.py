@@ -9,12 +9,11 @@ def decode(raw):
     if kind!=8 or not count or descriptor!=count|(((count+1)&~1)<<12):raise ValueError('Unsupported UXC index descriptor')
     base=(16+count*2+3)&~3
     if base>=len(raw) or len(raw)%4:raise ValueError('Resource index/alignment differs')
-    entries={}
-    for i in range(count):
-        pointer=struct.unpack_from('<H',raw,16+2*i)[0]
+    entries={};size=len(raw);first=0x02000000|(group<<13);unpack=struct.Struct('<I').unpack_from
+    for i,pointer in enumerate(struct.unpack_from(f'<{count}H',raw,16)):
         if pointer==0xffff:continue
-        at=base+pointer*4;rid=0x02000000|(group<<13)+i
-        if at+5>len(raw) or struct.unpack_from('<I',raw,at)[0]!=(0x1e000000|(rid&0xffffff)):
+        at=base+pointer*4;rid=first+i
+        if at+5>size or unpack(raw,at)[0]!=(0x1e000000|(rid&0xffffff)):
             raise ValueError('Resource index/record mismatch')
         end=raw.find(b'\0',at+4)
         if end<0:raise ValueError('Unterminated resource name')

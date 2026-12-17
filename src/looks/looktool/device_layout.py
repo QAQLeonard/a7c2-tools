@@ -277,7 +277,7 @@ def replace(ap,cp,replacements,*,hash_checks=True,native_photo=None,native_bank=
     for slot,raw in sorted(replacements.items()):
         six.decode(raw);at=six.TABLE_FILE+32+(slot-1)*six.TABLE_BYTES;check=six.TABLE_FILE+8+(slot-1)*4
         result[at:at+six.TABLE_BYTES]=raw;struct.pack_into('<I',result,check,six.fnv(raw));spans.extend([(at,six.TABLE_BYTES),(check,4)])
-    if identity.get('first_install'):
+    if transitions and identity.get('first_install'):
         # Derive disjoint bounded windows including bootstrap and user data.
         spans=[];start=None;last=None
         for at,(a,b) in enumerate(zip(cp,result)):

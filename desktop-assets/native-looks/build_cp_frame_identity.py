@@ -12,13 +12,12 @@ def build(zig,source,output,custom_slots=6,*,_reference_only=False):
     from support.build import compile_shared
     from support.elf import codegen_flags,check_integer_isa
     from elftools.elf.elffile import ELFFile
-    from keystone import Ks,KS_ARCH_ARM,KS_MODE_ARM
     
     OUT.mkdir(exist_ok=False)
     zig=args.zig
     contract=json.loads((ROOT/'fixed-sections/layout.json').read_text())
     bias=0x2700400-0x10000
-    from looktool.fixedbank import startup_copies
+    from looktool.fixedbank import copy_length_edits,startup_copies
     cp=args.cp.read_bytes()
     copies=startup_copies(cp)
     program=[r for r in copies if r['destination']==0x2700000]
@@ -115,11 +114,7 @@ def build(zig,source,output,custom_slots=6,*,_reference_only=False):
             target[pos:pos+len(payload)]=payload
     new_length=max(original_length,max(bias+at+size-0x2700000 for name,at,size in new))
     assert new_length<=0x20000-0xa400
-    ks=Ks(KS_ARCH_ARM,KS_MODE_ARM)
-    length=program[0]['length_words']
-    for key,half,mnemonic in [('low',new_length&65535,'movw'),('high',new_length>>16,'movt')]:
-        offset=length[key]
-        payload=bytes(ks.asm(f'{mnemonic} r2,#{half}',addr=0x108000+offset)[0])
+    for offset,payload in copy_length_edits(program[0],new_length):
         old=cp[offset:offset+4];target[offset:offset+4]=payload
         patches.append(dict(function='existing_code_copy_length',offset=offset,before=old.hex(),after=payload.hex()))
     inverse=bytearray(target)

@@ -30,8 +30,16 @@ def wb_presets_hidden(ap):
     return any(ap[at:at+len(old)]==new for at,old,new in WB_PRESET_WINDOWS)
 
 
+def _lcd_color_menu(ap):
+    from . import screencolormenu
+    return screencolormenu.ap_menu_installed(ap)
+
+
 def patch(ap,enabled=True):
     """Apply or remove the speech guards; always restore the five WB preset rows."""
+    if not enabled and _lcd_color_menu(ap):
+        # The LCD colour menu lives in the speech body that the gate makes dead.
+        raise ValueError('LCD color menu occupies the disabled speech code; restore the original AP first')
     result=bytearray(ap)
     for (attribute,at),label in zip(WB_PRESET_ROWS,WB_PRESET_LABELS):
         if struct.unpack_from('<3I',ap,at)!=(attribute,attribute,label):

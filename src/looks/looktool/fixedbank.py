@@ -177,9 +177,44 @@ def startup_copies(cp):
             result.append(dict(call=instruction.address-0x108000,destination=fields[0]['value'],
                 source=fields[1]['value']-0x108000,bytes=fields[2]['value'],
                 source_words=dict(fields[1]),length_words=dict(fields[2]),
-                NOR_words=dict(operands[('r1','ne')])if('r1','ne')in operands else None))
+                NOR_words=dict(operands[('r1','ne')])if('r1','ne')in operands else None,tail=None))
+            operands={}
+        elif mnemonic=='bl'and instruction.operands[0].imm==0x108c54:
+            # The copier zeroes the rest of the last page right after each copy.
+            fields=[operands.get((reg,''))for reg in ('r0','r1')]
+            if any(field is None or field['high']is None for field in fields):
+                raise ValueError('Fixed BOOT clear has non-immediate arguments')
+            start,size=(field['value']for field in fields)
+            if result and result[-1]['tail']is None and result[-1]['destination']<start<=(
+                    result[-1]['destination']+result[-1]['bytes']+4095):
+                result[-1]['tail']=dict(start=start,bytes=size,start_words=dict(fields[0]),length_words=dict(fields[1]))
             operands={}
     return result
+
+
+def copy_length_edits(row,length):
+    """Return (offset,ARM word) edits for a new copy length and its page-tail clear.
+
+    The clear runs after the copy: left at the old end, it would erase the bytes
+    that a longer copy just appended.
+    """
+    from keystone import Ks,KS_ARCH_ARM,KS_MODE_ARM
+    engine=Ks(KS_ARCH_ARM,KS_MODE_ARM);edits=[]
+    values=[(row['length_words'],length)]
+    if row['tail']:
+        values+=[(row['tail']['start_words'],row['destination']+length),(row['tail']['length_words'],-length&4095)]
+    for field,value in values:
+        for name,half,mnemonic in (('low',value&65535,'movw'),('high',value>>16,'movt')):
+            payload=bytes(engine.asm(f'{mnemonic}{field["condition"]} {field["reg"]},#{half}',addr=0x108000+field[name])[0])
+            edits.append((field[name],payload))
+    return edits
+
+
+def check_startup(cp):
+    """Reject a BOOT copier that clears code or colors it has already copied."""
+    for row in startup_copies(cp):
+        if row['tail']and row['tail']['start']<row['destination']+row['bytes']:
+            raise ValueError('启动程序会清除已复制的外观代码或数据，相机可能无法开机；请从官方 2.01 固件重新构建')
 
 
 def provision_cp(cp,raw):
@@ -220,6 +255,9 @@ def provision_cp(cp,raw):
             target[at:at+4]=payload
         return before
     before=words(data[0]['length_words'],len(raw))
+    if data[0]['tail']:
+        words(data[0]['tail']['start_words'],DATA_START+len(raw))
+        words(data[0]['tail']['length_words'],-len(raw)&4095)
     target[SOURCE_DATA_START:SOURCE_DATA_START+len(raw)]=raw
     moved=[]
     for row,source,payload in placements:

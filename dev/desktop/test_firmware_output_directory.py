@@ -102,3 +102,23 @@ def test_missing_environment_does_not_remove_previous_build(tmp_path,monkeypatch
     with pytest.raises(ValueError,match='Windows 镜像工具缺失'):
         firmwarelocal.build(dict(workspace=str(tmp_path),sony_firmware='unused.DAT',custom_looks=False),tmp_path)
     assert previous.read_bytes()==b'old result'
+
+
+def test_archive_may_only_grow_by_its_extended_default_templates(tmp_path):
+    """More than six looks extend the PP defaults, so the firmware archive grows with them."""
+    import io
+    import tarfile
+    from desktopapp.firmwarearchive import replace_members
+    name='0110_backup/SYSIPSX-DSLR/PP/CX89700_ALLLANG.bin'
+    source=io.BytesIO()
+    with tarfile.open(fileobj=source,mode='w') as archive:
+        for path,size in ((name,1000),('0700_part_image/dev/nflasha8',2048)):
+            row=tarfile.TarInfo(path);row.size=size;archive.addfile(row,io.BytesIO(bytes(size)))
+    original=len(source.getvalue())
+    for size in (1000,1020,1024,1025,5000):
+        value=tmp_path/f'{size}.bin';value.write_bytes(b'x'*size);target=tmp_path/f'{size}.tar'
+        overlay=replace_members(source,{name:value},target)
+        assert firmwarelocal.expected_archive_size(overlay,original)==target.stat().st_size
+        assert (target.stat().st_size>original)==(size>1024)
+    with pytest.raises(ValueError,match='length differs'):
+        firmwarelocal.expected_archive_size(overlay,original+512)

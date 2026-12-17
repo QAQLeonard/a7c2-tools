@@ -342,21 +342,23 @@ def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
     # the original attribute namespace. Extend its table/count relocation,
     # rather than letting new attributes index the following string block.
     journal_relocations=[];menu_relocations=[];enum_relocations=[]
+    relocation_targets={**enum_targets,
+        0x5b7fa90:(0x502ba98,layout['journal_formats']),
+        0x5b9cb10:(0x50d8d80,layout['journal_count']),
+        menu['info_pointer_site']:(menu['original_items_address'],menu['items_address'])}
     for section in elf.iter_sections():
         if section['sh_type']!='SHT_RELA':continue
-        for i,rel in enumerate(section.iter_relocations()):
-            expected={0x5b7fa90:(0x502ba98,layout['journal_formats']),
-                      0x5b9cb10:(0x50d8d80,layout['journal_count']),
-                      menu['info_pointer_site']:(menu['original_items_address'],menu['items_address'])}.get(rel['r_offset'])
-            if expected is None:expected=enum_targets.get(rel['r_offset'])
+        # Nearly half a million entries: unpack the raw table, not one object per row.
+        for i,(pointer,info_word,addend) in enumerate(struct.iter_unpack('<QQq',section.data())):
+            expected=relocation_targets.get(pointer)
             if expected is None:continue
-            if rel['r_info_type']!=1027 or rel['r_addend']!=expected[0]:
+            if info_word&0xffffffff!=1027 or addend!=expected[0]:
                 raise ValueError('Native table relocation differs')
             position=section['sh_offset']+i*section['sh_entsize']+16
             struct.pack_into('<q',out,position,expected[1])
-            row=dict(pointer=rel['r_offset'],before=expected[0],after=expected[1],offset=position)
-            if rel['r_offset']in enum_targets:enum_relocations.append(row)
-            elif rel['r_offset']==menu['info_pointer_site']:menu_relocations.append(row)
+            row=dict(pointer=pointer,before=expected[0],after=expected[1],offset=position)
+            if pointer in enum_targets:enum_relocations.append(row)
+            elif pointer==menu['info_pointer_site']:menu_relocations.append(row)
             else:journal_relocations.append(row)
     if len(journal_relocations)!=2:raise ValueError('Native journal table/count relocation missing')
     if len(enum_relocations)!=len(enum_targets):raise ValueError('Native enum island relocation missing')
