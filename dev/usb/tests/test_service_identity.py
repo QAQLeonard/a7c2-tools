@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import Mock,patch
 
 ROOT=Path(__file__).resolve().parents[3]
-sys.path[:0]=[str(ROOT/'src/fl23'),str(ROOT/'src/fl23/vendor')]
-spec=importlib.util.spec_from_file_location('service_first_transport',ROOT/'src/fl23/transport.py')
+sys.path[:0]=[str(ROOT/'src/camera_runtime'),str(ROOT/'src/fl23/vendor')]
+spec=importlib.util.spec_from_file_location('service_first_transport',ROOT/'src/camera_runtime/transport.py')
 t=importlib.util.module_from_spec(spec);spec.loader.exec_module(t)
 
 class SessionTests(unittest.TestCase):
@@ -33,6 +33,8 @@ class SessionTests(unittest.TestCase):
                 if owner.failure==self.driver.device.pid:raise TimeoutError('unknown auth')
             def stop(self):owner.events.append(('stop',self.driver.device.pid))
         patches=[patch.object(t,'get_device',side_effect=self.device),
+            patch.object(t,'_sony_pids',side_effect=lambda:['0e8a'] if self.missing_service else ['0336']),
+            patch.object(t,'_service_exit',None),
             patch.object(t.usb.util,'get_string',side_effect=lambda *args:self.product),
             patch.object(t.usb.util,'dispose_resources',side_effect=lambda d:self.events.append(('dispose',d.pid))),
             patch.object(t,'Bounded',Backend),patch.object(t,'GenericUsbDriver',side_effect=lambda b:b),
@@ -94,8 +96,11 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(any(e[0] in ('stop','snapshot') for e in self.events))
     def test_missing_service_identity_has_bounded_wait(self):
         self.missing_service=True
-        with self.assertRaisesRegex(RuntimeError,'服務身份未出現'):t.Session().__enter__()
-        self.assertEqual(self.clock,15)
-        self.assertEqual([e for e in self.events if e[0]=='auth'],[('auth',0x0e8a)])
+        t._service_exit=None  # a cooldown left by an earlier test in this process
+        with self.assertRaisesRegex(RuntimeError,'服務身份未出現.*已嘗試 3 次'):t.Session().__enter__()
+        # Each attempt waits SERVICE_WAIT for 0336, then cools down before re-authenticating.
+        self.assertEqual([e for e in self.events if e[0]=='auth'],[('auth',0x0e8a)]*t.SERVICE_ATTEMPTS)
+        self.assertLessEqual(self.clock,t.SERVICE_ATTEMPTS*(t.SERVICE_WAIT+1)+(t.SERVICE_ATTEMPTS-1)*t.SERVICE_COOLDOWN)
+        self.assertFalse(any(e[0] in ('stop','snapshot') for e in self.events))
 
 if __name__=='__main__':unittest.main()

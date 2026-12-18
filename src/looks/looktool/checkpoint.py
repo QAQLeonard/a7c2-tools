@@ -6,6 +6,7 @@ ZIP CRC detects damaged storage; firmware verification uses direct bytes.
 import json
 import hashlib
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import struct
@@ -16,6 +17,7 @@ PROGRAM_PATHS={'appFw.so':'/usr/lib/appFw.so','cpapp-b.bin':'/cp/cpapp-b.bin'}
 CP_KEYS=(0x02a40001,0x02a4000d)
 AP_KEYS=(0x02cf1287,0x02cf1289)
 SCHEMA='a7c2-initial-checkpoint/1'
+MAX_MANIFEST_BYTES=1024*1024
 
 def inventory():
     return set(PROGRAM_PATHS)|{'settings-ram.bin','settings-saved.bin'}|{'resources/'+n for n in nameworker.filenames()}
@@ -31,6 +33,29 @@ def archive_path(path):
     path=Path(path)
     return path/'checkpoint.private.zip' if path.is_dir() else path
 
+
+@contextmanager
+def _staged_checkpoint(path):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temporary=path.with_name(path.name+'.new')
+    # Exclusive creation reserves publication for this destination, including
+    # on filesystems without hard links. Only the owner may remove the stage.
+    stream=temporary.open('xb')
+    owned=os.fstat(stream.fileno())
+    try:
+        with stream:
+            if path.exists():
+                raise ValueError('Preserve the existing checkpoint: '+str(path))
+            yield temporary,stream
+    except BaseException:
+        try:
+            if os.path.samestat(owned,temporary.stat()):
+                temporary.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def write(path,values,identity,*,provenance,limitations=()):
     path=Path(path)
     if path.exists():raise ValueError('Preserve the existing initial checkpoint: '+str(path))
@@ -40,26 +65,30 @@ def write(path,values,identity,*,provenance,limitations=()):
         'provenance':provenance,'limitations':list(limitations),
         'scope':'AP/CP programs, 68 name resources, FL23 bindings/color units, six custom-look recipes; not a full camera filesystem or calibration reset',
         'files':sorted(values)}
-    path.parent.mkdir(parents=True,exist_ok=True)
-    temporary=path.with_name(path.name+'.new')
-    with temporary.open('xb') as stream:
-        with ZipFile(stream,'w',compression=ZIP_DEFLATED,compresslevel=6) as archive:
-            archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
-            for name in sorted(values):archive.writestr(name,values[name])
-        stream.flush();os.fsync(stream.fileno())
-    # Read compressed data once before publishing the original point.
-    _,actual=read(temporary)
-    if actual!=values:raise ValueError('Checkpoint storage readback differs')
-    os.replace(temporary,path)
+    with _staged_checkpoint(path) as (temporary,stream):
+        with stream:
+            with ZipFile(stream,'w',compression=ZIP_DEFLATED,compresslevel=6) as archive:
+                archive.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False,indent=2))
+                for name in sorted(values):archive.writestr(name,values[name])
+            stream.flush();os.fsync(stream.fileno())
+        # Read compressed data once before publishing the original point.
+        _,actual=read(temporary)
+        if actual!=values:raise ValueError('Checkpoint storage readback differs')
+        if path.exists():raise ValueError('Preserve the existing initial checkpoint: '+str(path))
+        os.replace(temporary,path)
     return manifest
 
 def read(path):
     path=archive_path(path)
     with ZipFile(path) as archive:
-        manifest=json.loads(archive.read('manifest.json'))
+        names=archive.namelist()
+        if len(names)!=len(set(names)):raise ValueError('Checkpoint contains duplicate archive entries')
+        info=archive.getinfo('manifest.json')
+        if not 0<info.file_size<=MAX_MANIFEST_BYTES:raise ValueError('Invalid checkpoint manifest size')
+        manifest=json.loads(archive.read(info))
         if manifest.get('schema')!=SCHEMA or manifest.get('version')!='2.01':raise ValueError('Unsupported checkpoint format/version')
         expected=inventory()
-        if set(manifest['files'])!=expected or set(archive.namelist())!=expected|{'manifest.json'}:
+        if set(manifest['files'])!=expected or set(names)!=expected|{'manifest.json'}:
             raise ValueError('Incomplete checkpoint; Recovery also accepts the original raw FL23 backup directory')
         same_body(manifest['identity'],manifest['identity'])
         values={name:archive.read(name) for name in expected}
@@ -68,9 +97,14 @@ def read(path):
 def copy(path,destination):
     destination=Path(destination)
     if destination.exists():raise ValueError('Preserve the existing checkpoint copy')
-    shutil.copyfile(path,destination)
-    # The ZIP reader checks storage CRC, without a separate SHA inventory.
-    read(destination)
+    with _staged_checkpoint(destination) as (temporary,dst):
+        with Path(path).open('rb') as src,dst:
+            shutil.copyfileobj(src,dst)
+            dst.flush();os.fsync(dst.fileno())
+        # The ZIP reader checks storage CRC, without a separate SHA inventory.
+        read(temporary)
+        if destination.exists():raise ValueError('Preserve the existing checkpoint copy')
+        os.replace(temporary,destination)
 
 def capture(session,programs,ram,saved):
     values=dict(programs,**{'settings-ram.bin':ram,'settings-saved.bin':saved})

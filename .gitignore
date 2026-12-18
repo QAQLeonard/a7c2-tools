@@ -3,6 +3,10 @@ __pycache__/
 .venv/
 .venv-macos/
 .venv-lut/
+.venv-desktop/
+build/
+desktop-assets/*
+!desktop-assets/native-looks/
 private/
 *.private.*
 *.ARW
@@ -14,3 +18,6 @@ diagnostic-reports/
 dist/
 .a7c2-lut-work-store/
 .a7c2-lut-backup-store/
+
+# Release inputs are committed only on temporary build/release-* branches.
+release-assets/

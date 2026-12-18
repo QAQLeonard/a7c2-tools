@@ -8,12 +8,28 @@ from .devicesession import Camera, invoke
 from .backupstore import write_json
 
 TEMPS={'checkpoint.staged.so','checkpoint.program.request','checkpoint.program.result',
-       'checkpoint.names.request','checkpoint.names.result'}
+       'checkpoint.names.request','checkpoint.names.result','shutter.staged.so','shutter.probe.result',
+       'a7c2-preview-staged.so'}
+
+
+def program_difference(expected, actual):
+    """Describe a byte mismatch without exporting programs or body data."""
+    if expected == actual:return None
+    common=min(len(expected),len(actual))
+    first=common
+    for start in range(0,common,4096):
+        end=min(start+4096,common)
+        if expected[start:end]!=actual[start:end]:
+            first=next(at for at in range(start,end) if expected[at]!=actual[at])
+            break
+    return dict(expected_bytes=len(expected),actual_bytes=len(actual),first_difference=hex(first))
+
 
 class CheckpointCamera(Camera):
     """Same body-bound service session, narrow checkpoint temporary namespace."""
     def _connect(self):
-        if self.expected.get('usb_serial_sha256'):return super()._connect()
+        if self.allow_service_resume:return super()._connect()
+        if not self.expected or self.expected.get('usb_serial_sha256'):return super()._connect()
         # Original FL23 workspaces have the normal Sony body serial only.
         # Use that existing identity rather than rejecting legacy backup2.
         from .devicesession import modules
@@ -53,10 +69,11 @@ class Rollback:
             path=Path(build['path']);magic=b'A7INS001'
             request,result='checkpoint.program.request','checkpoint.program.result'
             decode=lambda raw:checkpointworker.program_report(raw,mode,build)
-        elif kind=='names':
+        elif kind in ('names','purge'):
             path=Path(build['path']);magic=b'A7NAM001'
             request,result='checkpoint.names.request','checkpoint.names.result'
-            decode=lambda raw:checkpointworker.names_report(raw,mode,build)
+            decode=((lambda raw:checkpointworker.purge_report(raw,build)) if kind=='purge' else
+                    (lambda raw:checkpointworker.names_report(raw,mode,build)))
         elif kind=='wbi':
             path=nativebuild.ROOT/'src/fl23/assets/wbi.so';magic=b'A7WBI001'
             request,result='a7c2.wbi.request','a7c2.wbi.result'
@@ -78,7 +95,14 @@ class Rollback:
         return values
     def readback(self,camera,target):
         for name,path in checkpoint.PROGRAM_PATHS.items():
-            if camera.read(path)!=target[name]:raise ValueError('Full program readback differs: '+name)
+            actual=camera.read(path)
+            difference=program_difference(target[name],actual)
+            if difference:
+                self.record('program_readback_mismatch',result=dict(program=name,**difference))
+                raise ValueError('Full program readback differs: '+name+
+                    '; first difference='+difference['first_difference']+
+                    '; expected bytes='+str(difference['expected_bytes'])+
+                    '; actual bytes='+str(difference['actual_bytes']))
         for name in nameworker.filenames():
             if camera.read('/usr/share/app/'+name)!=target['resources/'+name]:raise ValueError('Full name readback differs: '+name)
         self.record('complete_program_and_name_bytes_verified')
@@ -113,29 +137,48 @@ class Rollback:
             for key in selected:
                 value=ram[chip][key].data
                 if read(key)!=value:write(key,value)
+        self.after_settings_write(camera,plan)
         actual_ram,actual_saved=camera.records(camera.snapshot(True)),camera.records(camera.snapshot(False))
         for previous,actual,wanted in [(before_ram,actual_ram,ram),(before_saved,actual_saved,saved)]:
             expected={(0,k):wanted[0][k].data for k in keys}
             expected.update({(1,k):wanted[1][k].data for k in checkpoint.CP_KEYS})
+            expected=self.settings_readback_expected(previous,actual,expected)
             # Restrict comparison to writable AP02cf and CP02a4; skip telemetry.
             scope=lambda r:[{k:v for k,v in r[0].items() if k>>16==0x02cf and k!=devicesettings.SAVED_TELEMETRY},
                             {k:v for k,v in r[1].items() if k>>16==0x02a4}]
             camera.core.verify_preservation(scope(previous),scope(actual),expected)
         self.record('saved_and_live_look_settings_restored')
-    def run(self,archive,battery,firmware_version):
+    def after_settings_write(self,camera,plan):
+        """Direct jobs synchronize the native model before the final snapshots."""
+        pass
+    def settings_readback_expected(self,before,after,expected):
+        return expected
+    def run(self,archive,battery,firmware_version,*,power_confirmed=False,voice_source=None):
         if firmware_version!='2.01':raise ValueError('Read the camera version page: rollback supports 2.01 only')
-        if not 50<=battery<=100:raise ValueError('Actual battery percentage must be at least 50')
+        from .power import require_power
+        power=require_power(battery,confirmed=power_confirmed)
         manifest,target=checkpoint.load_target(archive)
         if self.root.exists() and any(self.root.iterdir()):raise ValueError('Use a new rollback work directory; preserve previous results')
         self.root.mkdir(parents=True,exist_ok=True)
         print('Rollback work:',self.root,flush=True)
         self.state={'schema':'a7c2-checkpoint-rollback/1','identity':manifest['identity'],'journal':[],
-            'target':str(Path(archive).resolve()),'limitations':manifest['limitations']}
+            'target':str(Path(archive).resolve()),'limitations':manifest['limitations'],'power_confirmation':power}
         self.save('READING')
         try:
             with self.factory(manifest['identity']) as camera:
                 checkpoint.same_body(manifest['identity'],camera.identity)
+                from .requestcleanup import supersede_temporary
+                supersede_temporary(camera,self.root/'evidence/superseded-temporary',self.record)
                 current=self.capture(camera)
+                from . import voicelock
+                if voicelock.active(current['appFw.so']) and not voicelock.active(target['appFw.so']):
+                    if not voice_source:
+                        raise ValueError('此备份会解除语音关闭限制。请提供官方 2.01 文件或该备份附带的语音 ZIP，先补回资源；本次尚未写入程序。')
+                    from .resourceworker import restore_voice
+                    from .verticalresources import release
+                    target_vertical=camera.records(target['settings-ram.bin'])[0].get(0x02cf1906)
+                    release_space=(lambda:release(camera,self,current)) if target_vertical and target_vertical.data==b'\1' else None
+                    restore_voice(camera,self,voice_source,before_restore=release_space)
                 checkpoint.write(self.root/'before.private.zip',current,camera.identity,provenance={'type':'before-full-rollback'})
                 # Old FL23 backups carry their own body serial/programs/settings.
                 # Reconstruct appended names from current native records; never
@@ -171,11 +214,11 @@ class Rollback:
                     self.native(camera,'wbi',0);self.native(camera,'wbi',1)
                 elif runtime['image_mode'].strip()!='0':raise ValueError('Unsupported retained image state')
             self.save('RESTORED_AWAITING_RELOAD')
-            print('All I/O ended. Disconnect USB/power, shut down normally, wait for the access lamp, remove battery for ≥1 minute. Restart and check preview/photos/playback, then run: python recovery.py verify "'+str(self.root)+'" --accept-photos',flush=True)
+            print('All I/O ended. Disconnect USB/power, shut down normally, wait for the access lamp, remove battery for ≥1 minute. Restart and check preview/photos/playback, then run: python recovery.py verify "'+str(self.root)+'"',flush=True)
             return self.state
         except BaseException as exc:
             self.save('NEEDS_REVIEW',error=str(exc));raise
-    def verify(self,accept_photos=False):
+    def verify(self):
         self.state=json.loads(self.state_path.read_text(encoding='utf-8'))
         if self.state['phase'] not in ('RESTORED_AWAITING_RELOAD','LOADED','COMPLETE'):raise ValueError('Rollback did not finish; inspect evidence before further actions')
         manifest,target=checkpoint.read(self.root/'target.private.zip')
@@ -191,6 +234,6 @@ class Rollback:
             for span in runtime['spans']:
                 expected=target['appFw.so'][span['offset']:span['offset']+span['length']].hex()
                 if span['memory']!=expected or span['disk']!=expected:raise ValueError('Old AP is still loaded; complete a cold restart')
-        self.save('COMPLETE' if accept_photos else 'LOADED',physical_checks_accepted=accept_photos,
+        self.save('LOADED',
             loaded_state_scope='AP probe spans; CP RAM and physical behavior require user checks')
         return self.state

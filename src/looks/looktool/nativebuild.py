@@ -1,6 +1,8 @@
 """Compile job-pinned native workers from fresh verified inputs, offline."""
-import hashlib,importlib.util,json,os,shutil,subprocess
+import importlib.util,os,shutil,subprocess,sys
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from . import firmware
 from .worker import NAMES
 
@@ -10,23 +12,51 @@ def zig_command(explicit=None):
     if explicit:return [str(Path(explicit).resolve())]
     found=shutil.which('zig')
     if found:return [found]
-    if importlib.util.find_spec('ziglang') is not None:
-        import sys
+    spec=importlib.util.find_spec('ziglang')
+    if spec is not None:
+        # Local/portable runtimes may add this package to sys.path only.
+        # Its executable works directly; a fresh `python -m` loses that path.
+        for folder in spec.submodule_search_locations or []:
+            binary=Path(folder)/('zig.exe' if os.name=='nt' else 'zig')
+            if binary.is_file():return [str(binary.resolve())]
         return [sys.executable,'-m','ziglang']
     raise ValueError('Device preparation needs Zig: install requirements-device.txt or supply --zig')
 
-def compile_worker(source,header,destination,zig=None,*,fingerprints=True):
-    destination=Path(destination);destination.parent.mkdir(parents=True,exist_ok=True)
+def zig_environment():
+    """Keep compiler caches on the host, independent of firmware output media."""
     env=os.environ.copy()
+    if sys.platform=='darwin' and getattr(sys,'frozen',False):
+        # Child compiler must use the system loader, not frozen Python dylibs.
+        for key in ('DYLD_LIBRARY_PATH','DYLD_FRAMEWORK_PATH'):
+            original=env.pop(key+'_ORIG',None)
+            env.pop(key,None)
+            if original:env[key]=original
     cache=Path(os.environ.get('A7C2_ZIG_CACHE',Path.home()/'.cache/a7c2-lut/zig')).resolve()
     env['ZIG_GLOBAL_CACHE_DIR']=str(cache/'global');env['ZIG_LOCAL_CACHE_DIR']=str(cache/'local')
-    command=zig_command(zig)+['cc','-target','aarch64-linux-gnu','-shared','-fPIC','-O2',
-        '-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-unwind-tables','-fno-asynchronous-unwind-tables',
-        '-nostdlib','-g0','-Wl,--strip-debug','-Wl,--no-undefined','-Wl,-Bsymbolic','-Wl,-z,noexecstack',
-        '-I',str(ROOT/'src/fl23/native'),'-I',str(Path(header).parent),
-        '-DPATCH_MANIFEST="'+Path(header).resolve().as_posix()+'"','-o',str(destination),str(source)]
-    result=subprocess.run(command,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=180)
-    if result.returncode:raise ValueError('Native compilation failed: '+result.stderr[-4000:])
+    return env
+
+@contextmanager
+def zig_output_path(destination,env):
+    """Link on the host volume, then write ordinary output bytes."""
+    cache=Path(env['ZIG_LOCAL_CACHE_DIR']).parent
+    cache.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(prefix='output-',dir=cache) as folder:
+        local=Path(folder)/Path(destination).name
+        yield local
+        Path(destination).write_bytes(local.read_bytes())
+
+def compile_worker(source,header,destination,zig=None,*,fingerprints=True):
+    destination=Path(destination);destination.parent.mkdir(parents=True,exist_ok=True)
+    env=zig_environment()
+    with zig_output_path(destination,env) as local:
+        command=zig_command(zig)+['cc','-target','aarch64-linux-gnu','-shared','-fPIC','-O2',
+            '-mno-outline-atomics','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-unwind-tables','-fno-asynchronous-unwind-tables',
+            '-nostdlib','-g0','-Wl,--strip-debug','-Wl,--no-undefined','-Wl,-Bsymbolic','-Wl,-z,noexecstack',
+            '-I',str(ROOT/'src/fl23/native'),'-I',str(Path(header).parent),
+            '-DPATCH_MANIFEST="'+Path(header).resolve().as_posix()+'"','-o',str(local),str(source)]
+        result=subprocess.run(command,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=180,
+            creationflags=0x08000000 if os.name=='nt' else 0)
+        if result.returncode:raise ValueError('Native compilation failed: '+result.stderr[-4000:])
     blob=destination.read_bytes()
     if len(blob)>65536:raise ValueError('Native worker exceeds current staging limit')
     from elftools.elf.elffile import ELFFile
@@ -41,13 +71,13 @@ def compile_worker(source,header,destination,zig=None,*,fingerprints=True):
     if not fingerprints:return {'bytes':len(blob)}
     return {'sha256':firmware.sha(blob),'bytes':len(blob),'native_source_sha256':firmware.sha(Path(source).read_bytes()),'manifest_sha256':firmware.sha(Path(header).read_bytes())}
 
-def program_header(before,forward,reverse,*,byte_only=False):
+def program_header(before,forward,reverse,*,byte_only=False,window_priority=None):
     after=firmware.apply(before,forward,hash_checks=not byte_only)
     if firmware.apply(after,reverse,hash_checks=not byte_only)!=before:raise ValueError('Complete program inverse required')
     rows=[];lines=[];windows=[]
     for chip,name in enumerate(NAMES):
         windows.extend(dict(w,chip=chip) for w in forward['files'][name]['windows'])
-    windows.sort(key=lambda w:(0 if w['chip']==1 else 1,0 if w['bytes']>1024 else 1,int(w['offset'],16)))
+    windows.sort(key=window_priority or (lambda w:(0 if w['chip']==1 else 1,0 if w['bytes']>1024 else 1,int(w['offset'],16))))
     cbytes=lambda b:'{'+','.join(map(str,b))+'}'
     for i,w in enumerate(windows):
         old,new=bytes.fromhex(w['before_hex']),bytes.fromhex(w['after_hex'])
@@ -67,8 +97,8 @@ def program_header(before,forward,reverse,*,byte_only=False):
     if not byte_only:contract.update(before={n:firmware.sha(before[n]) for n in NAMES},after={n:firmware.sha(after[n]) for n in NAMES})
     return '\n'.join(lines)+'\n',contract
 
-def build_program(before,forward,reverse,out,zig=None,*,byte_only=False):
-    header,contract=program_header(before,forward,reverse,byte_only=byte_only)
+def build_program(before,forward,reverse,out,zig=None,*,byte_only=False,window_priority=None):
+    header,contract=program_header(before,forward,reverse,byte_only=byte_only,window_priority=window_priority)
     if header is None:return {'unchanged':True,'contract':None}
     out=Path(out);out.mkdir(parents=True,exist_ok=True);h=out/'manifest.private.h';h.write_text(header,encoding='ascii',newline='\n')
     source=ROOT/'src/fl23/native/installer.c';destination=out/'program.so'

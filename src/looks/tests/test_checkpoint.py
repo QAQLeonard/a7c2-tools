@@ -46,6 +46,8 @@ class Camera:
     def __enter__(self):return self
     def __exit__(self,*a):pass
     def read(self,path,missing=False):return self.files.get(path)
+    def temp_read(self,name,missing=False):return self.files.get('/tmp/jiritsu/'+name)
+    def temp_remove(self,name):self.files.pop('/tmp/jiritsu/'+name,None)
     def snapshot(self,memory):
         return json.dumps([{str(k):[v.data.hex(),v.attr] for k,v in p.items()} for p in (self.ram if memory else self.saved)]).encode()
     records=staticmethod(records)
@@ -66,6 +68,10 @@ class SimRollback(checkpointjob.Rollback):
     corrupt_name=False
     def native(self,camera,kind,mode,build=None):
         camera.native_calls.append((kind,mode));self.record('simulated_native',kind=kind,mode=mode)
+        if kind=='purge':
+            stale=[p for p in camera.files if p.startswith('/usr/share/app/.a7c2-')]
+            for p in stale:camera.files.pop(p)
+            return {'mode':5,'matched':len(stale),'removed':len(stale)}
         if kind=='runtime':
             return {'image_mode':camera.mode,'spans':[{'offset':0,'length':16,'memory':camera.files['/usr/lib/appFw.so'][:16].hex(),'disk':camera.files['/usr/lib/appFw.so'][:16].hex()}]}
         if kind=='wbi':
@@ -117,7 +123,7 @@ class CheckpointTests(unittest.TestCase):
         with patch.object(firmware,'sha',side_effect=AssertionError('No SHA admission')):
             state=job.run(self.archive.parent,100,'2.01')
             self.assertEqual(state['phase'],'RESTORED_AWAITING_RELOAD')
-            self.assertEqual(job.verify(True)['phase'],'COMPLETE')
+            self.assertEqual(job.verify()['phase'],'LOADED')
         for n,p in checkpoint.PROGRAM_PATHS.items():self.assertEqual(c.files[p],self.original[n])
         for n in nameworker.filenames():self.assertEqual(c.files['/usr/share/app/'+n],self.original['resources/'+n])
         self.assertTrue(all(c.property_read(k)==b'\0' for k in KEYS))
@@ -188,7 +194,7 @@ class CheckpointTests(unittest.TestCase):
         with patch('looktool.devicesession.modules',return_value=(None,SimpleNamespace(backup_records=records))):
             state=job.run(backup,100,'2.01')
         self.assertEqual(state['phase'],'RESTORED_AWAITING_RELOAD')
-        self.assertEqual(job.verify(True)['phase'],'COMPLETE')
+        self.assertEqual(job.verify()['phase'],'LOADED')
         _,target=checkpoint.read(job.root/'target.private.zip')
         self.assertEqual(target,self.original)
         self.assertFalse((backup/'checkpoint.private.zip').exists())

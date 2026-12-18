@@ -6,6 +6,23 @@ SAVED_TELEMETRY=0x02cf0b6e
 PRESERVATION_SCOPE={'schema':'a7c2-lut-settings/2','AP_group':'02cf','protected_CP_units':[hex(k) for k in PROTECTED],
     'diagnostic_only_AP_field':hex(SAVED_TELEMETRY),'other_runtime_groups':'backed-up; not compared or written'}
 
+def fl23_initial_fields(ap, records, saved=None):
+    fields = {}
+    for base_key, fade_key, attribute in ((0x02cf1287, 0x02cf12a8, 0x1565),
+                                          (0x02cf1289, 0x02cf1352, 0x1566)):
+        row = struct.unpack_from('<Q4IQ', ap, 0x57c6708 + (attribute - 0x14e9) * 32)
+        base, fade = records[0].get(base_key), records[0].get(fade_key)
+        if row[:4] != (attribute, 0, fade_key, 0x40000) or base is None or fade is None:
+            raise ValueError('FL23 Fade descriptor or setting missing')
+        if base.attr != 0x60 or fade.attr != 0x60 or len(base.data) != 1 or len(fade.data) != 4:
+            raise ValueError('FL23 Fade setting format differs')
+        if saved is not None and (saved[0].get(base_key) != base or saved[0].get(fade_key) != fade):
+            continue
+        if base.data == b'\0' and fade.data == bytes(4):
+            fields[fade_key] = struct.pack('<I', 1)
+    return fields
+
+
 def plan(ap,ram,saved,slots,*,hash_checks=True):
     from .device_layout import identify_ap,structural_ap
     (identify_ap if hash_checks else structural_ap)(ap)

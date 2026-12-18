@@ -38,6 +38,16 @@ static i64 read_all(const char *path,u8 *out,u32 size) {
     }
     cl(fd);return -75; /* reject truncation rather than parse partial maps */
 }
+static i64 pread_exact_fd(i64 fd,void *out,u32 size,u64 offset) {
+    u32 done=0,retries=0;
+    while(done<size) {
+        i64 n=sc(67,fd,(i64)((u8*)out+done),size-done,offset+done,0,0);
+        if(n==-4 && retries++<3)continue;
+        if(n<=0 || (u64)n>size-done)return n<0?n:-5;
+        done+=(u32)n;
+    }
+    return 0;
+}
 static int write_all(i64 fd,const void *data,u32 size) {
     u32 done=0,retries=0;
     while(done<size) {
@@ -94,8 +104,8 @@ static void find_model(void) {
     if(count!=1) {report.status=-14;return;}
     i64 fd=op("/proc/self/mem",0);
     if(fd<0) {report.status=fd;return;}
-    i64 n=sc(67,fd,(i64)&report.index,4,address,0,0);cl(fd);
-    if(n!=4)report.status=n<0?n:-5;
+    i64 err=pread_exact_fd(fd,&report.index,4,address);cl(fd);
+    if(err)report.status=err;
     else if(report.index>25)report.status=-22;
 }
 __attribute__((visibility("default"))) void _init(void) {
