@@ -1,4 +1,4 @@
-"""Read Sony PixelShiftInfo and validate a four-source-image RAW group.
+"""Read Sony PixelShiftInfo and validate a four- or sixteen-image RAW group.
 
 Metadata is necessary evidence, not proof of physical sensor movement. This
 does not rewrite MakerNotes, forge a supported camera model, or merge images.
@@ -104,20 +104,20 @@ def inspect(path):
         image.handle.close()
 
 
-def validate(records):
-    if len(records) != 4:
-        raise ValueError('The first implementation accepts exactly four source RAWs')
-    if len({Path(row['file']).resolve() for row in records}) != 4:
+def validate(records, *, count=4):
+    if count not in (4, 16) or len(records) != count:
+        raise ValueError('Expected a complete group of 4 or 16 source RAWs')
+    if len({Path(row['file']).resolve() for row in records}) != count:
         raise ValueError('Repeated source file')
     if len({row['model'] for row in records}) != 1:
         raise ValueError('Mixed camera models')
     if any(not row['pixel_shift'] for row in records):
         raise ValueError('Ordinary burst RAWs are not a pixel-shift group')
     info = [row['pixel_shift'] for row in records]
-    if any(row['count'] != 4 for row in info):
-        raise ValueError('Not a four-shot source group')
-    if {row['shot'] for row in info} != {1, 2, 3, 4}:
-        raise ValueError('Need source shots 1, 2, 3 and 4; no duplicates/composites')
+    if any(row['count'] != count for row in info):
+        raise ValueError(f'Not a {count}-shot source group')
+    if {row['shot'] for row in info} != set(range(1, count + 1)):
+        raise ValueError(f'Need each source shot from 1 through {count} exactly once')
     if len({row['group_id'] for row in info}) != 1:
         raise ValueError('Mixed PixelShift group IDs')
     fields = [row['exposure_fields'] for row in records]
@@ -125,7 +125,8 @@ def validate(records):
         raise ValueError('Missing shutter/aperture/ISO metadata')
     if any(row != fields[0] for row in fields[1:]):
         raise ValueError('Exposure metadata differs between source frames')
-    return {'status': 'FOUR_SHOT_METADATA_CONTRACT_PASSED',
+    return {'status': ('FOUR_SHOT_METADATA_CONTRACT_PASSED' if count == 4 else
+                       'SIXTEEN_SHOT_METADATA_CONTRACT_PASSED'),
             'ordered_files': [row['file'] for row in sorted(records, key=lambda x: x['pixel_shift']['shot'])],
             'physical_shift_verified': False, 'composition_verified': False,
             'camera_io': False, 'raw_modified': False,
@@ -137,10 +138,12 @@ def validate(records):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('raw', nargs='+', type=Path)
-    parser.add_argument('--validate-four', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--validate-four', action='store_const', dest='count', const=4)
+    modes.add_argument('--validate-sixteen', action='store_const', dest='count', const=16)
     args = parser.parse_args(argv)
     rows = [inspect(p) for p in args.raw]
-    result = validate(rows) if args.validate_four else {'camera_io': False, 'files': rows}
+    result = validate(rows, count=args.count) if args.count else {'camera_io': False, 'files': rows}
     print(json.dumps(result, indent=2))
 
 

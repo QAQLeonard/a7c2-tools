@@ -2,6 +2,10 @@
 
 [返回首页](../../README.zh-CN.md) · [English](../en/notices.md)
 
+## 像素位移参考
+
+C2 菜单和参数布局对照了 [strangelife/a7c2-pixelshift](https://github.com/strangelife/a7c2-pixelshift) 与本项目的原生重放。参考项目版权归 2026 strangelife 及贡献者，按其[非商业许可](../../dev/pixelshift/reference/LICENSE)、[NOTICE](../../dev/pixelshift/reference/NOTICE)和[设备风险告知](../../dev/pixelshift/reference/DEVICE-NOTICE.txt)保留来源。另以一份 4.28 样本独立分析控制行为，未核实样本作者。此分支重新实现 ELF 定位、成对撤回、统一缩放路径和等待布局，没有打包第三方固件或合成库。
+
 新编写的代码使用 [MIT 许可](../../LICENSE)。项目是独立研究，与 Sony、Fujifilm、Ricoh、Adobe 无隶属关系；风格名称不代表官方背书或色彩完全一致。
 
 ## 代码与研究来源

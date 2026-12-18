@@ -4,9 +4,28 @@
 
 有 A7CR 的机主可用[参考数据收集工具](cr-reference.md)提供原厂参考照片及可选的只读参数快照。
 
-目标参照 A7CR 原生流程：三脚架、静态场景、四张位移 RAW，之后在电脑合成。十六张模式作为后续目标。公开程序属于**离线研究，不是可安装或已实现像素位移的正式版本**。
+## 2026-12-18 · 四张与十六张离线整合
 
-## 当前还差什么
+[组合模块](../../dev/pixelshift/photo_profile.py)在内存中成对处理自备的 C2 AP 和 CP。调用 `compose(ap, cp, enabled=True)` 加入拍摄支持，`enabled=False` 只撤回此模块。若发现其他代码占用、半套修改或不匹配的重定位，组合会中止。不要向它传入已修改的 4.28 作为干净底稿。此分支提供可独立验证的源码。组包、签名和设备操作均不属于复现命令。
+
+1. **菜单**。保留原生关闭、4 张、16 张及每档九种间隔。按 ELF 加载段和重定位目标核对父项、子项和三个参数的取值范围，不改其他机型列。模块不设置机身开机模式，也不写校准数据。
+2. **位移**。根据对照样本的固定比例路径，在原生序号计算之后形成两个控制分量。固定缩放和显式缩放都明确写入第三分量零，避免显式缩放路径重复覆盖第二项并留下旧值。条件等待复用已经替换的向量代码空间，正常向量路径直接跳回原返回段。它不占用 LCD 的旧代码区，也不扩展预拍启动复制区。
+3. **边界**。`105` 和 `106` 是实验控制系数，未做单机标定。重放使用模拟的帧序号和开关状态，等待只观察调用参数。真实传输、机构到位、曝光同步、取消后回中、预拍同时开启及实体冷启动均未验收。没有添加机内超分合成器。
+
+安装本目录的依赖后，从仓库根目录运行下列离线检查。输入为同一份受支持底稿的私有文件。工具仅打印结果，不保存修改后的镜像。
+
+```text
+python dev/pixelshift/profile_replay.py private/c2/components/appFw.so private/c2/components/cpapp-b.bin
+python -m unittest discover -s dev/pixelshift/tests -p test_photo_profile.py
+```
+
+`A7C2_PIXELSHIFT_PAIR` 可指向包含上述两份文件的目录，启用成对回退、冲突和原生路径测试。另有 6／12／18 槽摄影构建器在本地完成组件级联测，该构建器不在此历史研究分支中。查看[核查脚本](../../dev/pixelshift/profile_replay.py)与[来源说明](notices.md)。
+
+本分支随附 [4.30 构建器接入差异](../../dev/pixelshift/photomodes-430.patch)。差异适用于已有 `dev/firmware/photomodes` 的 4.30 源码，依赖本分支的 `dev/pixelshift` 模块。构建选项 `--pixel-shift` 默认关闭。启用后会在既有摄影功能和 LCD 组合完成后运行 AP／CP 检查。仅在帧标志等于 1 时改变位移控制，另以 0、2、255 验证其他输入。
+
+四张与十六张分别使用 `raw_group.py --validate-four` 或 `--validate-sixteen`，参数后列出完整的一组源片。`displacement.py` 从文件数选择检查方式。十六张检查保留拍摄顺序，允许平移、轴互换与反向，固定步幅，不对四个子组分别拟合。仅检查中心裁切，场景运动和旋转都会影响结果。两组早期十六张素材通过分组但未通过相位检查，不能用作本次固件的实测结果。
+
+## 早期原生链路与未决项
 
 当前连续调用探索已执行 A7CR 原生 CapID 查询的请求、工作线程处理、回复及临时队列回收。这里查询的是采集编号表的可用项，不是 RAW 图像缓冲区剩余数量。冷启动配置、共享内存与操作系统对象仍包含测试输入，AP 向共享表生产编号的路径尚未接通。
 
@@ -148,8 +167,8 @@
 - [能力表重放](../../dev/pixelshift/capability_replay.py)：52 组对照执行原生机型映射和表项读取。C2 机型输入 16 对应第 9 列，相关像素位移支持值原为关闭；模拟中修改两字节可开启这个标志。测试不包含运行中的能力缓存或硬件，不生成刷写文件，也不按数字猜测 A7CR 的机型身份。
 - [各选项支持重放](../../dev/pixelshift/option_replay.py)：78 组对照执行原生机型对应的子选项显示判断。子表字段偏移与父表不同，而且必须恰好为 1。C2 的三项原本均隐藏；模拟中只开启“关／四张”后，两项可通过这层判断，十六张继续隐藏。没有执行运行时权限、缓存、菜单绘制或拍摄。
 - [参数资格重放](../../dev/pixelshift/eligibility_replay.py)：新增 26 组原始指令案例，区分菜单支持、参数是否定义及数值是否可接受。C2 的宽松兜底函数接受数值，不代表功能已定义；A7CR 定义了关／四张／十六张。用合成注册表执行 C2 原始初始化，记录到四个禁止通知；模拟补入原生定义后不再产生这些请求。通知函数只观察、不执行。另解析十条进入该参数的排他规则，保留 AUTO／影片、拍摄编码及 AF-ON 等正常限制。
-- [RAW 分组检查](../../dev/pixelshift/raw_group.py)：读取 Sony `PixelShiftInfo`（`0x202f`），检查四张不同源文件、序号及曝光记录，拒绝普通连拍、混合分组和已合成文件。元数据通过不等于证明物理位移或合成兼容。
-- [RAW 位移量测](../../dev/pixelshift/displacement.py)：分别比较两个绿色 Bayer 子阵列，量测小数像素平移，检查是否形成一像素方形。独立合成场景通过，不位移、间距错误和坏帧案例被拒绝。已核对真实 C2 普通 RAW 的解码，尚无真实像素位移序列。相机／场景运动也能产生类似影像证据，因此它不能认证马达位置或稳定完成。
+- [RAW 分组检查](../../dev/pixelshift/raw_group.py)：读取 Sony `PixelShiftInfo`（`0x202f`），检查四张或十六张不同源文件、序号及曝光记录，拒绝普通连拍、混合分组和已合成文件。元数据通过不等于证明物理位移或合成兼容。
+- [RAW 位移量测](../../dev/pixelshift/displacement.py)：分别比较两个绿色 Bayer 子阵列，量测小数像素平移，检查一像素方形或有序十六相位网格。独立合成场景通过，不位移、间距错误和坏帧案例被拒绝。相机／场景运动也能产生类似影像证据，因此它不能认证马达位置或稳定完成。
 
 序列虚函数 `run()`：C2 为 `0x348bcf0`，A7CR 为 `0x348c1b8`。C2 的 `0x34d1508` 调用封包构造 `0x353a260`；A7CR 的 `0x34d19f0` 调用 `0x353a748`。这些是研究地址，不是刷写位置。该通用命令也用于其他拍摄流程，不能依据这份检查直接向相机发送。
 
@@ -239,7 +258,7 @@ python dev/pixelshift/displacement.py 1.ARW 2.ARW 3.ARW 4.ARW --output private/d
 python -m unittest discover -s dev/pixelshift/tests -v
 ```
 
-macOS 改用 `python3`，尚未在 Mac 执行验证。未提供私人固件时，八十八项原始固件测试跳过。要运行这些测试，将环境变量 `A7C2_PIXELSHIFT_FIRMWARE_ROOT` 指向含 `a7c2-2.01/components` 和 `a7cr-support/components` 的私人目录。默认参数／替代分支／向量／完整控制／封包／反馈／CAIF 重放还需要将各机型官方的 `CX*00_ALLLANG.bin`、`CX*01_ALLLANG.bin` 放在对应 components 目录；Darwin 测试需要将私人提取的 `0640_darwin/darwin_core.bin` 放在那里。一百零五项测试方法涵盖 2941 组配对原生指令案例、26 组参数资格案例、合成元数据异常及位移量测。已有一张真实 C2 普通 RAW 被正确识别为没有像素位移分组。位移量测使用 `rawpy` 保留原 Bayer 采样，四张源 RAW 必须先通过元数据检查。
+macOS 改用 `python3`，尚未在 Mac 执行验证。未提供私人固件时，相关原始固件测试跳过。要运行这些测试，将环境变量 `A7C2_PIXELSHIFT_FIRMWARE_ROOT` 指向含 `a7c2-2.01/components` 和 `a7cr-support/components` 的私人目录。默认参数／替代分支／向量／完整控制／封包／反馈／CAIF 重放还需要将各机型官方的 `CX*00_ALLLANG.bin`、`CX*01_ALLLANG.bin` 放在对应 components 目录；Darwin 测试需要将私人提取的 `0640_darwin/darwin_core.bin` 放在那里。早期测试涵盖 2941 组配对原生指令案例、26 组参数资格案例、合成元数据异常及位移量测。已有一张真实 C2 普通 RAW 被正确识别为没有像素位移分组。位移量测使用 `rawpy` 保留原 Bayer 采样，各组源 RAW 必须先通过元数据检查。
 
 可选控制器实验需要 Ghidra 11.4.2 和 [H8/300H 语言模块](https://github.com/carllom/sleigh-h8/tree/6eb7c6f8f523ab23ff1aa8076ed5f9d0ac1576cc)。将其 `data`、`Module.manifest` 安装为本地 Ghidra 处理器模块，把[已测试的指令扩展](../../dev/pixelshift/bonobo_h8_extensions.sinc)复制到语言目录，在 `h8300h.slaspec` 末尾加入 `@include "bonobo_h8_extensions.sinc"`，并用 Ghidra 的 SLEIGH 编译器编译。这是有限范围的研究解码器，不是完整 H8/SX 支持。
 

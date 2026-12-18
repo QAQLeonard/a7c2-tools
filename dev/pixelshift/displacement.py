@@ -1,6 +1,6 @@
-"""Read-only measurement of displacement in four original, grouped RAWs.
+"""Read-only measurement of displacement in four or sixteen grouped RAWs.
 
-Checks image displacement against a one-pixel square. It cannot distinguish
+Check a one-pixel square or four interleaved half-step grids. It cannot distinguish
 sensor motion from movement of the whole camera/scene, or prove motor settling.
 No images, RAW data, metadata or firmware are changed.
 """
@@ -60,6 +60,35 @@ def square_evidence(positions, tolerance=0.15):
     return best
 
 
+def phase_evidence(positions, tolerance=0.15):
+    """Match the ordered 16-frame pattern allowing orientation and translation.
+
+    Keep the pitch fixed. A fitted scale, independent per-group translations
+    or a free permutation could incorrectly accept four repeated squares.
+    """
+    measured = np.asarray(positions, dtype=float)
+    if measured.shape != (16, 2) or not np.isfinite(measured).all():
+        raise ValueError('Need sixteen finite two-dimensional positions')
+    square = np.array([(0, 0), (1, 0), (1, 1), (0, 1)])
+    offsets = [(0, 0), (0, 0.5), (0.5, 0), (0.5, 0.5)]
+    template = np.vstack([square + offset for offset in offsets])
+    best = None
+    for axes in ((0, 1), (1, 0)):
+        for signs in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            grid = template[:, axes] * signs
+            residual = measured - grid
+            residual -= residual.mean(axis=0)
+            errors = np.linalg.norm(residual, axis=1)
+            rms = float(np.sqrt(np.mean(errors ** 2)))
+            if best is None or rms < best['rms_pixels']:
+                best = dict(rms_pixels=rms, max_error_pixels=float(errors.max()),
+                            assigned_grid_yx=grid.tolist())
+    best.update(consistent_with_sixteen_phases=best['max_error_pixels'] <= tolerance,
+                tolerance_raw_pixels=tolerance, physical_actuator_verified=False,
+                settling_verified=False, composition_verified=False)
+    return best
+
+
 def green_samples(path, crop):
     import rawpy
     with rawpy.imread(str(path)) as raw:
@@ -81,8 +110,10 @@ def green_samples(path, crop):
 
 
 def measure(paths, *, crop=1024):
+    if len(paths) not in (4, 16):
+        raise ValueError('Supply four or sixteen original source files')
     metadata = [inspect(p) for p in paths]
-    group = validate(metadata)
+    group = validate(metadata, count=len(paths))
     ordered = [Path(p) for p in group['ordered_files']]
     samples = [green_samples(p, crop) for p in ordered]
     if len({tuple(size) for _, size in samples}) != 1:
@@ -95,20 +126,25 @@ def measure(paths, *, crop=1024):
         sublattices.append(np.asarray(shifts))
     disagreement = float(np.linalg.norm(sublattices[0] - sublattices[1], axis=1).max())
     positions = np.mean(sublattices, axis=0)
-    evidence = square_evidence(positions)
+    if len(ordered) == 16:
+        evidence = phase_evidence(positions)
+        consistent = evidence['consistent_with_sixteen_phases']
+    else:
+        evidence = square_evidence(positions)
+        consistent = evidence['consistent_with_one_pixel_square']
     return {'schema': 'a7c2-pixelshift-displacement/1', 'camera_io': False,
             'sources_unchanged': True, 'ordered_files': group['ordered_files'],
             'visible_raw_shape': samples[0][1], 'crop_raw_pixels': crop,
             'alignment_shifts_raw_yx': positions.tolist(),
             'green_sublattice_disagreement_pixels': disagreement,
-            'image_evidence_consistent': evidence['consistent_with_one_pixel_square'] and disagreement <= 0.15,
+            'image_evidence_consistent': consistent and disagreement <= 0.15,
             'grid': evidence,
             'limit': 'Static tripod scene required. Image translation cannot establish actuator identity, calibration or settling.'}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('raws', nargs=4, type=Path)
+    parser.add_argument('raws', nargs='+', type=Path)
     parser.add_argument('--crop', default=1024, type=int)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)

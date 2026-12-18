@@ -2,6 +2,10 @@
 
 [Home](../../README.md) · [简体中文](../zh-CN/changelog.md)
 
+## 2026-12-18 · Pixel Shift research branch
+
+Added [four- and sixteen-shot offline composition](pixel-shift.md), conditional wait and vector replay without using LCD space. RAW tooling now checks sixteen-frame groups and ordered phases. Physical motion and cold boot remain unverified.
+
 ## v2.2-preview.1 — updated 2026-10-20
 
 - **Independent Recovery:** restore the selected complete checkpoint or original FL23 backup2 without the original workspace or any LUT job. The tool saves a compressed copy of the current state, restores programs, project names/settings, and fully reads back the result. [Recovery instructions](recovery.md).

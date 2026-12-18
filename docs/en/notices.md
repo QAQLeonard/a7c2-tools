@@ -2,6 +2,10 @@
 
 [Home](../../README.md) · [简体中文](../zh-CN/notices.md)
 
+## Pixel Shift references
+
+C2 menu and property layouts were cross-checked against [strangelife/a7c2-pixelshift](https://github.com/strangelife/a7c2-pixelshift) and our native replays. Copyright 2026 strangelife and contributors. See the upstream [noncommercial license](../../dev/pixelshift/reference/LICENSE), [NOTICE](../../dev/pixelshift/reference/NOTICE) and [device notice](../../dev/pixelshift/reference/DEVICE-NOTICE.txt). Controller behavior was independently examined in a 4.28 sample of unverified authorship. This branch implements its own ELF mapping, paired inverse, unified scaling and wait placement. No third-party firmware or merger is bundled.
+
 Newly authored code is [MIT licensed](../../LICENSE). This independent research is not affiliated with Sony, Fujifilm, Ricoh or Adobe; look names imply neither endorsement nor exact color equivalence.
 
 ## Code and research sources

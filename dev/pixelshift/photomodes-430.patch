@@ -1,0 +1,132 @@
+diff --git a/dev/firmware/photomodes/build.py b/dev/firmware/photomodes/build.py
+--- a/dev/firmware/photomodes/build.py
++++ b/dev/firmware/photomodes/build.py
+@@ -11,7 +11,7 @@
+ from tempfile import TemporaryDirectory
+
+ ROOT=Path(__file__).resolve().parents[3]
+-sys.path[:0]=[str(ROOT/p) for p in ('src','src/looks','src/fl23/vendor','src/shutter_sound','src/vertical')]
++sys.path[:0]=[str(ROOT/p) for p in ('dev','src','src/looks','src/fl23/vendor','src/shutter_sound','src/vertical')]
+ from desktopapp import cameraapi, imageedit, firmwarelocal
+ from desktopapp.firmwarearchive import replace_members
+ from looktool import fixedbank, whitebalance, device_layout, screencolormenu as lcd, fixedregion
+@@ -56,7 +56,7 @@
+     return bytes(result)
+
+
+-def prepare(usr,cp,native,out,zig,hdr_versions):
++def prepare(usr,cp,native,out,zig,hdr_versions,*,pixel_shift=False,return_cp=False):
+     targets=hdr.modules(hdr_versions)
+     lib=(native/'libog_dbl.so').read_bytes()
+     elf=ELFFile(BytesIO(lib))
+@@ -65,15 +65,23 @@
+         raise ValueError('Expected the capture-only ARM64 exposure library')
+     targets['/lib/libog_dbl.so']=lib
+     targets[AP],report=compose_ap(usr[AP],native/'menu.elf',hdr_versions)
+-    from verify import audit_elf,exercise
+-    report['relocations']=audit_elf(targets[AP],usr[AP])
+-    report['arm64_checks']=sum(exercise(targets[AP],report['slots'],int(report['reader'],16),bias,targets['/lib/hdr/sd-server.so'])
+-                               for bias in (0,1<<32))
+     for path,raw in usr.items():
+         if path.startswith('/share/app/string_'):targets[path]=labels(Path(path).name,raw)
+     if len([name for name in targets if name.startswith('/share/')])!=68:raise ValueError('Incomplete language pairs')
+     # Keep the real per-slot data, including empty identities and photo records.
+     new_cp=with_lcd(whitebalance.plan(cp,False))
++    if pixel_shift:
++        from pixelshift.photo_profile import compose as compose_shift
++        from pixelshift.profile_replay import check_ap,check_wait,check_packets
++        targets[AP],new_cp=compose_shift(targets[AP],new_cp,enabled=True)
++        report['pixel_shift']=dict(modes=[4,16],experimental=True,physical_tested=False,
++                                   **check_ap(targets[AP]),**check_wait(new_cp),**check_packets(new_cp))
++        if not lcd.inspect_cp_live(new_cp)['ingress_tag_passthrough']:
++            raise ValueError('LCD validation missing after photo composition')
++    from verify import audit_elf,exercise
++    report['relocations']=audit_elf(targets[AP],usr[AP],pixel_shift=pixel_shift)
++    report['arm64_checks']=sum(exercise(targets[AP],report['slots'],int(report['reader'],16),bias,targets['/lib/hdr/sd-server.so'])
++                               for bias in (0,1<<32))
+     source_bank=fixedbank.extract_cp(cp)
+     if fixedbank.extract_cp(new_cp)!=source_bank or fixedbank.parse(source_bank)['count']!=report['slots']:
+         raise ValueError('Unexpected changed look data')
+@@ -92,10 +100,10 @@
+                   hdr_revision=hdr.LATEST, hdr_grouping='catalog path, DCF ordinal and burst counter', hdr_format='RAW only, uncompressed',
+                   input_key_handler='original',manual_merge=False,look_ids=fixedbank.parse(source_bank)['ids'],bank_identical=True,
+                   api_bytes=len(targets[API]),menu_files=68,hdr_files=8,awb_override=False,histogram_level=True)
+-    return files,report
++    return (files,report,new_cp) if return_cp else (files,report)
+
+
+-def build(source,reference,contributed,native,output,*,hdr_versions,zig=None):
++def build(source,reference,contributed,native,output,*,hdr_versions,zig=None,pixel_shift=False):
+     output=Path(output).resolve();output.mkdir(parents=True,exist_ok=False)
+     fdat,_,_,fat=firmwarelocal.tools()
+     with TemporaryDirectory(dir=output) as tmp:
+@@ -112,7 +120,8 @@
+         usr=read_usr(folder/'usr.img')
+         with (folder/'cp.img').open('rb') as stream:
+             cp=next(e.contents.read() for e in fat.readFat(stream) if e.path.lstrip('/')=='cpapp-b.bin')
+-        files,report=prepare(usr,cp,native,output,zig,hdr_versions)
++        files,report,expected_cp=prepare(usr,cp,native,output,zig,hdr_versions,
++                                         pixel_shift=pixel_shift,return_cp=True)
+         print('Prepared components',report,flush=True)
+         edited=imageedit.edit_images(folder,files,folder/'images')
+         after=read_usr(edited['usr'])
+@@ -137,7 +146,7 @@
+                 shutil.copyfileobj(stream,dst,4<<20)
+         if candidate.stat().st_size!=decoded.stat().st_size:raise ValueError('Unexpected output length')
+         from verify import readback
+-        report['readback']=readback(candidate,output/'overlay',with_lcd(whitebalance.plan(cp,False)),{k:usr[k] for k in PRE},version=VERSION)
++        report['readback']=readback(candidate,output/'overlay',expected_cp,{k:usr[k] for k in PRE},version=VERSION)
+         report.update(precapture_and_mpr_identical=True,camera_io=False,physical_tested=False,
+                       source_version='4.20',update_version=VERSION,signed=False,card_flash_ready=False)
+         (output/'result.private.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8')
+@@ -151,4 +160,5 @@
+     for name in ('source','reference','contributed','native','output'):parser.add_argument(name,type=Path)
+     parser.add_argument('--hdr-versions',required=True,type=Path)
+     parser.add_argument('--zig',type=Path)
++    parser.add_argument('--pixel-shift',action='store_true',help='Include experimental 4/16-shot Pixel Shift support (offline only)')
+     print(build(**vars(parser.parse_args())))
+diff --git a/dev/firmware/photomodes/verify.py b/dev/firmware/photomodes/verify.py
+--- a/dev/firmware/photomodes/verify.py
++++ b/dev/firmware/photomodes/verify.py
+@@ -10,7 +10,7 @@
+ from hdr import HDR,ORIGIN,SIZE
+
+
+-def audit_elf(program, original):
++def audit_elf(program, original, *, pixel_shift=False):
+     new,old=[ELFFile(BytesIO(p)) for p in (program,original)]
+     def section(elf,name):return elf.get_section_by_name(name).data()
+     assert section(new,'.gnu.version_r')==section(old,'.gnu.version_r')
+@@ -24,13 +24,22 @@
+     oldrel=section(old,'.rela.dyn');newrel=section(new,'.rela.dyn')
+     assert len(newrel)==len(oldrel)
+     dests=set();changed=0
++    shift_rows=set()
++    if pixel_shift:
++        from pixelshift.photo_profile import PROPERTIES, PROPERTY_TABLE, UNSUPPORTED, VALIDATOR
++        shift_rows={PROPERTY_TABLE+24*key for key in PROPERTIES}
+     for i,(addr,kind,add) in enumerate(struct.iter_unpack('<QQq',newrel)):
+         if i<tags['DT_RELACOUNT']:assert kind==1027
+         assert addr not in dests
+         dests.add(addr)
+         if (addr,kind,add)!=struct.unpack_from('<QQq',oldrel,i*24):
+             assert kind==1027 and struct.unpack_from('<Q',program,addr-0x10000)[0]==add
+-            changed+=1
++            if addr in shift_rows:
++                assert struct.unpack_from('<QQq',oldrel,i*24)==(addr,kind,UNSUPPORTED)
++                assert add==VALIDATOR
++                shift_rows.remove(addr)
++            else:
++                changed+=1
+     # The existing captured-ID reader still needs its one deliberate NOP.
+     reader=next(a for a in (0x51a7134,0x51a720c) if program[a:a+4]!=original[a:a+4])
+     assert program[reader:reader+4]==struct.pack('<I',0xd503201f)
+@@ -38,7 +47,7 @@
+     assert program[reader+4:ORIGIN+SIZE]==original[reader+4:ORIGIN+SIZE]
+     assert program[HDR+0x740:HDR+0x748]==b'HDROPT01'
+     assert {0x51e5ea8,0x51f3960,0x51f3978,0x5a8cec0}<=dests
+-    assert changed==80
++    assert not shift_rows and changed==80
+     # Validate page membership and all native neighbours after relocation.
+     for page,rows,extra in ((0x51d5da0,10,((0x134,0x5a8ce38),)),
+                             (0x51e3870,9,((0x403,0x5a313a0),(0x404,0x5a3c3f8)))):

@@ -4,9 +4,28 @@
 
 A7CR owners can contribute native reference images and optional read-only settings snapshots with the [reference collector](cr-reference.md).
 
-Target: the native Sony workflow used by A7CR: tripod, static subject, four shifted RAW captures, then computer composition. Sixteen-shot support is a later goal. Published programs are **offline research, not an installable or working Pixel Shift release**.
+## 2026-12-18 · Offline four- and sixteen-shot integration
 
-## Current remaining work
+The [profile](../../dev/pixelshift/photo_profile.py) composes a privately held C2 AP/CP pair in memory. Use `compose(ap, cp, enabled=True)` to add the capture profile and `enabled=False` to remove only this profile. Unknown site contents, partially applied edits or mismatched relocations stop composition. An already modified 4.28 input is not a clean base. This branch provides independent source and verification. The commands below do not package, sign or install firmware.
+
+1. **Menu.** Native Off, four and sixteen settings and both sets of nine intervals use the C2 model column. ELF load segments and relocation destinations identify the records for three bounded properties. No saved mode or calibration data is written.
+2. **Motion.** Two control words follow the native ordinal pattern and the reference fixed-scale path. Both scaling paths explicitly clear the third word, eliminating the stale value observed in the reference override path. A conditional wait occupies superseded vector instructions. Vector production branches straight to the native epilogue, outside the wait routine. The LCD code region and pre-capture boot copy stay intact.
+3. **Limits.** The experimental factors 105 and 106 have no per-body calibration behind them. Replay supplies synthetic frame flags and ordinals and observes the delay call without sleeping. Transport, settling, synchronization, cancellation, centering, simultaneous pre-capture and cold boot remain unverified. No on-camera super-resolution merger is included.
+
+Install the dependencies in `dev/pixelshift/requirements.txt`. From the repository root, run these offline checks with private inputs from the same supported baseline. The replay prints a report without saving modified images.
+
+```text
+python dev/pixelshift/profile_replay.py private/c2/components/appFw.so private/c2/components/cpapp-b.bin
+python -m unittest discover -s dev/pixelshift/tests -p test_photo_profile.py
+```
+
+Set `A7C2_PIXELSHIFT_PAIR` to the directory containing both files to include inverse, conflict and native path tests. A separate local photo builder also passed component checks for 6/12/18 look slots. That builder is outside this historical research branch. See the [replay](../../dev/pixelshift/profile_replay.py) and [source notes](notices.md).
+
+The [4.30 builder integration diff](../../dev/pixelshift/photomodes-430.patch) targets the separate 4.30 source tree containing `dev/firmware/photomodes` and requires this branch's `dev/pixelshift` modules. Its `--pixel-shift` option is off by default. When enabled, it runs AP and CP checks after composing the photo and LCD features. Only frame flag 1 selects the modified motion path. Additional fixtures cover flags 0, 2 and 255.
+
+Supply a complete source group to `raw_group.py --validate-four` or `--validate-sixteen`. `displacement.py` selects the geometry from the file count. The sixteen-frame test allows translation, axis exchange and sign changes while keeping shot order and pitch fixed across the four subgroups. It uses a central crop and is sensitive to scene motion and rotation. Two older sets passed metadata checks but failed the phase test. They predate this candidate.
+
+## Earlier native-path research and remaining work
 
 Continuous-caller discovery now executes the A7CR native CapID request, worker handling, reply and temporary-queue destruction. This queries available capture-ID table entries, not remaining RAW image buffers. Cold configuration, shared memory and OS objects still include fixture inputs; the AP producer of shared-table entries is not connected.
 
@@ -148,8 +167,8 @@ The individual submenu options have another model-support table. A fourth RAM tr
 - [Capability descriptor replay](../../dev/pixelshift/capability_replay.py): 52 paired cases execute the original model mapping and descriptor reader. C2 model input 16 maps to column 9, where the relevant Pixel Shift support is off. A two-byte change enables this flag in emulation. Live capability caches and hardware are outside this test; no patch file is generated, and an A7CR identity is not guessed from an index.
 - [Individual-option replay](../../dev/pixelshift/option_replay.py): 78 paired cases execute the original model-based child visibility getter. Child descriptors use a different field offset from the parent and require the value exactly 1. C2's three rows are hidden; an emulated off/four-only change permits those two while leaving sixteen hidden. This does not execute live permissions, cached state, menu rendering or capture.
 - [Parameter eligibility replay](../../dev/pixelshift/eligibility_replay.py): 26 additional original-instruction cases distinguish menu support, a defined parameter and accepted values. C2's permissive fallback accepts values without defining the feature; A7CR defines off/four/sixteen. Replaying C2 initialization with synthetic registries records four inhibition notifications; an emulated native definition removes those requests. The notifier is observed, not executed. The audit also decodes ten incoming rules, retaining restrictions such as AUTO/movie mode, capture encoding and AF-ON.
-- [RAW group inspector](../../dev/pixelshift/raw_group.py): reads Sony `PixelShiftInfo` (`0x202f`), checks four unique source shots and exposure metadata, and rejects ordinary bursts, mixed groups and composite images. Passing metadata does not prove physical displacement or compatible composition.
-- [RAW displacement measurement](../../dev/pixelshift/displacement.py): compares both green Bayer sublattices, measures fractional translation and checks for a one-pixel square. Independent synthetic scenes pass; no-motion, wrong-spacing and bad-frame cases fail. Real ordinary C2 RAW decoding has been checked, but no real Pixel Shift sequence is available yet. Camera/scene movement can imitate this image evidence; it cannot certify motor position or settling.
+- [RAW group inspector](../../dev/pixelshift/raw_group.py): reads Sony `PixelShiftInfo` (`0x202f`), checks four or sixteen unique source shots and exposure metadata, and rejects ordinary bursts, mixed groups and composite images. Passing metadata does not prove physical displacement or compatible composition.
+- [RAW displacement measurement](../../dev/pixelshift/displacement.py): compares both green Bayer sublattices, measures fractional translation and checks for a one-pixel square or ordered sixteen-phase grid. Independent synthetic scenes pass; no-motion, wrong-spacing and bad-frame cases fail. Camera/scene movement can imitate this image evidence; it cannot certify motor position or settling.
 
 The sequence's virtual `run()` addresses are C2 `0x348bcf0` and A7CR `0x348c1b8`. C2 `0x34d1508` calls builder `0x353a260`; A7CR `0x34d19f0` calls `0x353a748`. These are research addresses, not write locations. The generic command is also used outside Pixel Shift. Do not issue it to the camera based on this audit.
 
@@ -239,7 +258,7 @@ python dev/pixelshift/displacement.py 1.ARW 2.ARW 3.ARW 4.ARW --output private/d
 python -m unittest discover -s dev/pixelshift/tests -v
 ```
 
-On macOS use `python3`; Mac execution has not been tested. Without private firmware, eighty-eight original-firmware tests skip. To include them, set `A7C2_PIXELSHIFT_FIRMWARE_ROOT` to the private firmware root containing `a7c2-2.01/components` and `a7cr-support/components`. The defaults/alternate/vector/control/wire/feedback/CAIF replays also need each model's official `CX*00_ALLLANG.bin` and `CX*01_ALLLANG.bin` in its components directory; the Darwin test needs the privately extracted `0640_darwin/darwin_core.bin` there. One hundred and five test methods cover 2941 paired native cases, 26 additional eligibility cases, synthetic metadata failures and displacement checks. A real ordinary C2 RAW was correctly identified as having no Pixel Shift group. Displacement measurement uses `rawpy`, retains the original Bayer samples, and requires four source RAWs passing the metadata contract.
+On macOS use `python3`; Mac execution has not been tested. Without private firmware, the corresponding original-firmware tests skip. To include them, set `A7C2_PIXELSHIFT_FIRMWARE_ROOT` to the private firmware root containing `a7c2-2.01/components` and `a7cr-support/components`. The defaults/alternate/vector/control/wire/feedback/CAIF replays also need each model's official `CX*00_ALLLANG.bin` and `CX*01_ALLLANG.bin` in its components directory; the Darwin test needs the privately extracted `0640_darwin/darwin_core.bin` there. Earlier tests cover 2941 paired native cases, 26 additional eligibility cases, synthetic metadata failures and displacement checks. A real ordinary C2 RAW was correctly identified as having no Pixel Shift group. Displacement measurement uses `rawpy`, retains the original Bayer samples, and requires four source RAWs passing the metadata contract.
 
 The optional controller experiment needs Ghidra 11.4.2 and the [H8/300H language module](https://github.com/carllom/sleigh-h8/tree/6eb7c6f8f523ab23ff1aa8076ed5f9d0ac1576cc). Install its `data` and `Module.manifest` as a local Ghidra processor module. Copy [the tested instruction extensions](../../dev/pixelshift/bonobo_h8_extensions.sinc) into its language directory, add `@include "bonobo_h8_extensions.sinc"` at the end of `h8300h.slaspec`, and compile that spec with Ghidra's SLEIGH compiler. This is a bounded research decoder, not complete H8/SX support.
 

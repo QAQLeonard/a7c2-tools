@@ -2,6 +2,8 @@
 
 [返回首页](../../README.zh-CN.md) · [English](../en/development.md)
 
+像素位移的成对组合与原生离线重放见[摄影开发说明](pixel-shift.md)。这条研究分支使用私有 AP／CP 输入，不在设备任务中自动启用。
+
 机主已于 2026 年 10 月 20 日认可将 Recovery、单槽恢复和直接服务认证的 USB 修复合入 `main`，并更新同一个 v2.2-preview.1 提交／Release。Main 保留 FL23 Windows 命令行／桌面工具、Python LUT 命令行和独立 Recovery 三个入口。后续修改使用功能分支；再次改写发布历史需另获授权。
 
 ```text

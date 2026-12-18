@@ -2,6 +2,8 @@
 
 [Home](../../README.md) · [简体中文](../zh-CN/development.md)
 
+See [Pixel Shift](pixel-shift.md) for offline AP/CP composition and native replay. The research branch takes private components and never enables the profile automatically in device jobs.
+
 The owner approved the Recovery, slot-restoration and service-first USB fixes for `main` on October 20, 2026, including updating the existing v2.2-preview.1 commit/release. Main contains FL23's Windows CLI/desktop tool, the Python LUT CLI and independent Recovery. Develop future changes on feature branches; further release rewrites need authorization.
 
 ```text
