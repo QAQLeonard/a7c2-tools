@@ -102,3 +102,27 @@ def test_missing_environment_does_not_remove_previous_build(tmp_path,monkeypatch
     with pytest.raises(ValueError,match='Windows 镜像工具缺失'):
         firmwarelocal.build(dict(workspace=str(tmp_path),sony_firmware='unused.DAT',custom_looks=False),tmp_path)
     assert previous.read_bytes()==b'old result'
+
+
+def test_build_keeps_the_chosen_destination_until_publication():
+    """A resource loop once reused the name, so finished builds were refused."""
+    import ast,inspect
+    tree=ast.parse(inspect.getsource(firmwarelocal.build))
+    stores=[node.lineno for node in ast.walk(tree) if isinstance(node,ast.Name)
+            and node.id=='destination' and isinstance(node.ctx,ast.Store)]
+    assert len(stores)==1
+
+
+def test_command_line_build_resolves_default_looks_without_pythonpath(tmp_path):
+    import json,os,sys
+    root=Path(__file__).resolve().parents[2]
+    script=root/'dev/firmware/build.py'
+    code=("import runpy,sys;sys.path.insert(0,%r);from desktopapp import firmwarelocal;"
+          "firmwarelocal.build=lambda request,job:request;sys.argv=%r;runpy.run_path(%r,run_name='__main__')"
+          %(str(root/'src'),[str(script),'source.DAT','--output',str(tmp_path/'out'),'--histogram-level'],str(script)))
+    env={key:value for key,value in os.environ.items() if key!='PYTHONPATH'}
+    result=subprocess.run([sys.executable,'-c',code],cwd=tmp_path,env=dict(env,PYTHONIOENCODING='utf-8'),
+                          capture_output=True,text=True,encoding='utf-8')
+    assert result.returncode==0,result.stderr
+    request=json.loads(result.stdout)
+    assert request['preset_pack']=='default-six-v1' and request['histogram_level'] is True

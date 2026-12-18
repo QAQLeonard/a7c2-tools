@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix firmware builds that failed at the final publishing step when a portrait or menu-icon resource was added, because a local variable replaced the selected output folder. `dev/firmware/build.py` also finds its bundled modules again when the default looks are selected.
+
 ## 3.20 release preparation (2026-12-11)
 
 - Add a required user-entered photo ID to the look generator and include stable IDs in the six bundled looks and their catalog.

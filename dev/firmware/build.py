@@ -29,6 +29,8 @@ def main():
     parser.add_argument('--signing-public-key',type=Path)
     parser.add_argument('--signing-container',type=Path,help='Original DAT metadata when source is decoded FDAT')
     args=parser.parse_args()
+    from desktopapp.worker import setup_runtime
+    setup_runtime()
     from desktopapp.firmwarelocal import build
     request=dict(sony_firmware=str(args.source),workspace=str(args.output),update_version=args.update_version,
                  whitebalance=args.whitebalance,histogram_level=args.histogram_level,ssh=args.ssh,fl23=not args.no_fl23,sound=args.sound)

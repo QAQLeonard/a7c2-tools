@@ -397,8 +397,8 @@ def build(args,job):
             if suffix.startswith('/share/app/image_'):
                 name='images/'+Path(suffix).name
                 if name not in baseline_names:
-                    destination=baseline/name;destination.parent.mkdir(parents=True,exist_ok=True)
-                    destination.write_bytes(value);baseline_names.append(name)
+                    path=baseline/name;path.parent.mkdir(parents=True,exist_ok=True)
+                    path.write_bytes(value);baseline_names.append(name)
         write_json(baseline/'baseline.private.json',dict(schema='a7c2-ssh-update-baseline/1',model='ILCE-7CM2',version='2.01',
             files=sorted(baseline_names),wanted=[{str(k):v.hex() for k,v in fields.items()} for fields in wanted]))
         for name,raw in default_members.items():
