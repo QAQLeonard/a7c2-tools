@@ -321,7 +321,7 @@ class Window(W.QMainWindow):
 
     def install_guide_page(self):
         from .installguide import InstallGuide
-        layout=self.page('安装向导', f'按三个步骤完成 {VERSION} 安装。已授信的相机可以跳过首次授信。')
+        layout=self.page('安装向导',f'选择这台相机的安装情况，按提示完成 {VERSION} 安装。')
         layout.parentWidget().parentWidget().layout().setContentsMargins(28,22,28,20)
         self.install_guide=InstallGuide(self);layout.addWidget(self.install_guide,0,QtCore.Qt.AlignTop);layout.addStretch()
 
@@ -514,7 +514,7 @@ class Window(W.QMainWindow):
 
     def firmware_page(self):
         layout=self.page('本地修改官方固件',
-            '选择固件保存位置，可直接选 SD 卡根目录。生成后继续首次授信和刷前配置，再手动卡刷。')
+            '选择固件保存位置，可直接选 SD 卡根目录。生成后按安装向导所选流程继续。')
         form=self.box(layout,'来源与输出')
         self.field(form,'firmware_source','官方 A7C II 2.01 BODYDATA.DAT',kind='file',filter='Sony firmware (*.DAT)')
         self.field(form,'firmware_output','保存位置（可选 SD 卡）',value=self.work('local-firmware'),kind='directory')
@@ -527,7 +527,7 @@ class Window(W.QMainWindow):
         self.local_wb=W.QCheckBox('加入自动白平衡优化');self.local_wb.setChecked(True)
         self.local_sound=W.QCheckBox('加入快门音效与自定义声音支持');self.local_sound.setChecked(True)
         self.local_histlevel=W.QCheckBox('DISP 直方图页同时显示水平仪')
-        self.local_histlevel.setToolTip('取景器与背屏的直方图页改用索尼内置的“直方图和水平仪”布局；尚待实机验证。')
+        self.local_histlevel.setToolTip('取景器与背屏的直方图页同时显示水平仪。')
         self.local_looks=W.QCheckBox('应用自定义外观');self.local_looks.setChecked(True)
         self.local_vertical=W.QCheckBox('加入竖屏显示资源');self.local_vertical.setChecked(True)
         self.local_voice=W.QCheckBox('删除无障碍音频并禁用无障碍功能（必选，保留索引）')
@@ -1182,7 +1182,7 @@ class Window(W.QMainWindow):
                     W.QMessageBox.information(self,'请选择官方 2.01 固件',str(exc))
                     return False
             arguments=dict(arguments,sony_firmware=source)
-        if action=='firmware_build' and not (hasattr(self,'install_guide')and self.install_guide.pending=='firmware_build'):
+        if action=='firmware_build' and not (hasattr(self,'install_guide') and (self.install_guide.pending=='firmware_build' or self.install_guide.upgrade.isChecked())):
             W.QMessageBox.information(self,'卡刷前先写入配置',
                 '生成只处理电脑文件。'+reloadguide.PREFLASH_SETTINGS+
                 '已授信的机身不必重新安装公钥；更新末尾不再运行额外配置脚本。')

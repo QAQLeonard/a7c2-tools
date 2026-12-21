@@ -70,7 +70,9 @@ def test_connection_result_updates_daily_editor_without_opening_another_session(
     write_json(window.current_job/'status.private.json',dict(action='connect',phase='SUCCEEDED',
         result=dict(service_connected=True,available_slots=list(range(1,count+1)))))
     window.process=Mock()
-    with patch('desktopapp.connectionguide.completion',return_value=None):window.finished(0,None)
+    with patch('desktopapp.window.W.QMessageBox.information') as notice:
+        window.finished(0,None)
+        notice.assert_not_called()
     assert window.look_editor.slots==list(range(1,count+1))
     assert window.look_editor.add_row(count).value()['slot']==count
 
@@ -115,7 +117,9 @@ def test_prepared_fifteenth_slot_is_preserved_and_blocked_after_connecting_twelv
     write_json(window.current_job/'status.private.json',dict(action='connect'if transport=='usb'else'ssh_connect',
         phase='SUCCEEDED',result=dict(available_slots=list(range(1,13)))))
     window.process=Mock()
-    with patch('desktopapp.connectionguide.completion',return_value=None):window.finished(0,None)
+    with patch('desktopapp.window.W.QMessageBox.information') as notice:
+        window.finished(0,None)
+        notice.assert_not_called()
     assert window.look_editor.values()==before
     assert '15 未启用'in ' '.join(window.look_editor.errors())
     assert not window.look_button.isEnabled()
