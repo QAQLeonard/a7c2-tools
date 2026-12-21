@@ -1182,7 +1182,7 @@ class Window(W.QMainWindow):
                     W.QMessageBox.information(self,'请选择官方 2.01 固件',str(exc))
                     return False
             arguments=dict(arguments,sony_firmware=source)
-        if action=='firmware_build' and not (hasattr(self,'install_guide') and (self.install_guide.pending=='firmware_build' or self.install_guide.upgrade.isChecked())):
+        if action=='firmware_build' and not (hasattr(self,'install_guide') and (self.install_guide.pending=='firmware_build' or self.install_guide.upgrading)):
             W.QMessageBox.information(self,'卡刷前先写入配置',
                 '生成只处理电脑文件。'+reloadguide.PREFLASH_SETTINGS+
                 '已授信的机身不必重新安装公钥；更新末尾不再运行额外配置脚本。')

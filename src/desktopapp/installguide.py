@@ -40,20 +40,16 @@ class InstallGuide(W.QWidget):
         self.setSizePolicy(W.QSizePolicy.Preferred,W.QSizePolicy.Maximum)
         outer=W.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(10)
         outer.setAlignment(QtCore.Qt.AlignTop)
-        mode=W.QHBoxLayout()
-        mode.setSpacing(22)
-        self.first_install=W.QRadioButton('首次安装／不确定')
-        self.upgrade=W.QRadioButton('已安装过 3.0 或以上版本')
-        self.first_install.setObjectName('guide_first_install')
-        self.upgrade.setObjectName('guide_upgrade')
-        self.modes=W.QButtonGroup(self)
-        for button in (self.first_install,self.upgrade):
-            self.modes.addButton(button)
-            mode.addWidget(button)
-        self.first_install.setChecked(True)
-        mode.addStretch()
-        outer.addLayout(mode)
-        self.route_hint=self.note(outer,'')
+        self.upgrading=False
+        self.asked=False
+        self.choice=None
+        summary=W.QHBoxLayout()
+        self.route_hint=W.QLabel()
+        self.route_hint.setWordWrap(True)
+        summary.addWidget(self.route_hint,1)
+        self.choose_mode=self.button(summary,'重新选择',self.ask_route)
+        self.choose_mode.setObjectName('guide_choose_route')
+        outer.addLayout(summary)
         self.progress=W.QLabel();self.progress.setProperty('section',True)
         outer.addWidget(self.progress)
         self.steps=StepStack();self.steps.setSizePolicy(W.QSizePolicy.Preferred,W.QSizePolicy.Maximum)
@@ -72,8 +68,6 @@ class InstallGuide(W.QWidget):
         self.config_status=self.note(p,'尚未写入配置。')
         self.full_pages=tuple(self.steps.widget(i) for i in range(self.steps.count()))
         self.first_hint=' → '.join(('生成固件','首次授信','写入配置与卡刷'))
-        if len(self.full_pages)==4:
-            self.first_hint='准备 USB 连接 → '+self.first_hint
         p=self.pane('手动卡刷','将本次生成的 BODYDATA.DAT 放在 SD 卡根目录，保留文件名。')
         self.upgrade_file=self.note(p,'')
         self.upgrade_file.setObjectName('upgrade_file')
@@ -88,12 +82,57 @@ class InstallGuide(W.QWidget):
         navigation.addStretch()
         self.next=self.button(navigation,'下一步',lambda:self.go((self.steps.currentIndex()+1)%self.steps.count()),True)
         outer.addLayout(navigation)
-        self.upgrade.toggled.connect(self.select_route)
         self.select_route(False)
 
+    def showEvent(self,event):
+        super().showEvent(event)
+        if not self.asked:
+            QtCore.QTimer.singleShot(0,self.ask_on_first_visit)
+
+    def ask_on_first_visit(self):
+        if not self.asked and self.isVisible():
+            self.ask_route()
+
+    def ask_route(self):
+        if self.choice is not None or self.pending or self.window.process is not None:
+            return
+        self.asked=True
+        dialog=W.QDialog(self.window)
+        self.choice=dialog
+        dialog.setObjectName('guide_route_dialog')
+        dialog.setWindowTitle('选择安装方式')
+        dialog.setWindowModality(QtCore.Qt.WindowModal)
+        dialog.setMinimumWidth(480)
+        box=W.QVBoxLayout(dialog)
+        box.setContentsMargins(26,24,26,22)
+        box.setSpacing(12)
+        title=W.QLabel('这台相机安装过 3.0 或以上版本吗？')
+        title.setStyleSheet('font-size:20px;font-weight:600')
+        box.addWidget(title)
+        detail=self.note(box,'已安装过的相机可直接生成固件，再手动卡刷。首次安装或不确定时，请使用完整安装向导。')
+        detail.setProperty('subtitle',True)
+        box.addSpacing(6)
+        actions=W.QHBoxLayout()
+        actions.setSpacing(12)
+        box.addLayout(actions)
+        first=self.button(actions,'首次安装／不确定',lambda:dialog.done(2))
+        first.setObjectName('guide_first_install')
+        upgrade=self.button(actions,'已安装过',dialog.accept,True)
+        upgrade.setObjectName('guide_upgrade')
+        first.setDefault(True)
+        first.setFocus()
+        def chosen(result):
+            self.choice=None
+            if result in (1,2):
+                self.select_route(result==1)
+            dialog.deleteLater()
+        dialog.finished.connect(chosen)
+        dialog.open()
+
     def select_route(self,upgrade):
+        self.upgrading=bool(upgrade)
         self.steps.use_pages(self.upgrade_pages if upgrade else self.full_pages)
-        self.route_hint.setText('生成固件 → 手动卡刷' if upgrade else self.first_hint)
+        self.route_hint.setText('已安装过 3.0 或以上版本  ·  生成固件 → 手动卡刷' if upgrade else '首次安装／不确定  ·  '+self.first_hint)
         self.go(0)
 
     def pane(self,title=None,detail=None):
@@ -169,7 +208,7 @@ class InstallGuide(W.QWidget):
         else:self.window.launch(action,args)
 
     def run(self,action,args):
-        if self.upgrade.isChecked() and action!='firmware_build':
+        if self.upgrading and action!='firmware_build':
             return
         if action=='firmware_build':
             self.built=None;self.configured=False
@@ -228,9 +267,8 @@ class InstallGuide(W.QWidget):
         if not self.bound:return
         QtCore.QTimer.singleShot(0,self.relayout)  # After the toggled panel has shown/hidden.
         v=self.window;idle=v.process is None
-        upgrade=self.upgrade.isChecked()
-        self.first_install.setEnabled(idle and not self.pending)
-        self.upgrade.setEnabled(idle and not self.pending)
+        upgrade=self.upgrading
+        self.choose_mode.setEnabled(idle and not self.pending)
         if self.built and (self.built.get('options')!=self.options() or not Path(self.built.get('path','')).is_file()):
             self.built=None;self.configured=False
             self.build_status.setText('文件或选项已改变，实际安装前请重新生成固件。');self.build_status.show()
@@ -269,7 +307,7 @@ class InstallGuide(W.QWidget):
         elif action=='firmware_build'and result.get('signed')and result.get('candidate'):
             self.built=dict(path=result['candidate'],options=args);self.configured=False
             self.refresh()
-            if self.built and self.upgrade.isChecked():
+            if self.built and self.upgrading:
                 self.go(1)
         elif action=='firmware_trust_install':
             self.trust_status.setText('公钥已写入并读回。继续写配置，随后直接卡刷。')
