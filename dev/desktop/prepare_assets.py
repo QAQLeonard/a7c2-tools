@@ -158,6 +158,24 @@ def main():
     dest=ROOT/'desktop-assets/exiftool'
     if args.exiftool_archive:
         install(dest,archive=args.exiftool_archive)
+    elif sys.platform == 'darwin' and not executable(dest).is_file():
+        # The original 13.59 URLs have expired. Use a versioned upstream
+        # distribution, checked against the author's CPAN CHECKSUMS file.
+        import hashlib
+        import tempfile
+        from desktopapp import exiftool
+        url = 'https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-13.68.tar.gz'
+        content = fetch(url)
+        expected = '5924f8d1c12f1ac2327eaa0fc59516506d3ae14fdaf5e691b025a0946c2453ef'
+        if hashlib.sha256(content).hexdigest() != expected:
+            raise ValueError('ExifTool CPAN archive checksum mismatch')
+        with tempfile.TemporaryDirectory(prefix='a7c2-mac-exiftool-') as temporary:
+            path = Path(temporary) / url.rsplit('/', 1)[1]
+            path.write_bytes(content)
+            exiftool.VERSION = '13.68'
+            install(dest, archive=path)
+        if (dest / 'installed.txt').read_text(encoding='utf-8').strip() != '13.68':
+            raise ValueError('Unexpected packaged ExifTool version')
     elif not executable(dest).is_file():
         request_file=ROOT/'dev/desktop/native-build-request.json'
         urls=__import__('json').loads(request_file.read_text(encoding='utf-8')).get('exiftool_archives',{}) if request_file.is_file() else {}
