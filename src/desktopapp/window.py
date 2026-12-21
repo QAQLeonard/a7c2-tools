@@ -12,14 +12,11 @@ from . import presets
 from . import reloadguide
 from .disclaimer import require_consent
 
-DRIVER_HINT = ('\n驱动或连接没有成功：先在“安装驱动”页卸载驱动后重装；仍不行，'
-               '可点该页的“用 Zadig 手动安装驱动”，按说明给 0E8A 和 0336 两个身份分别装 libusbK。')
-from . import connectionguide
 from .paths import ROOT, data_root, load_settings, write_json
 from .theme import WINDOW as STYLE, asset
 
 NAVIGATION = (
-    ('install','安装向导','firmware'),('drivers','安装驱动','driver'),
+    ('install','安装向导','firmware'),
     ('trust','首次授信','trust'),('firmware','生成固件','firmware'),
     ('looks','滤镜','looks'),('sound','快门音效','sound'),
     ('recovery','一键恢复','restore'),('advanced','高级设置','connection'),
@@ -103,7 +100,6 @@ class Window(W.QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.nav_items={}
         for key,title,icon in NAVIGATION:
-            if key=='drivers'and sys.platform=='darwin':title='USB 连接'
             item=W.QListWidgetItem(QtGui.QIcon(asset('nav/'+icon+'.svg')),title)
             item.setData(QtCore.Qt.UserRole,key);item.setSizeHint(QtCore.QSize(0,36))
             self.nav.addItem(item);self.nav_items[key]=item
@@ -126,7 +122,7 @@ class Window(W.QMainWindow):
         self.pages = W.QStackedWidget()
         right.addWidget(self.pages, 1)
         self.page_widgets={}
-        builders=(('install',self.install_guide_page),('drivers',self.connection_page),
+        builders=(('install',self.install_guide_page),
                   ('recovery',self.recovery_page),('looks',self.look_page),('sound',self.sound_page),
                   ('firmware',self.firmware_page),('trust',self.trust_page),('advanced',self.advanced_settings_page))
         for key,build in builders:
@@ -325,13 +321,9 @@ class Window(W.QMainWindow):
 
     def install_guide_page(self):
         from .installguide import InstallGuide
-        layout=self.page('安装向导',f'跟着下面的四步完成 {VERSION} 安装。已有驱动或已授信的相机，可以直接下一步。')
+        layout=self.page('安装向导', f'按三个步骤完成 {VERSION} 安装。已授信的相机可以跳过首次授信。')
         layout.parentWidget().parentWidget().layout().setContentsMargins(28,22,28,20)
         self.install_guide=InstallGuide(self);layout.addWidget(self.install_guide,0,QtCore.Qt.AlignTop);layout.addStretch()
-
-
-    def driver_step_failed(self,action):
-        return action in ('usb_prepare','connect','driver_install')
 
 
     def show_reload_guide(self, *, mode=None):
@@ -389,43 +381,6 @@ class Window(W.QMainWindow):
     def work(self, label):
         return str(data_root() / 'work' / (datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + label + '-' + uuid.uuid4().hex[:5]))
 
-    def connection_page(self):
-        layout = self.page('USB 连接' if sys.platform=='darwin' else '安装驱动与 USB 连接', '相机开机并选择“海量存储／Mass Storage”，使用可传数据的 USB 线。一次只连接一台相机。')
-        form = self.box(layout, 'USB 连接')
-        self.driver_identity = W.QComboBox()
-        self.driver_identity.addItems(['普通连接 · 054C:0E8A', '服务连接 · 054C:0336'])
-        form.addRow('连接身份' if sys.platform=='darwin' else '驱动目标', self.driver_identity)
-        if sys.platform == 'darwin':
-            self.field(form, 'mac_volume', 'macOS 相机存储卷', kind='folder', value='/Volumes/')
-        self.button(layout, '检测相机' if sys.platform=='darwin' else '检测相机与驱动', 'driver_scan')
-        if sys.platform == 'win32':
-            # Manual Zadig installation sits beside the automatic one: many
-            # computers where the automatic install fails succeed with it.
-            drivers = W.QHBoxLayout()
-            layout.addLayout(drivers)
-            self.button(drivers, '准备两阶段驱动并测试连接（自动）', 'usb_prepare', primary=True)
-            zadig = W.QPushButton('用 Zadig 手动安装驱动（自动失败时）')
-            zadig.setObjectName('zadig_guide')
-            zadig.setProperty('primary', True)
-            zadig.clicked.connect(self.show_zadig_guide)
-            drivers.addWidget(zadig)
-            self.buttons.append(zadig)
-        else:
-            self.button(layout, '准备 USB 服务连接', 'usb_prepare', primary=True)
-        self.button(layout, '单独安装所选身份的驱动（高级）' if sys.platform == 'win32'
-                    else '检查 USB 访问（macOS 无需 Zadig）', 'driver_install',
-                    lambda: {'pid': ['0e8a', '0336'][self.driver_identity.currentIndex()]})
-        if sys.platform == 'darwin':
-            self.button(layout, '推出选中的相机存储卷', 'mac_unmount', lambda: {'volume': self.text('mac_volume')})
-        self.button(layout, '测试服务连接（不写固件）', 'connect')
-        self.button(layout, '检测 USB 连接稳定性（只读）', 'usb_stability')
-        if sys.platform == 'win32':
-            self.button(layout, '卸载相机驱动，恢复 Windows 默认连接', 'driver_uninstall',
-                        lambda: {'pids': ['0e8a', '0336']})
-        hint = W.QLabel('连接中断后先查看完整日志。报错不会触发重新刷写或自动重装驱动。')
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-        layout.addStretch()
 
     def recovery_page(self):
         layout=self.page('一键恢复','先将版本设为 2.00，再手动卡刷原厂内容恢复包。')
@@ -804,12 +759,16 @@ class Window(W.QMainWindow):
         self.button(layout,'测试 SSH 连接','ssh_connect',self.ssh_update_args,primary=True)
         note=W.QLabel('相机固件需包含索尼云创内置接口。开启相机 Wi-Fi 后连接；关闭 Wi-Fi 后服务自动停止。')
         note.setWordWrap(True);layout.addWidget(note)
-        usb=self.box(layout,'USB · 线刷连接')
-        usb.addRow(W.QLabel('相机开机，USB 连接模式选择“海量存储”。'))
+        usb=self.box(layout,'USB 连接')
+        note=W.QLabel('请使用数据线连接相机，选择海量存储。连接前请关闭「照片」和「图像捕捉」。')
+        note.setWordWrap(True);usb.addRow(note)
+        self.field(usb, 'mac_volume', '相机存储卷', kind='folder', value='/Volumes/')
         row=W.QHBoxLayout();usb.addRow(row)
-        self.button(row,'检测相机与驱动','driver_scan')
-        driver=W.QPushButton('USB 连接工具…' if sys.platform=='darwin' else 'USB 驱动安装与连接工具…')
-        driver.clicked.connect(lambda:self.select_page('drivers'));row.addWidget(driver);self.buttons.append(driver)
+        self.button(row,'检测相机','usb_scan')
+        self.button(row,'推出所选存储卷','mac_unmount',lambda: {'volume':self.text('mac_volume')})
+        checks=W.QHBoxLayout();usb.addRow(checks)
+        self.button(checks,'测试服务连接','connect')
+        self.button(checks,'检测 USB 稳定性（只读）','usb_stability')
 
     def transport_controls(self,layout,key):
         row=W.QHBoxLayout();row.addWidget(W.QLabel('连接方式'))
@@ -1097,18 +1056,6 @@ class Window(W.QMainWindow):
         self.sound_player.play();self.sound_preview_status.setText('正在电脑播放当前声音。')
 
 
-    def show_zadig_guide(self):
-        from .zadigguide import TITLE, TEXT, URL
-        dialog = W.QDialog(self); dialog.setWindowTitle(TITLE); dialog.resize(820, 680)
-        layout = W.QVBoxLayout(dialog)
-        content = W.QTextBrowser(); content.setPlainText(TEXT); layout.addWidget(content)
-        row = W.QHBoxLayout(); layout.addLayout(row)
-        download = W.QPushButton('打开 Zadig 下载页'); download.setProperty('primary', True)
-        download.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(URL)))
-        close = W.QPushButton('关闭'); close.clicked.connect(dialog.accept)
-        row.addWidget(download); row.addWidget(close)
-        dialog.exec()
-
     def show_look_format_guide(self):
         from .lookguide import TITLE,TEXT
         dialog=W.QDialog(self);dialog.setWindowTitle(TITLE);dialog.resize(800,650)
@@ -1265,13 +1212,6 @@ class Window(W.QMainWindow):
                 W.QMessageBox.warning(self, '声音工作区需要核对', str(exc));return
             if not ready:
                 W.QMessageBox.information(self, '请先转换片段', '还没有转换好的声音。请先选择声音文件、设置起点和长度，点「转换所选片段」，成功后再试听。');return
-        if action == 'driver_uninstall':
-            answer = W.QMessageBox.question(self, '卸载相机驱动',
-                '将备份并卸载 Sony 054C:0E8A／0336 的第三方驱动，让 Windows 重新识别相机。\n'
-                '完成后可能需要拔插 USB，重新选择海量存储模式。此操作不修改相机固件。\n现在卸载？',
-                W.QMessageBox.Yes | W.QMessageBox.Cancel, W.QMessageBox.Cancel)
-            if answer != W.QMessageBox.Yes:
-                return
         writing = action in jobs.POWER_ACTIONS
         if writing:
             target=arguments.get('look')or arguments.get('workspace')or''
@@ -1321,7 +1261,7 @@ class Window(W.QMainWindow):
         self.log_offset = 0
         self.log.clear()
         self.log_toggle.setChecked(True)
-        self.camera_operation = action in jobs.CAMERA_ACTIONS or action == 'driver_install'
+        self.camera_operation = action in jobs.CAMERA_ACTIONS
         for button in self.buttons:
             button.setEnabled(False)
         self.look_editor.setEnabled(False)
@@ -1383,7 +1323,7 @@ class Window(W.QMainWindow):
         success=code==0 and status.get('phase')=='SUCCEEDED'
         action=status.get('action');result=status.get('result',{})
         if success and 'available_slots' in result:self.look_editor.set_slots(result['available_slots'])
-        if success and action in ('usb_prepare','connect'):self.settings['connection_verified']=True
+        if success and action=='connect':self.settings['connection_verified']=True
         if success and action=='firmware_trust_verify':self.settings['trust_latest_work']=result['workspace']
         if success and action=='firmware_trust_install':self.remember_trust_install(result)
         if success and action in ('direct_looks_import','direct_verify')and result.get('mode')in ('install_all','look_import','slot_default'):
@@ -1398,7 +1338,6 @@ class Window(W.QMainWindow):
         sound_notice=reloadguide.sound_notice(action,result)if success else None
         message=result.get('message')or('读写已结束，请按弹窗重开相机。'if waiting else'操作完成。')
         if not success:message='操作停止：'+status.get('error','进程异常退出，退出码 '+str(code))+'。请导出诊断包。'
-        if not success and sys.platform=='win32'and self.driver_step_failed(action)and status.get('error_type')!='ServiceExitUnconfirmed':message+=DRIVER_HINT
         if sound_notice:message=sound_notice['status']
         if success and action in ('firmware_build','firmware_factory_build')and result.get('signed'):
             message='固件已生成：'+result['candidate']+'。SD 卡只需要这份 BODYDATA.DAT。'
@@ -1413,16 +1352,12 @@ class Window(W.QMainWindow):
             self.look_editor.set_operations([])
         self.refresh_look_controls();self.refresh_factory_controls();self.refresh_trust_controls()
         self.install_guide.finished(status,success);self.install_guide.refresh()
-        driver_notice=connectionguide.completion(action,result)if success else None
-        if driver_notice:self.status.setText(driver_notice[0]);W.QMessageBox.information(self,*driver_notice)
-        elif success and action=='firmware_settings_install'and result.get('standalone'):
+        if success and action=='firmware_settings_install'and result.get('standalone'):
             self.status.setText(result['message'])
             W.QMessageBox.information(self,'竖屏配置已保存',result['message'])
         elif success and action=='firmware_settings_install':
             self.status.setText('刷前配置已保存；拔 USB 后保持开机，直接手动卡刷。')
             W.QMessageBox.information(self,'刷前配置已保存',reloadguide.PREFLASH_SETTINGS)
-        elif not success and status.get('error_type')=='ServiceExitUnconfirmed':
-            W.QMessageBox.warning(self,'驱动步骤停止：尚未确认退出服务模式',status.get('error','请保留日志。'))
         elif sound_notice:W.QMessageBox.information(self,sound_notice['title'],sound_notice['text'])
         elif action=='usb_stability':
             if success:W.QMessageBox.information(self,'USB 只读检测通过',result.get('note','只读传输检测完成，没有写入相机。'))

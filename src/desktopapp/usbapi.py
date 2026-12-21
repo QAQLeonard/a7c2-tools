@@ -24,21 +24,19 @@ def _other_temp_names():
 
 
 class Connection:
-    def __init__(self,workspace,*,zig=None,drivers_prepared=False,camera=None):
+    def __init__(self,workspace,*,zig=None,camera=None):
         self.workspace=Path(workspace);self.workspace.mkdir(parents=True,exist_ok=True)
-        self.zig=zig;self.drivers_prepared=drivers_prepared
+        self.zig=zig
         self.camera=camera;self._owns_camera=camera is None
 
     def __enter__(self):
         from looktool.nativebuild import compile_worker
         from looktool.devicesession import Camera
-        from .platforms import usb_drivers
         config=self.workspace/'usb-api.h';config.write_text('/* fixed API adaptor */\n',encoding='ascii')
         binary=self.workspace/'usb-api.so'
         compile_worker(ROOT/'src/camera_api/usb_command.c',config,binary,self.zig,fingerprints=False)
         self.blob=binary.read_bytes()
         if self._owns_camera:
-            if not self.drivers_prepared:usb_drivers.prepare(self.workspace)
             self.camera=Camera();self.camera.__enter__()
         return self
 

@@ -158,10 +158,6 @@ def get_device(pid):
 class DiagnosticUsbFailure(RuntimeError): pass
 class ReadinessFailure(DiagnosticUsbFailure): pass
 class SonyBusyFailure(DiagnosticUsbFailure): pass
-# Optional desktop-only driver preparation between the two enumerations.
-# CLI sessions leave it unset; it never retries authentication or firmware I/O.
-SERVICE_DRIVER_SETUP = None
-SERVICE_DRIVER_PRESENT = None
 READY_WAIT=30
 SONY_BUSY_WAIT=10
 POLL_INTERVAL=1
@@ -325,11 +321,10 @@ def wait_normal_return(seconds=10):
         time.sleep(.25)
 
 
-def _wait_for(pid,seconds,seen,prepare=None):
+def _wait_for(pid,seconds,seen):
     """Enumerate only; record every Sony identity seen while waiting."""
     started=time.monotonic()
     deadline=started+seconds
-    prepared=False
     last=None
     while True:
         current=_sony_pids()
@@ -339,14 +334,6 @@ def _wait_for(pid,seconds,seen,prepare=None):
             last=current
         for found in current:
             if found not in seen:seen.append(found)
-        if prepare is not None and not prepared:
-            present=SERVICE_DRIVER_PRESENT() if SERVICE_DRIVER_PRESENT is not None else False
-            if present or (SERVICE_DRIVER_PRESENT is None and '%04x'%pid in current):
-                if '%04x'%pid not in seen:seen.append('%04x'%pid)
-                prepare();prepared=True
-                # Driver installation/UAC must not consume the interface's
-                # re-enumeration budget. Re-open the new device, not a stale handle.
-                deadline=time.monotonic()+seconds
         try:return get_device(pid)
         except usb.core.USBError as exc:
             if getattr(exc,'backend_error_code',None)!=-4:raise
@@ -415,10 +402,10 @@ class Session:
                 # An authentication error is not retried or followed by stop.
             finally:usb.util.dispose_resources(dev)
             seen=[]
-            self.dev=_wait_for(0x0336,SERVICE_WAIT,seen,prepare=SERVICE_DRIVER_SETUP)
+            self.dev=_wait_for(0x0336,SERVICE_WAIT,seen)
             if self.dev is not None:break
             if '0336' in seen:
-                raise RuntimeError('服务身份 0336 已出现，但接口无法打开；请保留驱动与 USB 日志，不重新认证。')
+                raise RuntimeError('服务身份 0336 已出现，但接口无法打开；请保留 USB 日志，不重新认证。')
             # No service identity ever appeared, so no service session exists
             # and nothing was sent to the camera after authentication.
             print('认证后相机未进入服务模式（期间出现的 Sony USB 身份：%s）。'%('、'.join(seen) or '无'),flush=True)

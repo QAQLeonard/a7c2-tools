@@ -19,19 +19,18 @@ def run():
     with patch.object(window,'load_settings',return_value={}):view=window.Window(demo=True)
     try:
         view.timer.stop();guide=view.install_guide
-        assert VERSION=='3.11'
-        assert guide.steps.count()==3 and guide.driver_pane is None
-        assert guide.driver_button is None and len(guide.panels)==1
-        assert view.nav_items['drivers'].text()=='USB 连接'
+        assert VERSION=='3.20'
+        assert guide.steps.count()==3
+        assert len(guide.panels)==1
+        assert 'drivers' not in view.nav_items
         assert guide.steps.widget(0).isAncestorOf(view.fields['firmware_source'])
         assert not any('驱动' in label.text() for label in guide.findChildren(W.QLabel))
-        assert not any(guide.isAncestorOf(button) for button in (
-            view.page_widgets['drivers'].findChild(W.QPushButton,'action_usb_prepare'),))
+        assert view.page_widgets['advanced'].findChild(W.QPushButton,'action_usb_scan') is not None
         with patch.object(view,'launch',side_effect=AssertionError('Navigation accessed worker')):
             for expected in (1,2,0):
                 guide.next.click();app.processEvents()
                 assert guide.steps.currentIndex()==expected
-            for key in ('drivers','firmware','advanced','install'):
+            for key in ('firmware','advanced','install'):
                 view.select_page(key);app.processEvents()
         assert guide.steps.widget(0).isAncestorOf(view.fields['firmware_source'])
         with patch.object(W.QMessageBox,'information') as popup:

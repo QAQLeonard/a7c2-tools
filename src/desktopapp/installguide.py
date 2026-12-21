@@ -1,7 +1,6 @@
-"""Compact installation guide sharing the original driver and firmware panels."""
+"""Three-step macOS installation guide sharing the firmware editor."""
 from copy import deepcopy
 from pathlib import Path
-import sys
 from PySide6 import QtCore,QtWidgets as W
 
 
@@ -39,10 +38,6 @@ class InstallGuide(W.QWidget):
         outer.addWidget(self.progress)
         self.steps=StepStack();self.steps.setSizePolicy(W.QSizePolicy.Preferred,W.QSizePolicy.Maximum)
         outer.addWidget(self.steps)
-        self.driver_pane=None;self.driver_status=None;self.driver_button=None
-        if sys.platform!='darwin':
-            self.driver_pane=self.pane()
-            self.driver_status=self.note(self.driver_pane,'');self.driver_status.hide()
         self.firmware_pane=self.pane()
         self.build_status=self.note(self.firmware_pane,'');self.build_status.hide()
         p=self.pane('首次授信','第一次安装时，通过 USB 安装机身公钥；已有授信可直接下一步。软件会自动保留原始备份。')
@@ -82,21 +77,14 @@ class InstallGuide(W.QWidget):
     def bind(self):
         v=self.window
         # Reparent the existing widgets; fields, actions and sidebar remain shared.
-        for index,host in (('drivers',self.driver_pane),('firmware',self.firmware_pane)):
-            if host is None:continue
-            home=v.page_widgets[index].widget().layout()
-            column=home.itemAt(0).widget()
-            placeholder=W.QWidget();W.QVBoxLayout(placeholder)
-            self.panels.append((home,host,column,placeholder))
-            self.constraints[id(column)]=column.layout().sizeConstraint()
-        if self.driver_pane is not None:
-            self.driver_button=v.page_widgets['drivers'].findChild(W.QPushButton,'action_usb_prepare')
+        home=v.page_widgets['firmware'].widget().layout()
+        column=home.itemAt(0).widget()
+        placeholder=W.QWidget();W.QVBoxLayout(placeholder)
+        self.panels.append((home,self.firmware_pane,column,placeholder))
+        self.constraints[id(column)]=column.layout().sizeConstraint()
         self.build_button=v.page_widgets['firmware'].findChild(W.QPushButton,'action_firmware_build')
-        for button,action,args in ((self.driver_button,'usb_prepare',v.common),
-                                  (self.build_button,'firmware_build',v.firmware_args)):
-            if button is None:continue
-            button.clicked.disconnect()
-            button.clicked.connect(lambda _checked=False,a=action,f=args:self.run_original(a,f))
+        self.build_button.clicked.disconnect()
+        self.build_button.clicked.connect(lambda: self.run_original('firmware_build',v.firmware_args))
         for name in ('fl23','wb','sound','looks','vertical','ssh'):
             getattr(v,'local_'+name).toggled.connect(self.refresh)
         v.local_presets.toggled.connect(self.refresh)
@@ -219,12 +207,11 @@ class InstallGuide(W.QWidget):
         if self.pending is None or status.get('action')!=self.pending:return
         action=self.pending;args=self.pending_args;self.pending=None;self.pending_args=None
         result=status.get('result',{})
-        label={'usb_prepare':self.driver_status,'firmware_build':self.build_status,
+        label={'firmware_build':self.build_status,
                'firmware_trust_install':self.trust_status,'firmware_settings_install':self.config_status}.get(action)
         if label:label.show()
         if not success:
             if label:label.setText('此步骤未完成，请查看下方日志。')
-        elif action=='usb_prepare'and self.driver_status is not None:self.driver_status.setText('连接检查完成。按弹窗重开相机并接回 USB 后，再继续。')
         elif action=='firmware_build'and result.get('signed')and result.get('candidate'):
             self.built=dict(path=result['candidate'],options=args);self.configured=False
             self.build_status.setText('固件已保存至：'+result['candidate']+'。继续首次授信或写入配置。')

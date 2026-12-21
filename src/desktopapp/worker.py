@@ -70,19 +70,15 @@ def run(action, args, job):
                   'ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_sound_task','ssh_restore_version'):
         from .sshupdates import run as ssh_updates
         return ssh_updates(action,args,job)
-    if action in ('driver_scan', 'driver_install', 'driver_uninstall', 'usb_prepare', 'mac_unmount'):
-        from .platforms import usb_drivers as drivers
-        if action == 'driver_scan':
-            result = drivers.scan()
-            write_json(job / 'driver-report.private.json', result)
-            return result
-        if action == 'driver_install':
-            return drivers.install(args, job)
-        if action == 'driver_uninstall':
-            return drivers.uninstall(args, job)
-        if action == 'usb_prepare':
-            return drivers.prepare(job,elevated=True) if args.get('elevated') else drivers.prepare(job)
-        return drivers.unmount_camera_volume(args['volume'])
+    if action == 'usb_scan':
+        from .platforms.macos_usb import scan
+        result = scan()
+        write_json(Path(job)/'usb-scan.private.json',result)
+        print(json.dumps(result,ensure_ascii=False,indent=2),flush=True)
+        return result
+    if action == 'mac_unmount':
+        from .platforms.macos_media import unmount_camera_volume
+        return unmount_camera_volume(args['volume'])
     if action == 'connect':
         from looktool.devicesession import Camera
         with Camera() as camera:

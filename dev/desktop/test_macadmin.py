@@ -21,7 +21,7 @@ def test_camera_actions_need_mac_authorization(action):
         assert not macadmin.required(action)
 
 
-@pytest.mark.parametrize('action',['sound_import','compile_look','plugin_install','driver_scan','setup_all','direct_factory_reset'])
+@pytest.mark.parametrize('action',['sound_import','compile_look','plugin_install','usb_scan','setup_all','direct_factory_reset'])
 def test_offline_actions_do_not_request_privileges(action):
     with patch.object(macadmin.sys,'platform','darwin'),patch.object(macadmin.os,'geteuid',return_value=501,create=True):
         assert not macadmin.required(action)

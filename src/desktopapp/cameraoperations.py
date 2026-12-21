@@ -117,7 +117,7 @@ def run(action,args,job,*,connection=None):
             session=nullcontext(Connection(args['bind_ip'],args.get('client_private'),args.get('host_public'),Path(job)/'ssh-connection'))
         else:
             from .usbapi import Connection
-            session=Connection(Path(job)/'usb-api',zig=args.get('zig'),drivers_prepared=args.get('drivers_prepared',False))
+            session=Connection(Path(job)/'usb-api',zig=args.get('zig'))
     else:session=nullcontext(connection)
     results=[]
     state=dict(schema='a7c2-camera-api-job/1',action=action,workspace=str(output),results=results,

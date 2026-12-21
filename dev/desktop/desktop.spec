@@ -52,6 +52,7 @@ for folder in ('src/desktopapp', 'src/camera_runtime', 'src/looks/looktool',
                'src/vertical', 'src/shutter_sound', 'src/camera_api', 'plugins', 'desktop-assets'):
     for source in (root / folder).rglob('*'):
         relative = source.relative_to(root)
+        if relative.as_posix().startswith('src/fl23/vendor/pmca/usb/driver/windows/'):continue
         if relative.parts[:2]==('desktop-assets','profile-library-v1'):continue
         if relative.parts[:2]==('desktop-assets','creative-look-library-v2'):continue
         if relative.parts[:2]==('desktop-assets','presets'):continue
@@ -71,7 +72,9 @@ for folder in ('src/desktopapp', 'src/camera_runtime', 'src/looks/looktool',
 for relative,source in install_files().items():
     folder='desktop-assets/presets/default-six-v1' if sys.platform=='darwin' else 'desktop-assets/profile-library-v1'
     datas.append((str(source),str(Path(folder)/Path(relative).parent)))
-for name in ('desktop.py', 'LICENSE', 'README.md', 'README.zh-CN.md', 'desktop-requirements.txt',
+for name in ('README.md', 'README.zh-CN.md'):
+    datas.append((str(root/'dev/desktop/mac-docs'/name),'.'))
+for name in ('desktop.py', 'LICENSE', 'desktop-requirements.txt',
              'dev/ssh/session.py', 'dev/ssh/temporary.c', 'dev/firmware/edit_ext2.py',
              'dev/firmware/trust_image.py', 'dev/firmware/embed_updater.py',
              'docs/en/lut-formats.md', 'docs/zh-CN/lut-formats.md',
@@ -86,7 +89,7 @@ if os.environ.get('A7C2_BUILD_PREVIEW_GATE_TRIAL') == '1':
     entry = root / 'dev/desktop/preview_gate_entry.py'
 a = Analysis([str(entry)], pathex=[],
              binaries=binaries, datas=datas, hiddenimports=hidden,
-             excludes=['tkinter', 'matplotlib', 'pandas', 'IPython', 'pytest',
+             excludes=['pmca.usb.driver.windows', 'tkinter', 'matplotlib', 'pandas', 'IPython', 'pytest',
                        'torch.testing._internal', 'torch.fx.passes.tests'])
 # PyInstaller's Torch hook collects source data independently of collect_all.
 a.datas = [row for row in a.datas

@@ -1,4 +1,4 @@
-"""Download build-time driver/metadata helpers, without running either."""
+"""Prepare Mac build resources."""
 import argparse
 from pathlib import Path
 import urllib.request
@@ -12,7 +12,7 @@ import json
 from profilepack import files as profile_files,archive_values
 
 ROOT = Path(__file__).resolve().parents[2]
-DRIVER = 'https://github.com/Timocop/libwdi-wdi-releases/releases/download/v1.0/x64.zip'
+
 
 
 def fetch(url):
@@ -138,21 +138,6 @@ def main():
         print(export_presets(args.export_presets));return
     if args.preset_archive:import_presets(args.preset_archive)
     elif args.presets_url:import_presets(io.BytesIO(fetch(args.presets_url)))
-    if sys.platform == 'win32':
-        dest = ROOT / 'desktop-assets/windows'
-        dest.mkdir(parents=True, exist_ok=True)
-        exe = dest / 'wdi-simple.exe'
-        if not exe.exists():
-            with zipfile.ZipFile(io.BytesIO(fetch(DRIVER))) as archive:
-                item = next(n for n in archive.namelist() if Path(n).name.lower() == 'wdi-simple.exe')
-                exe.write_bytes(archive.read(item))
-        (dest / 'SOURCE.txt').write_text(
-            'libwdi wdi-simple driver helper, https://github.com/pbatard/libwdi\n'
-            'Prebuilt distributor: ' + DRIVER + '\n'
-            'GNU LGPL v3 or later; source and license: https://github.com/pbatard/libwdi/blob/master/COPYING\n', encoding='utf-8')
-        license_file = dest / 'COPYING.txt'
-        if not license_file.exists():
-            license_file.write_bytes(fetch('https://raw.githubusercontent.com/pbatard/libwdi/master/COPYING'))
     sys.path.insert(0,str(ROOT/'src'))
     from desktopapp.exiftool import install,executable
     dest=ROOT/'desktop-assets/exiftool'
@@ -196,7 +181,7 @@ def main():
     from desktopapp.presets import refresh_assets
     refresh_labels(ROOT)
     if (ROOT/'desktop-assets/presets/default-six-v1/slot1.a7look').is_file():refresh_assets(ROOT)
-    print('Build helpers prepared. No driver installed; no camera connected.')
+    print('Build helpers prepared. No camera connected.')
 
 
 if __name__ == '__main__':

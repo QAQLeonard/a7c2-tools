@@ -186,7 +186,7 @@ def export_support(job, destination):
         with zipfile.ZipFile(temporary, 'x', zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('environment.json', json.dumps(summary, indent=2))
             for name in ['request.private.json', 'status.private.json', 'worker.log',
-                         'process.log', 'result.private.json', 'driver-report.private.json',
+                         'process.log', 'result.private.json', 'usb-scan.private.json',
                          'authorization.private.json','authorization.stdout.log','authorization.stderr.log',
                          'privilege.private.json','usb-stability.private.json','backend-workspace.private.json']:
                 path = job / name
@@ -197,15 +197,6 @@ def export_support(job, destination):
                     archive.writestr('diagnostics/transactions/'+name,json.dumps(value,ensure_ascii=False,indent=2))
             except (OSError,ValueError,TypeError) as exc:
                 archive.writestr('diagnostics/transactions/read-error.txt',str(exc))
-            # SetupAPI is particularly useful for driver installation failures.
-            setupapi = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'INF/setupapi.dev.log'
-            if sys.platform == 'win32' and setupapi.exists():
-                try:
-                    with setupapi.open('rb') as stream:
-                        stream.seek(max(0, setupapi.stat().st_size - 512000))
-                        archive.writestr('diagnostics/setupapi-tail.log', stream.read())
-                except OSError as exc:
-                    archive.writestr('diagnostics/setupapi-read-error.txt', str(exc))
         if destination.exists():
             raise FileExistsError(str(destination))
         os.replace(temporary, destination)

@@ -147,10 +147,9 @@ class AdvertisedSlotsTests(unittest.TestCase):
             camera.__exit__=Mock()
             def compile_worker(source,config,output,*args,**kwargs):output.write_bytes(b'worker')
             with patch('looktool.nativebuild.compile_worker',side_effect=compile_worker), \
-                    patch('looktool.devicesession.Camera') as factory, \
-                    patch('desktopapp.platforms.usb_drivers.prepare') as drivers:
+                    patch('looktool.devicesession.Camera') as factory:
                 with Connection(tmp,camera=camera) as channel:self.assertIs(channel.camera,camera)
-                factory.assert_not_called();drivers.assert_not_called()
+                factory.assert_not_called()
                 camera.__exit__.assert_not_called()
                 self.assertEqual(channel.blob,b'worker')
 

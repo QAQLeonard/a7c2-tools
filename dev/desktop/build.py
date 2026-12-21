@@ -112,6 +112,10 @@ def main():
                     '--distpath',str(output),'--workpath',str(args.workpath.resolve()),
                     str(ROOT/'dev/desktop/desktop.spec')],cwd=ROOT,check=True)
     if sys.platform == 'darwin':
+        from mac_package_check import verify
+        check = verify(output/'A7C2Tools.app')
+        (output/'mac-content-self-test.json').write_text(
+            json.dumps(check, indent=2)+'\n', encoding='utf-8')
         from macos_binary import prepare_scipy
         report = prepare_scipy(output/'A7C2Tools.app')
         (output/'macos-binary-self-test.json').write_text(
