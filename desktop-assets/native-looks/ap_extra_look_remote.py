@@ -15,7 +15,13 @@ def remote_hooks(emit,ptr,layout,slots=7):
     for first,descriptor in starts:
         for n,family in enumerate(families):
             site=first+n*28+20
-            source=layout['descriptors'if descriptor else'values'][family]
+            # Match the A/B scene snapshot during a preview. Numeric values
+            # are the first word of each live descriptor, but the presenter
+            # still packs them as four-byte scalars. Keep the base committed.
+            from_descriptor=descriptor or family>=3
+            source=layout['descriptors'if from_descriptor else'values'][family]
+            source_stride=440 if from_descriptor else 44
+            stride=440 if descriptor else 44
             destination=PREFIX+(counts.descriptor_offset+40*family if descriptor else family*4)
             body=[f'add x16,x19,#{destination>>12},lsl #12',
                   f'add x16,x16,#{destination&4095}',*ptr('x17',source)]
@@ -27,7 +33,6 @@ def remote_hooks(emit,ptr,layout,slots=7):
                     *ptr('x16',0x165d3e0),'blr x16',*body,'ldp x17,x30,[sp,#16]',
                     'ldp x15,x16,[sp],#0x20','ret'])
             else:
-                stride=440 if descriptor else 44
                 wrapper=emit(lambda address:labels(address,[
                     'stp x14,x15,[sp,#-0x40]!','stp x16,x17,[sp,#16]',
                     'str x30,[sp,#32]',*ptr('x16',0x165d3e0),'blr x16',
@@ -38,14 +43,14 @@ def remote_hooks(emit,ptr,layout,slots=7):
                     *([item for off in range(0,40,8)for item in
                         (f'ldr x15,[x17,#{off}]',f'str x15,[x16,#{off}]')]
                       if descriptor else ['ldr w15,[x17]','str w15,[x16]']),
-                    f'add x16,x16,#{stride}',f'add x17,x17,#{stride}',
+                    f'add x16,x16,#{stride}',f'add x17,x17,#{source_stride}',
                     'subs w14,w14,#1','b.ne @copy',
                     'ldr x14,[sp,#40]','msr nzcv,x14','ldr x30,[sp,#32]',
                     'ldp x16,x17,[sp,#16]','ldp x14,x15,[sp],#0x40','ret']))
             copies.append(dict(site=site,original='bl 0x165d3e0',wrapper=wrapper,
                                family=family,descriptor=descriptor,source=source,
                                destination=destination,bytes=40 if descriptor else 4,
-                               extras=counts.extras,stride=440 if descriptor else 44))
+                               extras=counts.extras,stride=stride,source_stride=source_stride))
 
     # The original native range check observes eighteen original attributes.
     # Include the corresponding extra field in that same changed-bit query.

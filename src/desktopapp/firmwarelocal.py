@@ -276,7 +276,7 @@ def build(args,job):
     major,minor=version_bytes(update_version)
     if args.get('looks'):
         from looktool import bundle
-        bundle.documents(dict(looks=args['looks']),allow_menu_icons=True,custom_slots=18)
+        bundle.documents(dict(looks=args['looks']),allow_menu_icons=True,custom_slots=features['custom_slots'])
     if args.get('preset_pack'):
         from .presets import resolve
         resolve(args)

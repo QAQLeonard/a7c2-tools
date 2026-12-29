@@ -9,6 +9,10 @@ from pathlib import Path
 from .paths import ROOT
 
 PACK = 'default-six-v1'
+# Importing the window from a source checkout precedes worker.setup_runtime().
+# Keep the packaged import path intact.
+if not getattr(sys,'frozen',False) and str(ROOT/'src/looks') not in sys.path:
+    sys.path.insert(0,str(ROOT/'src/looks'))
 from looktool.looklabels import defaults
 NAMES = tuple(row['name'] for row in defaults())
 MENU_ICON_LABELS = tuple(row['icon_text'] for row in defaults())

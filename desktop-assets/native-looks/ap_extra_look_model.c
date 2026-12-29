@@ -22,7 +22,7 @@ typedef unsigned long uptr;
 #endif
 enum { FAMILIES=11, EXTRA_ITEMS=A7LOOK_CUSTOM_SLOTS-6,
        FIELDS=FAMILIES*EXTRA_ITEMS, ORIGINAL_ITEMS=18,
-       MENU_ITEMS=19+EXTRA_ITEMS,
+       MENU_ITEMS=19+EXTRA_ITEMS, NATIVE_LOOK_TOKENS=20, FIRST_CUSTOM_RAW=10,
        SCENE_DESCRIPTOR_OFFSET=(FIELDS*4+15)&~15,
        ORIGINAL_ATTRIBUTES=0x379d, UNDEFINED_ATTRIBUTE=0x379e,
        TOTAL_ATTRIBUTES=ORIGINAL_ATTRIBUTES+FIELDS+1,
@@ -131,11 +131,14 @@ static struct {
     u64 notices[TOTAL_ATTRIBUTES][6];
     struct NativeFlags *flag_table[TOTAL_ATTRIBUTES];
     struct NativeFlags flags[FIELDS];
-    /* The native Current Look descriptor ends immediately before the next
-     * value. Keep its original nineteen option bytes and main byte in place;
-     * only option19 has separately owned storage. */
+    /* Never extend the native descriptor in place. The menu and flag API
+     * must see exactly the same inhibition state for an appended look. */
     struct CurrentLookFlags current_look_flags;
+#if A7LOOK_NATIVE_ENUMS
+    u8 unavailable;
+#else
     u8 current_look_extra_flag[EXTRA_ITEMS];
+#endif
     u8 current_look_bitmap[MENU_ITEMS];
     u64 current_look_range[3];
     u32 journal_formats[TOTAL_ATTRIBUTES][4];
@@ -143,6 +146,8 @@ static struct {
     u64 journal_count;
     u32 values[FIELDS];
     u8 descriptors[FIELDS][40];
+    /* A separate disabled row for a transient missing UI selection. */
+    u64 unavailable_descriptor[5];
     u32 snapshots[FIELDS];
     u32 setting_shadow[SETTING_COUNT][SETTING_WORDS];
     struct BackupField live[FIELDS], setting[FIELDS];
@@ -171,9 +176,9 @@ static struct {
     u32 menu_reverse_pair[2*EXTRA_ITEMS], menu_alias_pair[2*EXTRA_ITEMS];
 #if A7LOOK_NATIVE_ENUMS
     struct EnumRow enum_rows[2135+EXTRA_ITEMS];
-    struct EnumPair current_look_enums[MENU_ITEMS];
+    struct EnumPair current_look_enums[NATIVE_LOOK_TOKENS+EXTRA_ITEMS];
     u32 enum_ranges[0xc9b][3];
-    uptr enum_vectors[22][0x3fb9-0x3e0d+1];
+    uptr enum_vectors[22][NATIVE_LOOK_TOKENS];
 #endif
 } model;
 
@@ -186,21 +191,21 @@ static u32 undefined_zero(void){return 0;}
 static void undefined_noop(void){}
 static void undefined_write(const u32 *value){(void)value;}
 static void undefined_store(u32 value){(void)value;}
-static u32 a7look_model_current_look_option19(void) {
-    u64 lock;
-    ((void(*)(void*))(model.base+0x2e06cc0))(&lock);
-    u32 result=model.current_look_extra_flag[0];
-    ((void(*)(void*))(model.base+0x2e068cc))(&lock);
-    return result;
-}
-#if A7LOOK_CUSTOM_SLOTS > 7
 static u32 current_look_extra_option(u32 extra) {
     u64 lock;
     ((void(*)(void*))(model.base+0x2e06cc0))(&lock);
-    u32 result=model.current_look_extra_flag[extra];
+    /* A group restriction can precede the per-option update. Read both
+     * under the original lock without modifying either inhibition count. */
+    const u8 *group=model.current_look_flags.flag;
+    const u8 *item=model.current_look_flags.items[19+extra];
+    u32 result=(group && *group) || !item ? 1 : *item;
     ((void(*)(void*))(model.base+0x2e068cc))(&lock);
     return result;
 }
+static u32 a7look_model_current_look_option19(void) {
+    return current_look_extra_option(0);
+}
+#if A7LOOK_CUSTOM_SLOTS > 7
 #define A7LOOK_SLOT(N) static u32 extra_option##N(void){return current_look_extra_option(N);}
 #include "ap_extra_look_fields.h"
 #undef A7LOOK_SLOT
@@ -248,7 +253,7 @@ static void notice_set_value(u32 family,u32 value) {
     model.values[family]=value;
     if(FAMILY(family)==1 || FAMILY(family)==2)*(u32*)extra(family)=value;
 }
-static void set(u32 family,const u32 *value) {
+static void apply_field(u32 family,const u32 *value) {
     uptr base=model.base;u64 context[2],lock;
     ((void(*)(void*))(base+0x178f950))(context);
     ((void(*)(void*))(base+0x2e06cc0))(&lock);
@@ -260,7 +265,19 @@ static void set(u32 family,const u32 *value) {
     ((void(*)(void*))(base+finishes[FAMILY(family)]))(&update);
     ((void(*)(void*))(base+0x2e068cc))(&lock);
     ((void(*)(void*))(base+0x178f974))(context);
-    ((void(*)(u32))(base+0x2506218))(0x14e9+FAMILY(family)*18);
+}
+static void notify_family(u32 kind) {
+    ((void(*)(u32))(model.base+0x2506218))(0x14e9+kind*18);
+}
+static void set(u32 family,const u32 *value) {
+    apply_field(family,value);
+    notify_family(FAMILY(family));
+}
+static void restore_fields(const u32 *values) {
+    /* Keep each native transaction intact. Each family notification reads
+     * all slots, so publish it once, after the final lock is released. */
+    for(u32 f=0;f<FIELDS;f++)apply_field(f,&values[f]);
+    for(u32 kind=0;kind<FAMILIES;kind++)notify_family(kind);
 }
 
 #define FIELD(N) \
@@ -294,14 +311,16 @@ model.notices[attribute(N)][5]=(uptr)value##N;
 __attribute__((visibility("default")))
 void a7look_model_init(uptr base,const u32 *live_keys,const u32 *setting_keys) {
     model.base=base;
+    u8 *inactive=(u8*)model.unavailable_descriptor;
+    *(u32**)(inactive+8)=(u32*)inactive;
+    inactive[20]=1;
 #if A7LOOK_NATIVE_ENUMS
+    /* Type-1 rules enumerate the entire inclusive range, not just keys in
+     * our dictionary. Expanding it into exposure compensation corrupts
+     * unrelated inhibit counts and can deliver option 40 to a 25-item look. */
     copy(model.enum_ranges,(void*)(base+0x421f1f8),sizeof(model.enum_ranges));
-    model.enum_ranges[0x5f5][1]=0x3fb9;
-    for(u32 n=0;n<22;n++) {
-        copy(model.enum_vectors[n],(void*)(base+enum_sources[n][1]),20*sizeof(uptr));
-        for(u32 extra=0;extra<EXTRA_ITEMS;extra++)
-            model.enum_vectors[n][0x3fb9-extra-0x3e0d]=model.enum_vectors[n][12];
-    }
+    for(u32 n=0;n<22;n++)
+        copy(model.enum_vectors[n],(void*)(base+enum_sources[n][1]),sizeof(model.enum_vectors[n]));
 #endif
     copy(model.operations,(void*)(base+0x571a560),ORIGINAL_ATTRIBUTES*48);
     copy(model.notices,(void*)(base+0x5584c38),ORIGINAL_ATTRIBUTES*48);
@@ -310,7 +329,11 @@ void a7look_model_init(uptr base,const u32 *live_keys,const u32 *setting_keys) {
     model.current_look_flags.flag=current->flag;
     model.current_look_flags.count=MENU_ITEMS;
     for(u32 n=0;n<19;n++)model.current_look_flags.items[n]=current->items[n];
+#if A7LOOK_NATIVE_ENUMS
+    for(u32 n=0;n<EXTRA_ITEMS;n++)model.current_look_flags.items[19+n]=current->items[FIRST_CUSTOM_RAW];
+#else
     for(u32 n=0;n<EXTRA_ITEMS;n++)model.current_look_flags.items[19+n]=&model.current_look_extra_flag[n];
+#endif
     model.flag_table[0x66b]=(void*)&model.current_look_flags;
     copy(model.current_look_range,(void*)(base+0x56c4118+24*0x66b),24);
     copy(model.current_look_bitmap,(void*)model.current_look_range[1],19);
@@ -379,6 +402,8 @@ void a7look_model_init(uptr base,const u32 *live_keys,const u32 *setting_keys) {
 #include "ap_extra_look_fields.h"
 #undef A7LOOK_FIELD
     copy(model.menu_items,(void*)(base+0x5998e48),19*184);
+    const u32 *reverse=(const u32*)(base+0x3dd2960);u32 original_property=0;
+    for(u32 i=0;i<5424;i++)if(reverse[2*i]==0x7f8){original_property=reverse[2*i+1];break;}
 #if A7LOOK_CUSTOM_SLOTS == 7
     u8 *item=(u8*)model.menu_items+19*184;
     copy(item,(u8*)model.menu_items+12*184,184);
@@ -391,15 +416,9 @@ void a7look_model_init(uptr base,const u32 *live_keys,const u32 *setting_keys) {
     model.menu_item_pair[0]=0x1532;
     model.menu_item_pair[1]=(uptr)item;
     model.menu_reverse_pair[0]=0x1532;
-    const u32 *reverse=(const u32*)(base+0x3dd2960);
-    for(u32 i=0;i<5424;i++)if(reverse[2*i]==0x7f8) {
-        model.menu_reverse_pair[1]=reverse[2*i+1];
-        break;
-    }
+    model.menu_reverse_pair[1]=original_property;
     model.menu_alias_pair[0]=0x1532;model.menu_alias_pair[1]=0x1532;
 #else
-    const u32 *reverse=(const u32*)(base+0x3dd2960);u32 original_property=0;
-    for(u32 i=0;i<5424;i++)if(reverse[2*i]==0x7f8){original_property=reverse[2*i+1];break;}
     for(u32 n=0;n<EXTRA_ITEMS;n++) {
         u8 *item=(u8*)model.menu_items+(19+n)*184;
         copy(item,(u8*)model.menu_items+12*184,184);
@@ -427,22 +446,29 @@ void a7look_model_register_enums(void *destination,
     u32 count=(u32)(last-first);
     struct EnumRow *current=(void*)0;
     const struct EnumRow *original_base=(void*)0;
+    if(count!=2135)goto unexpected;
     copy(model.enum_rows,first,count*sizeof(struct EnumRow));
     for(u32 n=0;n<count;n++) {
         if(first[n].attribute==0x66b)current=&model.enum_rows[n];
         if(first[n].attribute==0x14f3)original_base=&first[n];
     }
-    u32 pairs=0;
+    if(!current || !original_base)goto unexpected;
+    u32 pairs=0,custom_token=0;
     for(struct EnumNode *node=current->values.first;node;node=node->next) {
+        if(pairs==NATIVE_LOOK_TOKENS)goto unexpected;
         model.current_look_enums[pairs++]=(struct EnumPair){node->value,node->token};
+        if(node->value==FIRST_CUSTOM_RAW)custom_token=node->token;
     }
-    /* Scalar tokens encode exactly (kind4, raw19..30). Their values are
-     * independent of the property dictionary key. */
-    static const u32 tokens[12]={
-        0x3fb9,0x3fb8,0x3fb7,0x3fb6,0x3fb5,0x3fb4,
-        0x3fb3,0x3fb2,0x3fb1,0x3fb0,0x3faf,0x3fae};
+    /* The linker checks equivalent rules at native offsets 12..17. */
+    if(custom_token<0x3e0d+12 || custom_token>0x3e0d+17)goto unexpected;
+    /* Only exclusion lookup aliases the first native custom look. Menu,
+     * setting, backup and photo IDs remain distinct. Do not infer a token
+     * from a raw value or from the iteration order of a native hash map. */
     for(u32 n=0;n<EXTRA_ITEMS;n++) {
-        model.current_look_enums[pairs++]=(struct EnumPair){19+n,tokens[n]};
+        /* A previous rejected registration may have installed the fallback
+         * flag. Rebind to the current native state without clearing it. */
+        model.current_look_flags.items[19+n]=model.current_look_flags.items[FIRST_CUSTOM_RAW];
+        model.current_look_enums[pairs++]=(struct EnumPair){19+n,custom_token};
         struct EnumRow *added=&model.enum_rows[count+n];
         copy(added,original_base,sizeof(*added));
         added->attribute=attribute(n*FAMILIES);
@@ -452,6 +478,14 @@ void a7look_model_register_enums(void *destination,
     ((void(*)(void*,const void*,const void*,u64))(base+0x247ad5c))(
         destination,model.enum_rows,model.enum_rows+count+EXTRA_ITEMS,buckets);
     ((void(*)(void*))(base+0x247a650))(&current->values);
+    return;
+unexpected:
+    /* Never publish a missing template as token zero, or a foreign token.
+     * Pass the original registry through and mark appended choices unavailable. */
+    model.unavailable=1;
+    for(u32 n=0;n<EXTRA_ITEMS;n++)model.current_look_flags.items[19+n]=&model.unavailable;
+    ((void(*)(void*,const void*,const void*,u64))(base+0x247ad5c))(
+        destination,first,last,buckets);
 }
 #endif
 
@@ -499,17 +533,20 @@ static i32 full_setting_index(uptr snapshot) {
     if(snapshot==model.base+0x88bad88)return 1;
     return -1;
 }
+static u32 active_value(u32 f) {
+    return (FAMILY(f)==1 || FAMILY(f)==2)?model.values[f]:notice_active(f);
+}
 __attribute__((visibility("default")))
 void a7look_model_capture_full_setting(uptr snapshot) {
     i32 index=full_setting_index(snapshot);
     if(index<0)return;
     for(u32 f=0;f<FIELDS;f++)
-        model.full_shadow[index][f]=(FAMILY(f)==1 || FAMILY(f)==2)?model.values[f]:*(u32*)extra(f);
+        model.full_shadow[index][f]=active_value(f);
 }
 __attribute__((visibility("default")))
 void a7look_model_capture_alternate_setting(void) {
     for(u32 f=0;f<FIELDS;f++)
-        model.alternate_shadow[f]=(FAMILY(f)==1 || FAMILY(f)==2)?model.values[f]:*(u32*)extra(f);
+        model.alternate_shadow[f]=active_value(f);
 }
 __attribute__((visibility("default")))
 u32 a7look_model_update_alternate_setting(const u8 *mask) {
@@ -563,14 +600,18 @@ void a7look_model_capture_scene(void *destination) {
     /* Caller retains the original scene-producer lock. Store values and
      * descriptor bytes together in that presenter's own snapshot tail. */
     u8 *out=destination;
-    copy(out,model.values,sizeof(model.values));
+    /* A/B presenters read scalar values from the first part of this
+     * snapshot. During an edit, the descriptor may already reflect the
+     * preview while the backing value still holds the prior commit. */
+    for(u32 f=0;f<FIELDS;f++)
+        ((u32*)out)[f]=FAMILY(f)>=3?notice_active(f):model.values[f];
     copy(out+SCENE_DESCRIPTOR_OFFSET,model.descriptors,sizeof(model.descriptors));
 }
 __attribute__((visibility("default"))) void a7look_model_load_saved(void) {
-    for(u32 family=0;family<FIELDS;family++)set(family,&model.full_shadow[0][family]);
+    restore_fields(model.full_shadow[0]);
 }
 __attribute__((visibility("default"))) void a7look_model_load_setting(u32 setting) {
-    for(u32 family=0;family<FIELDS;family++)set(family,&model.setting_shadow[setting][family]);
+    if(setting<SETTING_COUNT)restore_fields(model.setting_shadow[setting]);
 }
 static i32 native_setting_index(uptr snapshot) {
     /* The same snapshot producer also serves temporary export buffers. Only
@@ -605,7 +646,11 @@ void a7look_model_bind_codec(uptr snapshot,u32 operation,u32 *stack_fields) {
             (void*)(model.base+0x88d9260),&model.live[f].key);
         field[18]=values!=0;
         field[19]=operation==2;
-        *(uptr*)(field+(operation==1?32:24))=values?(uptr)&values[f]:0;
+        /* Catalog rows outlive the stack buffer used by a card import.
+         * Rebind both directions, including when the owner is unknown. */
+        uptr word=values?(uptr)&values[f]:0;
+        *(uptr*)(field+24)=operation==1?0:word;
+        *(uptr*)(field+32)=operation==1?word:0;
         *(u64*)(field+40)=4;
     }
 }
@@ -613,8 +658,16 @@ __attribute__((visibility("default")))
 void a7look_model_capture_native_setting(uptr snapshot,u32 *stack_fields) {
     u32 *values=stack_fields?stack_fields:mode_codec_snapshot(snapshot);
     if(!values)return;
-    for(u32 family=0;family<FIELDS;family++)
-        values[family]=FAMILY(family)?model.values[family]:0;
+    /* Match the active full snapshot even when the value store still
+     * holds a previous numeric edit. Modes keep the fixed ST base. */
+    for(u32 f=0;f<FIELDS;f++)values[f]=FAMILY(f)?active_value(f):0;
+}
+__attribute__((visibility("default")))
+void a7look_model_recall_setting(uptr destination,uptr source) {
+    u32 *to=mode_codec_snapshot(destination),*from=mode_codec_snapshot(source);
+    if(!to || to==from)return;
+    if(from)copy(to,from,FIELDS*4);
+    else a7look_model_capture_native_setting(destination,(u32*)0);
 }
 __attribute__((visibility("default")))
 u32 a7look_model_validate_setting(uptr snapshot,u32 mode,u8 *mask,u32 *stack_fields) {
@@ -667,7 +720,7 @@ u32 a7look_model_repair_setting(uptr snapshot,const u8 *mask,u32 *stack_fields) 
 __attribute__((visibility("default")))
 void a7look_model_restore_native_setting(uptr snapshot) {
     u32 *values=mode_codec_snapshot(snapshot);
-    if(values)for(u32 family=0;family<FIELDS;family++)set(family,&values[family]);
+    if(values)restore_fields(values);
 }
 __attribute__((visibility("default"))) i32 a7look_model_index(u32 raw) {
 #if A7LOOK_CUSTOM_SLOTS == 7

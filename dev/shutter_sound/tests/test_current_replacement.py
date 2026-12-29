@@ -60,7 +60,7 @@ def test_only_actual_concurrent_request_is_locked(tmp_path):
     with replacement.command_lock(tmp_path/'sound'):pass
 
 
-@pytest.mark.parametrize('command',['install','audition','on','off','verify','restore-sound'])
+@pytest.mark.parametrize('command',['install','on','off','verify','restore-sound'])
 @pytest.mark.parametrize('boot',[b'',BOOT1])
 def test_old_jobs_reports_and_boot_proof_never_gate_new_sound_request(tmp_path,command,boot):
     root,state=sound_cli.workspace(tmp_path/'sound',True,tmp_path/'backup')
@@ -73,8 +73,19 @@ def test_old_jobs_reports_and_boot_proof_never_gate_new_sound_request(tmp_path,c
         with replacement.CurrentRequest(root,state,command) as request:assert request.open(None) is cam
     assert state['pending'] is None and 'replacement_stop' not in state
     assert not any('boot_id' in c.args[0] for c in cam.read.call_args_list)
-    if command=='audition':assert '/tmp/jiritsu/shutter.custom.lease' not in files
-    else:assert files['/tmp/jiritsu/shutter.custom.lease']==marker
+    assert files['/tmp/jiritsu/shutter.custom.lease']==marker
+
+
+@pytest.mark.parametrize('boot',[b'',BOOT1])
+def test_reaudition_cannot_discard_an_unowned_lease_even_after_reboot(tmp_path,boot):
+    root,state=sound_cli.workspace(tmp_path/'sound',True,tmp_path/'backup')
+    marker=b'unidentified lease'
+    files={'/proc/sys/kernel/random/boot_id':boot,'/tmp/jiritsu/shutter.custom.lease':marker}
+    cam=camera(files)
+    with patch.object(trial,'factory',return_value=cam),pytest.raises(ValueError,match='试听报告'):
+        with replacement.CurrentRequest(root,state,'audition') as request:request.open(None)
+    cam.temp_remove.assert_not_called()
+    assert files['/tmp/jiritsu/shutter.custom.lease']==marker
 
 
 def test_stale_sound_worker_files_are_archived_and_replaced_without_reading_old_jobs(tmp_path):

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import json
+import math
 import os
 import platform
 import sys
@@ -22,6 +23,55 @@ def new_job(action, arguments):
     write_json(root / 'request.private.json', request)
     write_json(root / 'status.private.json', {'phase': 'QUEUED', 'action': action})
     return root
+
+
+def completion(root, pending=None):
+    """A worker exit is not success evidence if its report cannot be read."""
+    action = pending
+    try:
+        request = json.loads((root/'request.private.json').read_text(encoding='utf-8'))
+        if (not isinstance(request, dict) or not isinstance(request.get('action'), str)
+                or not request['action'].strip()):
+            raise ValueError('任务请求格式无效')
+        if pending is not None and request['action'] != pending:
+            # Return the pending action on failure so the guide can leave
+            # its busy state without accepting a different worker's result.
+            raise ValueError('任务请求与向导当前步骤不符')
+        action = request['action']
+        status = json.loads((root/'status.private.json').read_text(encoding='utf-8'))
+        if not isinstance(status, dict) or status.get('action', action) != action:
+            raise ValueError('任务状态与请求不符')
+        result = status.get('result', {})
+        if not isinstance(result, dict) or not isinstance(status.get('phase'), str):
+            raise ValueError('任务结果格式无效')
+        if not isinstance(status.get('error', ''), str):
+            raise ValueError('任务错误描述无效')
+        if status['phase'] == 'SUCCEEDED':
+            for key in ('phase','mode','message'):
+                if result.get(key) is not None and not isinstance(result[key], str):
+                    raise ValueError('任务结果字段无效：'+key)
+            slots = result.get('available_slots', [])
+            if not isinstance(slots, list) or any(type(slot) is not int or not 1 <= slot <= 18 for slot in slots):
+                raise ValueError('任务返回的槽位列表无效')
+            if action in ('sound_import', 'sound_volume'):
+                gain = result.get('volume_gain_db', 0)
+                if type(gain) not in (float, int) or not math.isfinite(gain):
+                    raise ValueError('任务返回的音量无效')
+            if action == 'firmware_trust_verify' and not (
+                    isinstance(result.get('workspace'), str) and result['workspace'].strip()):
+                raise ValueError('缺少验证工作目录')
+            for key in ('baseline', 'next_baseline'):
+                if result.get(key) is not None and not isinstance(result[key], str):
+                    raise ValueError('任务返回的路径无效：'+key)
+            if action in ('firmware_build','firmware_factory_build'):
+                if type(result.get('signed', False)) is not bool:
+                    raise ValueError('输出文件状态无效')
+                if result.get('signed') and not (
+                        isinstance(result.get('candidate'), str) and result['candidate'].strip()):
+                    raise ValueError('缺少输出文件记录')
+        return dict(status, action=action)
+    except (OSError, ValueError, OverflowError) as exc:
+        return dict(phase='FAILED', action=action, error='无法确认任务结果，请保留原记录并核对日志：'+str(exc))
 
 
 def worker_command(request):

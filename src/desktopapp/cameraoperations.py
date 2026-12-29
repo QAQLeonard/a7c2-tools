@@ -64,6 +64,7 @@ def look_rows(action,args,*,documents=None):
     if not rows:raise ValueError('请至少添加一个槽位操作。')
     prepared=[];seen=set()
     for row in rows:
+        if not isinstance(row,dict):raise ValueError('外观操作项格式不正确。')
         slot=row.get('slot')
         if type(slot)is not int or slot<1 or slot in seen:raise ValueError('槽位需为正整数，每个槽位只添加一次。')
         seen.add(slot)
@@ -72,7 +73,11 @@ def look_rows(action,args,*,documents=None):
             from .iconprotocol import pack
             title,payload='ST',pack(bytes(1324),from_text('ST'))
         elif row.get('action','write')=='write':
-            source=row.get('path')or row.get('file');name=row.get('name')or None
+            source=row.get('path')or row.get('file')
+            if not source:raise ValueError('请先选择 A7Look 文件。')
+            name=row.get('name')
+            if name is not None and not isinstance(name,str):raise ValueError('外观名称必须是文字。')
+            name=(name or '').strip() or None
             if documents is None:title,payload=cameraapi.prepare_look(source,name)
             else:
                 title,payload,document=cameraapi.prepare_look(source,name,include_document=True)

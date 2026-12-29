@@ -4,7 +4,7 @@ CAMERA_ACTIONS={
     'connect','usb_prepare','driver_uninstall','usb_stability',
     'firmware_trust_install','firmware_trust_verify','firmware_trust_restore','firmware_settings_install',
     'direct_looks_import','direct_verify','ssh_save_looks','ssh_verify_update',
-    'sound_audition','sound_install','sound_verify','sound_restore_sound',
+    'sound_audition','sound_prepare_audition','sound_install','sound_verify','sound_restore_sound',
     'sound_on','sound_off','sound_mechanical_on','sound_mechanical_off',
     'ssh_sound_custom','ssh_sound_switch','ssh_sound_task',
     'ssh_connect','ssh_prepare_version','ssh_restore_version','usb_restore_version','usb_set_version',
@@ -14,6 +14,6 @@ POWER_ACTIONS={
     'firmware_trust_install','firmware_trust_restore','firmware_settings_install',
     'direct_looks_import','ssh_save_looks','ssh_apply_update','ssh_restore_version',
     'usb_restore_version','usb_set_version',
-    'sound_audition','sound_install','sound_restore_sound','sound_on','sound_off',
+    'sound_audition','sound_prepare_audition','sound_install','sound_restore_sound','sound_on','sound_off',
     'sound_mechanical_on','sound_mechanical_off','ssh_sound_custom','ssh_sound_switch',
 }

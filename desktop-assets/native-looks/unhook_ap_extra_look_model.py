@@ -4,6 +4,7 @@ from io import BytesIO
 import json,struct
 from elftools.elf.elffile import ELFFile
 from build_ap_extra_look_model import build
+from ap_extra_look_layout import checked_enum_sources
 from link_ap_extra_look_model import link,align
 
 
@@ -68,10 +69,7 @@ def remove(raw,zig,output):
     originals={0x5b7fa90:0x502ba98,0x5b9cb10:0x50d8d80,0x5a2fe38:0x5998e48}
     enum_section=elf.get_section_by_name('.a7look.enums')
     if enum_section is not None:
-        data=enum_section.data()
-        if len(data)!=368 or struct.unpack_from('<4I',data)!=(0x4e453741,2,2135,identity['count']-6):
-            raise ValueError('Native enum source declaration differs')
-        originals.update(struct.iter_unpack('<2Q',data[16:]))
+        originals.update(checked_enum_sources(enum_section.data(),identity['count']-6))
         originals[0x5b874a8]=0x421f1f8
     for section in elf.iter_sections():
         if section['sh_type']!='SHT_RELA':continue

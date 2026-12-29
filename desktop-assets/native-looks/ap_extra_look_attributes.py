@@ -12,7 +12,9 @@ def attribute_flag_guards(emit,undefined):
         (0x28bb634,0x28bb64c,0x28bb638,'ls','b.hi 0x28bb64c'),
         (0x28bbce0,0x28bbce4,0x28bbcfc,'le','b.le 0x28bbcfc')]:
         wrapper=emit(lambda address:labels(address,[
-            f'b.{condition} @in_range',f'b {invalid}','in_range:',
+            f'b.{condition} @in_range','invalid:',f'b {invalid}','in_range:',
+            # The signed LE form admits -1. No negative attribute is valid.
+            'tbnz w0,#31,@invalid',
             'stp x16,x17,[sp,#-0x20]!','mrs x16,nzcv','str x16,[sp,#16]',
             f'mov w17,#{undefined}','cmp w0,w17','b.ne @valid',
             'ldr x16,[sp,#16]','msr nzcv,x16','ldp x16,x17,[sp],#0x20',

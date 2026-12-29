@@ -13,12 +13,13 @@ def compiler_layout(command,output,source,elf,config):
         live_fields='live',setting_fields='setting',exclusion_storage='exclusion_rows',
         range_fields='range_fields',full_fields='full_shadow',alternate_fields='alternate_shadow',
         codec_fields='codec_fields',temporary_setting='temporary_setting',menu_items='menu_items',
-        values='values',descriptors='descriptors')
+        values='values',descriptors='descriptors',unavailable_descriptor='unavailable_descriptor')
     native_enums='-DA7LOOK_NATIVE_ENUMS=1'in command
     if native_enums:
         members.update(enum_ranges='enum_ranges',enum_vectors='enum_vectors')
     probe=output/'layout.c';obj=output/'layout.o'
     expressions=['__builtin_offsetof(__typeof__(model),'+name+')'for name in members.values()]
+    if native_enums:expressions.append('sizeof(model.enum_vectors[0])')
     expressions+=['sizeof(model)','sizeof(model.values[0])','sizeof(model.descriptors[0])']
     probe.write_text('#include "'+source.as_posix()+'"\n'+
         'const u64 a7look_compiler_layout[]={'+','.join(expressions)+'};\n')
@@ -55,6 +56,7 @@ def compiler_layout(command,output,source,elf,config):
     if values[-3]!=size:raise ValueError('Compiler model size differs')
     fields={name:base+value for name,value in zip(members,values)}
     if native_enums:
+        fields['enum_vector_bytes']=values[-4]
         fields['enum_sources']=symbols['enum_sources'][0]
         fields['enum_source_count']=symbols['enum_sources'][1]//16
     fields['values']=[fields['values']+f*values[-2]for f in range(config.fields)]

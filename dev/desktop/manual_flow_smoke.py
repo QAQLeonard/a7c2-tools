@@ -19,15 +19,18 @@ def run(folder):
         assert not any(hasattr(view,name)for name in ('sound_accept','fl23_accept','wb_accept','preview_accept','recovery_accept'))
         assert not any(view.findChild(W.QPushButton,'action_'+action)for action in ('sound_confirm','sound_confirm_recovery'))
         tools=view.findChild(W.QWidget,'soundUsbTools')
-        assert sorted(b.objectName()for b in tools.findChildren(W.QPushButton))==['action_sound_audition','action_sound_restore_sound']
+        assert sorted(b.objectName()for b in tools.findChildren(W.QPushButton))==[
+            'action_sound_audition','action_sound_prepare_audition','action_sound_restore_sound']
         assert not tools.findChildren(W.QCheckBox)
         assert view.fields['sound_work'].isHidden()and view.fields['sound_backup'].isHidden()
         with patch.object(view,'launch')as launch:
             tools.findChild(W.QPushButton,'action_sound_audition').click()
             assert launch.call_args.args[0]=='sound_audition'
+            tools.findChild(W.QPushButton,'action_sound_prepare_audition').click()
+            assert launch.call_args.args[0]=='sound_prepare_audition'
             tools.findChild(W.QPushButton,'action_sound_restore_sound').click()
             assert launch.call_args.args[0]=='sound_restore_sound'
-        checks.append('USB_tools_only_audition_and_restore_no_manual_controls')
+        checks.append('USB_tools_audition_marker_cleanup_and_restore_no_manual_controls')
         assert view.pages.count()==8 and view.nav.count()==8
         assert set(view.page_widgets)=={'install','drivers','trust','firmware','looks','sound','recovery','advanced'}
         assert not any(view.nav.item(i).isHidden()for i in range(view.nav.count()))
@@ -73,6 +76,7 @@ def run(folder):
             ('direct_looks_import',{'phase':'AWAITING_RELOAD','mode':'install_all','workspace':str(folder/'current-look')}),
         ):
             job=folder/('finish-'+action);job.mkdir()
+            write_json(job/'request.private.json',dict(action=action,arguments={}))
             write_json(job/'status.private.json',dict(phase='SUCCEEDED',action=action,result=result))
             view.current_job=job;view.process=Mock()
             with patch.object(view,'tail_log'),patch.object(W.QMessageBox,'information')as popup:

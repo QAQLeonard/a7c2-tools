@@ -1,27 +1,29 @@
 """Native menu registration and shooting-icon mode dispatch for look slots."""
+import struct
+
+
+def checked_menu_property(read, extras):
+    """Validate the reverse map the runtime borrows from custom slot one."""
+    data = read(0x3dd2960, 5424 * 8)
+    if len(data) != 5424 * 8:
+        raise ValueError('Incomplete Creative Look reverse map')
+    owners = set()
+    for item, owner in struct.iter_unpack('<II', data):
+        if item == 0x7f8:
+            owners.add(owner)
+        if 0x1532 <= item < 0x1532 + extras:
+            raise ValueError('Extended Creative Look menu ID is already in use')
+    if len(owners) != 1 or 0 in owners:
+        raise ValueError('Missing or conflicting Creative Look menu property')
+    return owners.pop()
 
 
 def status_gate_instructions(extras):
-    return [
-        'cmp w1,#1',
-        'b.eq @fixed',
-        'bl 0x23e3210',
-        'ubfx w2,w0,#0,#16',
-        'mov w3,#0x1ea6',
-        'sub w3,w2,w3',
-        f'cmp w3,#{(extras - 1) * 3}',
-        'b.ls @publish',
-        'mov w3,#0x3ec8',
-        'sub w3,w2,w3',
-        f'cmp w3,#{extras - 1}',
-        'b.ls @publish',
-        'mov w0,#1',
-        'b 0x23e32fc',
-        'fixed:',
-        'b 0x23e319c',
-        'publish:',
-        'b 0x23e31f4',
-    ]
+    # Preserve the native B.NE, including its input flags and both exits.
+    # When Creative Look is hidden (e.g. PP), do not query a stale property.
+    # The visible path already selects both fixed and extended slot artwork.
+    if not 1<=extras<=12:raise ValueError('Unexpected extended slot count')
+    return ['b.ne @hidden','b 0x23e319c','hidden:','b 0x23e32fc']
 
 
 def menu_hooks(emit,symbols,layout,slots=7):

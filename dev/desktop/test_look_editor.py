@@ -26,6 +26,96 @@ class LookEditorTests(unittest.TestCase):
         def close():window.process=None;window.close()
         self.addCleanup(close);return window
 
+    def test_explicit_swap_preserves_both_files_and_emits_once(self):
+        from desktopapp.lookeditor import LookEditor
+        editor=LookEditor(for_firmware=True,write_only=True)
+        self.addCleanup(editor.close)
+        editor.set_slots(range(1,19))
+        rows=[dict(slot=i,action='write',name=f'Look {i}',path=str(self.root/f'{i}.a7look'))
+              for i in (6,2,12,18)]
+        editor.set_operations(rows)
+        six,two,twelve,last=editor.rows
+        self.assertTrue(six.swap.isHidden())
+        self.assertFalse(last.swap.isHidden())
+        events=[]
+        editor.changed.connect(lambda:events.append(editor.values()))
+        menu=last.swap.menu()
+        menu.aboutToShow.emit()
+        self.assertEqual([item.text() for item in menu.actions()[:2]],['互换槽位 2 · Look 2','互换槽位 6 · Look 6'])
+        menu.actions()[0].trigger()
+        swapped=[rows[0],dict(rows[1],slot=18),rows[2],dict(rows[3],slot=2)]
+        self.assertEqual(events,[swapped])
+        self.assertEqual(editor.errors(),[])
+        self.assertEqual(editor.swap_targets(two),[last,six])
+        editor.swap_slots(two,last)
+        self.assertEqual(editor.values(),rows)
+        editor.set_slots(range(1,13))
+        editor.swap_slots(last,two)
+        self.assertTrue(last.swap.isHidden())
+        self.assertEqual(editor.values(),rows)
+        self.assertTrue(editor.errors())
+        editor.set_slots(range(1,19))
+        twelve.slot.setValue(18)
+        self.assertFalse(editor.swap_targets(last))
+        self.assertTrue(editor.errors())
+
+    def test_dial_move_is_explicit_and_rechecks_the_draft(self):
+        from desktopapp.lookeditor import LookEditor
+        editor=LookEditor(for_firmware=True,write_only=True)
+        self.addCleanup(editor.close)
+        editor.set_slots(range(1,19))
+        rows=[dict(slot=i,action='write',name=f'Look {i}',path=str(self.root/f'{i}.a7look'))
+              for i in (7,18)]
+        editor.set_operations(rows)
+        first,last=editor.rows
+        self.assertFalse(last.swap.isHidden())
+        self.assertFalse(editor.dial_hint.isHidden())
+        events=[]
+        editor.changed.connect(lambda:events.append(editor.values()))
+        menu=last.swap.menu()
+        menu.aboutToShow.emit()
+        self.assertEqual(len(menu.actions()),6)
+        stale=menu.actions()[5]
+        first.slot.setValue(6)
+        stale.trigger()
+        self.assertEqual(len(events),1)
+        self.assertEqual(last.slot.value(),18)
+        menu.aboutToShow.emit()
+        swap=menu.actions()[0]
+        first.slot.setValue(5)
+        swap.trigger()
+        self.assertEqual(last.slot.value(),18)
+        menu.aboutToShow.emit()
+        move=menu.actions()[-1]
+        self.assertIn('移至槽位 6',move.text())
+        events.clear()
+        move.trigger()
+        self.assertEqual(events,[[dict(rows[0],slot=5),dict(rows[1],slot=6)]])
+        self.assertTrue(last.swap.isHidden())
+        self.assertTrue(editor.dial_hint.isHidden())
+
+    def test_stale_dial_action_never_updates_a_changed_or_removed_row(self):
+        from desktopapp.lookeditor import LookEditor
+        editor=LookEditor(for_firmware=True,write_only=True)
+        self.addCleanup(editor.close)
+        editor.set_slots([1,3,7,12])
+        row=editor.add_row(12)
+        menu=row.swap.menu()
+        menu.aboutToShow.emit()
+        self.assertEqual(len(menu.actions()),2)
+        action=menu.actions()[0]
+        row.slot.setValue(7)
+        action.trigger()
+        self.assertEqual(row.slot.value(),7)
+        menu.aboutToShow.emit()
+        action=menu.actions()[0]
+        editor.set_slots([3,7,12])
+        action.trigger()
+        self.assertEqual(row.slot.value(),7)
+        editor.remove_row(row)
+        action.trigger()
+        self.assertEqual(editor.values(),[])
+
     def pending(self,phase='AWAITING_RELOAD'):
         root=data_root()/'work'/'looks-pending'
         operations=[dict(slot=4,action='restore'),dict(presets.catalog()[5],action='write')]
@@ -166,14 +256,20 @@ class LookEditorTests(unittest.TestCase):
         self.assertEqual(request['action'],'direct_looks_import')
         self.assertNotEqual(request['arguments']['workspace'],str(root))
 
-    def test_resource_pause_continues_saved_job_without_reselecting_files(self):
-        root,state=self.pending('AWAITING_RESOURCE_RELOAD');window=self.window()
-        with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.Yes),patch('desktopapp.window.QtCore.QProcess'):
-            window.look_button.click()
-        request=json.loads((window.current_job/'request.private.json').read_text())
-        self.assertEqual(request['action'],'direct_resume_looks')
-        self.assertEqual(request['arguments']['failed_workspace'],str(root))
-        self.assertNotIn('operations',request['arguments'])
+    def test_resource_pause_preserves_selection_without_unsupported_resume(self):
+        for phase in ('WAIT_RESOURCE_RELOAD','AWAITING_RESOURCE_RELOAD','RESOURCE_RELOAD_VERIFIED'):
+            root,state=self.pending(phase);window=self.window()
+            before=(root/'direct.private.json').read_bytes()
+            self.assertEqual(window.look_editor.values(),state['bundle_options']['slot_operations'])
+            with patch.object(W.QMessageBox,'warning') as warning,patch.object(jobs,'new_job') as job, \
+                    patch('desktopapp.window.QtGui.QDesktopServices.openUrl') as opened:
+                window.look_button.click()
+                warning.assert_called_once()
+                self.assertIn('无法续写',warning.call_args.args[2])
+                job.assert_not_called()
+                self.assertEqual(Path(opened.call_args.args[0].toLocalFile()),root)
+            self.assertEqual((root/'direct.private.json').read_bytes(),before)
+            self.assertFalse(window.look_editor.isEnabled())
 
     def test_unknown_failed_result_never_creates_a_fresh_write(self):
         root,state=self.pending('NEEDS_REVIEW');state['error']='unknown program result'
@@ -202,6 +298,8 @@ class LookEditorTests(unittest.TestCase):
             dict(event='native_stage_intent',stage='worker.so',mode=0),
             dict(event='native_cleanup_verified',stage='worker.so',mode=0)])
         self.assertTrue(read_only_failure(base))
+        self.assertTrue(read_only_failure(dict(base,journal=[
+            base['journal'][0],dict(event='native_intent',mode=0,stage='worker.so'),base['journal'][1]])))
         for state in (dict(base,journal=base['journal'][:1]),dict(base,failed_during='WRITING'),
                 dict(base,journal=base['journal']+[dict(event='native_intent',mode=1)]),
                 dict(base,failed_during=None)):
@@ -261,7 +359,8 @@ class LookEditorTests(unittest.TestCase):
             self.assertEqual(window.look_editor.values(),[]);self.assertFalse(window.look_editor.isEnabled())
 
 
-    def test_unreadable_settings_file_is_kept_aside(self):
+    @patch('desktopapp.paths.time.time_ns',return_value=123)
+    def test_unreadable_settings_file_is_kept_aside(self,clock):
         from desktopapp.paths import load_settings
         config=data_root()/'desktop.json';config.parent.mkdir(parents=True,exist_ok=True)
         for text in ('{truncated','null','[1]'):
@@ -269,9 +368,51 @@ class LookEditorTests(unittest.TestCase):
             self.assertEqual(load_settings(),{});self.assertFalse(config.exists())
         self.assertEqual(sorted(p.read_text(encoding='utf-8') for p in config.parent.glob('desktop.invalid-*.json')),['[1]','null','{truncated'])
 
+    def test_malformed_phase_cannot_unlock_a_pending_write(self):
+        for phase in ([], {}, 1):
+            root,state=self.pending(phase)
+            window=self.window()
+            self.assertEqual(window.look_pending_state()[1]['phase'],'UNREADABLE')
+            self.assertFalse(window.look_editor.isEnabled())
+            with patch.object(jobs,'new_job') as job, patch.object(W.QMessageBox,'warning'), \
+                    patch('desktopapp.window.QtGui.QDesktopServices.openUrl'):
+                window.look_button.click()
+            job.assert_not_called()
+
 
     def test_malformed_journal_is_not_treated_as_read_only(self):
         from desktopapp.lookbatch import read_only_failure
-        for journal in ('x',[None],[1,dict(event='native_stage_intent')]):
+        stage=dict(event='native_stage_intent',stage='a',mode=0)
+        for journal in ('x','',False,{},[None],[{}],[1,dict(event='native_stage_intent')],
+                        [dict(event='native_intent',mode='1')],[dict(event='native_intent')],
+                        [stage,dict(event='native_cleanup_verified',stage='b',mode=0)],
+                        [stage,dict(event='native_cleanup_verified',stage='a',mode=2)]):
             self.assertFalse(read_only_failure(dict(phase='NEEDS_REVIEW',failed_during='READING',journal=journal)))
         self.assertTrue(read_only_failure(dict(phase='NEEDS_REVIEW',failed_during='READING',journal=None)))
+
+    def test_invalid_saved_row_never_becomes_a_restore_or_a_partial_retry(self):
+        for bad in (dict(slot=True),dict(slot=0),dict(slot=-1),dict(slot=19),dict(slot=2**45),
+                    dict(slot=1,action='typo'),dict(slot=2,action=None),dict(slot=1,path=[])):
+            with self.subTest(bad=bad):
+                root,state=self.pending('NEEDS_REVIEW')
+                state.update(failed_during='READING',journal=[])
+                state['bundle_options']['slot_operations'].append(bad)
+                record=root/'direct.private.json'
+                write_json(record,state)
+                before=record.read_bytes()
+                window=self.window()
+                self.assertFalse(window.look_editor.isEnabled())
+                self.assertEqual(window.look_editor.values(),[])
+                with patch.object(window,'launch') as launch,patch.object(W.QMessageBox,'warning'), \
+                        patch('desktopapp.window.QtGui.QDesktopServices.openUrl'):
+                    window.launch_look_changes()
+                launch.assert_not_called()
+                self.assertEqual(record.read_bytes(),before)
+
+    def test_legacy_single_slot_and_reset_lists_must_also_be_valid(self):
+        for state in (dict(mode='slot_default',slot='1'),dict(mode='look_import',slot=False),
+                      dict(bundle_options=dict(reset_slots=[True])),
+                      dict(bundle_options=dict(reset_slots=[2,2])),
+                      dict(bundle_options=dict(looks=[dict(slot=2,action='restore')]))):
+            with self.assertRaises(ValueError):
+                Window.pending_look_operations(self.root,state)

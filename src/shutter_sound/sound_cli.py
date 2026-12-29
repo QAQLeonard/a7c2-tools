@@ -477,16 +477,43 @@ def check_connection(state):
 
 
 def prepare_audition(root,state):
-    """Exercise marker replacement only; do not stage or register audio."""
+    """Explicit cleanup only. Never supersede a pending write or replay a request."""
     import buffer_trial
     import candidate
-    require_idle(state,root)
-    original,value=native_job(state)
+    from looktool.requestcleanup import require_no_foreign_state
+    require_idle(state)
+    if (root/'sound.pending').exists() or not isinstance(state.get('history'),list):
+        raise ValueError('声音工作区存在未完成的记录，请先保留并核对。')
+    _,value=native_job(state)
+    identity=value['identity']
+    if not isinstance(identity,dict) or identity.get('model')!='ILCE-7CM2' or not identity.get('serial_sha256'):
+        raise ValueError('原机身信息不完整，无法核对试听标记。')
     job=new_path(root,'audition-preparation');job.mkdir(parents=True)
-    with trial.factory(value['identity']) as camera:
-        candidate.guard(camera.read('/usr/lib/appFw.so'),camera.read('/cp/cpapp-b.bin'),installed=True)
-        result=buffer_trial.replace_completed_marker(camera,job,audio_evidence(root,state))
-    return dict(result,phase='sound_audition_prepared',camera_firmware_written=False,
+    def before_remove(previous,report):
+        buffer_trial.require_completed_audition(previous,report)
+        state['pending']=dict(command='prepare-audition',job=str(job))
+        save(root,state)
+    try:
+        with trial.factory(identity) as camera:
+            if any(camera.identity.get(k)!=identity[k] for k in ('model','serial_sha256')):
+                raise ValueError('当前机身与声音工作区不一致。')
+            candidate.guard(camera.read('/usr/lib/appFw.so'),camera.read('/cp/cpapp-b.bin'),installed=True)
+            require_no_foreign_state(camera)
+            if camera.read('/etc/ld.so.preload',True):
+                raise ValueError('相机仍有任务，未清理试听标记。')
+            result=buffer_trial.replace_completed_marker(camera,job,audio_evidence(root,state),
+                before_remove=before_remove)
+    except BaseException:
+        if state.get('pending'):
+            state['pending']['outcome']='needs_review'
+            save(root,state)
+        raise
+    if result.get('completed_prior_marker_replaced'):
+        state['history'].append(dict(command='prepare-audition',job=str(job),
+            phase='sound_audition_prepared',previous_job=result['previous_job']))
+        state['pending']=None
+        save(root,state)
+    return dict(result,phase='sound_audition_prepared',camera_io=True,camera_firmware_written=False,
                 audio_registration_started=False)
 
 

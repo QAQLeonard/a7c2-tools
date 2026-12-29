@@ -64,6 +64,8 @@ def supersede_pending(root,state,command):
     import sound_cli
     pending=state.get('pending')
     if not pending:return False
+    if pending.get('command')=='prepare-audition':
+        sound_cli.require_idle(state)
     state.setdefault('history',[]).append(dict(command=pending.get('command'),job=pending.get('job'),
         phase='superseded_by_current_selection',outcome=pending.get('outcome'),replacement=command))
     state['pending']=None
@@ -80,12 +82,14 @@ class BorrowedCamera:
 class CurrentRequest:
     def __init__(self,root,state,command,*,refresh=True):
         self.root,self.state,self.command,self.refresh=Path(root),state,command,refresh
-        self.camera=None;self.opening=False;self.previous=None
+        self.camera=None;self.opening=False;self.previous=None;self.prepared=False
 
     def __enter__(self):
         import sound_cli
         self.previous=active()
         if self.previous:raise RuntimeError('Nested sound replacement request')
+        if (self.state.get('pending') or {}).get('command')=='prepare-audition':
+            sound_cli.require_idle(self.state)
         self.evidence=self.root/'jobs'/('replace-'+uuid.uuid4().hex[:12])
         self.evidence.mkdir(parents=True)
         (self.evidence/'workspace-before.private.json').write_text(json.dumps(self.state,indent=2))
@@ -112,25 +116,31 @@ class CurrentRequest:
 
     def open(self,expected):
         import trial
-        if self.camera is None:
+        first=self.camera is None
+        if first:
             self.opening=True
             try:
                 camera=trial.factory(expected)
                 self.camera=camera.__enter__()
             finally:self.opening=False
-            self.prepare()
         if expected and any(expected.get(k)!=self.camera.identity.get(k) for k in ('model','serial_sha256')):
             raise ValueError('当前声音操作的机身绑定不一致')
+        if first:
+            self.prepare()
+            self.prepared=True
+        elif not self.prepared:
+            raise RuntimeError('本次声音操作未完成准备，请保留工作区并核对。')
         return self.camera
 
     def prepare(self):
-        prepare_current(self.camera,self.evidence,self.command)
-        self.state.pop('replacement_stop',None)
         import sound_cli
+        previous_jobs=sound_cli.audio_evidence(self.root,self.state) if self.command=='audition' else ()
+        prepare_current(self.camera,self.evidence,self.command,previous_jobs=previous_jobs)
+        self.state.pop('replacement_stop',None)
         sound_cli.save(self.root,self.state)
 
 
-def prepare_current(camera,folder,command):
+def prepare_current(camera,folder,command,*,previous_jobs=()):
     """Replace inert sound staging over current bytes, with no old-job gate."""
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
     # Keep the OS/process mutex and the actual loader occupancy check.
@@ -149,15 +159,9 @@ def prepare_current(camera,folder,command):
     except ValueError as exc:
         camera.mark_unknown()
         raise RuntimeError(str(exc)) from exc
-    names=namespace()
+    names=[name for name in namespace() if name!='shutter.custom.lease']
     actual={n:camera.read('/tmp/jiritsu/'+n,True) for n in names}
     actual={n:raw for n,raw in actual.items() if raw is not None}
-    # Save never needs the old RAM audition marker. A new audition removes
-    # that fixed temporary marker and registers the CURRENT selected bytes;
-    # it does not release any old CP handle or replay a previous worker.
-    if command=='audition':
-        marker=camera.read('/tmp/jiritsu/shutter.custom.lease',True)
-        if marker is not None:actual['shutter.custom.lease']=marker
     for name,raw in actual.items():
         (folder/(name+'.before.private.bin')).write_bytes(raw)
     try:
@@ -166,6 +170,12 @@ def prepare_current(camera,folder,command):
         for name,raw in actual.items():
             current=camera.read('/tmp/jiritsu/'+name,True)
             if current!=raw:raise RuntimeError('相机临时状态仍在变化，请等待当前操作结束。')
+        # A fixed filename cannot prove ownership. Only an explicit new
+        # audition may replace a completed, same-body marker.
+        if command=='audition':
+            import buffer_trial
+            buffer_trial.replace_completed_marker(camera,folder,previous_jobs,
+                before_remove=buffer_trial.require_completed_audition)
         for name in actual:
             camera.temp_remove(name)
             current=camera.read('/tmp/jiritsu/'+name,True)

@@ -16,7 +16,7 @@ from ap_extra_look_indices import indexed_value_hooks,captured_base_hook
 from ap_extra_look_editors import current_editor_hooks
 from ap_extra_look_ui import ui_descriptor_hooks
 from ap_extra_look_staged import staged_read_hooks,reset_record_hooks,reset_custom_hooks
-from ap_extra_look_layout import LookLayout
+from ap_extra_look_layout import LookLayout,enum_header,enum_targets_for_looks
 
 PAGE=0x10000
 KS=Ks(KS_ARCH_ARM64,KS_MODE_LITTLE_ENDIAN)
@@ -36,6 +36,15 @@ def asm(lines,address):
             if delta%4 or not -(1<<bits)<=delta<(1<<bits):
                 raise ValueError('AArch64 branch out of range at '+hex(address+4*i))
     return bytes(KS.asm(';'.join(lines),address)[0])
+
+
+def mode_recall_code(copy_address,symbols):
+    # Match the other snapshot copy sites. The original call can clobber
+    # both arguments. Keep its return value and the actual source record.
+    return ['stp x29,x30,[sp,#-0x30]!','mov x29,sp','stp x0,x1,[sp,#16]',
+        *copy_address,'blr x16','str x0,[sp,#32]',
+        'ldp x0,x1,[sp,#16]',f'bl {symbols["a7look_model_recall_setting"]}',
+        'ldr x0,[sp,#32]','ldp x29,x30,[sp],#0x30','ret']
 
 
 def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
@@ -63,6 +72,13 @@ def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
     setting_records=reserve(0xfc60+field_bytes)
     def append(data,alignment=8):
         payload.extend(bytes((-len(payload))%alignment));at=base+len(payload);payload.extend(data);return at
+    def original_bytes(address,size):
+        for segment in loads:
+            start=segment['p_vaddr']
+            if start<=address and address+size<=start+segment['p_filesz']:
+                position=segment['p_offset']+address-start
+                return raw[position:position+size]
+        raise ValueError('Missing native Creative Look input range')
     enum_marker=None;enum_marker_bytes=0;enum_targets={}
     if native_enums:
         source_address=layout['enum_sources'];source_bytes=layout['enum_source_count']*16
@@ -71,26 +87,9 @@ def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
             and source_address+source_bytes<=p['p_vaddr']+p['p_filesz'])
         source_data=source_segment.data()[source_address-source_segment['p_vaddr']:][:source_bytes]
         enum_sources=list(struct.iter_unpack('<2Q',source_data))
-        if len(enum_sources)!=22:raise ValueError('Native Current Look island count differs')
-        def original_bytes(address,size):
-            segment=next(p for p in loads
-                if p['p_vaddr']<=address and address+size<=p['p_vaddr']+p['p_filesz'])
-            position=segment['p_offset']+address-segment['p_vaddr']
-            return raw[position:position+size]
-        def rule_bytes(pointer):
-            if pointer==0:return None
-            address,count=struct.unpack_from('<QI',original_bytes(pointer,16))
-            return original_bytes(address,count*12)
-        for n,(pointer,source)in enumerate(enum_sources):
-            if struct.unpack('<I',original_bytes(pointer+12,4))[0]!=0x5f5:
-                raise ValueError('Native Current Look island identity differs')
-            values=struct.unpack('<20Q',original_bytes(source,160))
-            if any(rule_bytes(value)!=rule_bytes(values[12])for value in values[13:18]):
-                raise ValueError('Native custom-look rules differ between original slots')
-            enum_targets[pointer]=(source,layout['enum_vectors']+n*429*8)
-        enum_targets[0x5b874a8]=(0x421f1f8,layout['enum_ranges'])
+        enum_targets=enum_targets_for_looks(layout,enum_sources,original_bytes)
         enum_marker_bytes=16+len(source_data)
-        enum_marker=append(struct.pack('<4I',0x4e453741,2,2135,counts.extras)+source_data)
+        enum_marker=append(enum_header(counts.extras)+source_data)
     mapping=defaults['mapping']
     if len(mapping)!=families:raise ValueError('Native model/default parameter-group count differs')
     constants_begin=align(base+len(payload),8)
@@ -148,10 +147,7 @@ def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
         'ldr x0,[sp,#16]','ldp x29,x30,[sp],#0x20','ret'])
     # MR copies its recalled mode into the ordinary mode-zero snapshot, then
     # saves mode zero. Keep the extra shadow fields in that same locked copy.
-    mode_current_hook=emit(['stp x29,x30,[sp,#-0x20]!','mov x29,sp','str x0,[sp,#16]',
-        *ptr('x16',0x165d3e0),'blr x16','str x0,[sp,#24]',
-        'ldr x0,[sp,#16]','mov x1,#0',f'bl {symbols["a7look_model_capture_native_setting"]}',
-        'ldr x0,[sp,#24]','ldp x29,x30,[sp],#0x20','ret'])
+    mode_current_hook=emit(mode_recall_code(ptr('x16',0x165d3e0),symbols))
     full_capture_hook=emit(['stp x29,x30,[sp,#-0x20]!','mov x29,sp','str x0,[sp,#16]',
         'sub x0,x20,#0xb,lsl #12',f'bl {symbols["a7look_model_capture_full_setting"]}',
         'ldr x0,[sp,#16]','bl 0x2e068cc','ldp x29,x30,[sp],#0x20','ret'])
@@ -194,8 +190,9 @@ def link(raw,component,defaults,*,activate_slot7=False,_inverse_plan=False):
     alternate_capture=alternate_capture_hook(emit,symbols)
     from ap_extra_look_codec import codec_hooks
     codecs=codec_hooks(emit,ptr,symbols,slots)
-    from ap_extra_look_menu import menu_hooks
+    from ap_extra_look_menu import menu_hooks,checked_menu_property
     menu=menu_hooks(emit,symbols,layout,slots)
+    menu['reverse_property']=checked_menu_property(original_bytes,counts.extras)
     reset_hooks=reset_record_hooks(emit,ptr,layout,slots)
     reset_custom=reset_custom_hooks(emit,slots)
     activation=None

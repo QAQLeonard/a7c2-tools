@@ -34,6 +34,7 @@ def run(folder):
         candidate=output/'BODYDATA.DAT';candidate.write_bytes(b'UI fixture only')
         job=folder/'job';job.mkdir()
         new_baseline=str(output/'baseline')
+        write_json(job/'request.private.json',dict(action='firmware_build',arguments={}))
         write_json(job/'status.private.json',dict(phase='SUCCEEDED',action='firmware_build',result=dict(signed=True,candidate=str(candidate),baseline=new_baseline)))
         view.current_job=job;view.process=Mock()
         with patch.object(view,'tail_log'):

@@ -79,11 +79,15 @@ def replace_gamma_values(template, values):
     return bytes(result)
 
 
-def expand_matrix(coefficients, row_sums):
+def matrix_terms(coefficients, row_sums):
+    """Compute the nine terms before applying a destination's integer range."""
     a, b, c, d, e, f = map(int, coefficients)
     r, g, blue = map(int, row_sums)
-    return tuple(signed16(v) for v in
-                 (r + a + b, -a, -b, -c, g + c + d, -d, -e, -f, blue + e + f))
+    return (r + a + b, -a, -b, -c, g + c + d, -d, -e, -f, blue + e + f)
+
+
+def expand_matrix(coefficients, row_sums):
+    return tuple(signed16(v) for v in matrix_terms(coefficients, row_sums))
 
 
 def encode_matrix(matrix, row_sums):

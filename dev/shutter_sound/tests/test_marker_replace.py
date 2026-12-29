@@ -116,6 +116,132 @@ def test_absent_marker_needs_no_previous_job(scenario):
     camera.temp_remove.assert_not_called()
 
 
+@pytest.fixture
+def cleanup_case(scenario):
+    root,state,previous,_,_,_,camera,memory=scenario
+    native=root/'native';native.mkdir()
+    trial.save(native,dict(phase='written',identity=camera.identity,
+        complete_readback_and_settings_verified=True,electronic_only_gate=True))
+    prior=cli.load_job(previous)
+    prior.update(phase='temporary_pcm_registered_cold_reload_required_after_test',
+                 camera_firmware_written=False,wire_format=0)
+    trial.save(previous,prior)
+    state.update(native_job=str(native),pending=None,audio_job=str(previous))
+    cli.save(root,state)
+    camera.__enter__=Mock(return_value=camera)
+    camera.__exit__=Mock(return_value=False)
+    camera.read.side_effect=lambda name,*args:memory.get(name,
+        memory['marker'] if name=='/tmp/jiritsu/shutter.custom.lease' else None)
+    with patch.object(trial,'factory',return_value=camera) as connect,patch.object(bt.candidate,'guard'), \
+            patch.object(bt,'run',side_effect=AssertionError('Must not register new audio')):
+        yield root,state,previous,camera,memory,connect
+
+
+@pytest.mark.parametrize('absent',[True,False])
+def test_cleanup_command_reports_absence_or_confirmed_removal_only(cleanup_case,absent):
+    root,state,previous,camera,memory,connect=cleanup_case
+    if absent:memory['marker']=None
+    before=(previous/'job.private.json').read_bytes()
+    marker=memory['marker']
+    public={}
+    assert cli.main(['prepare-audition','--workspace',str(root)],report=public.update)==0
+    connect.assert_called_once_with(camera.identity)
+    assert public['audio_registration_started'] is public['camera_firmware_written'] is False
+    assert public['phase']=='sound_audition_prepared' and 'previous_job' not in public
+    after=cli.workspace(root)[1]
+    assert after['pending'] is None and after['audio_job']==str(previous)
+    assert (previous/'job.private.json').read_bytes()==before
+    camera.temp_write.assert_not_called()
+    if absent:
+        assert public['previous_marker_absent'] and state==after
+        camera.temp_remove.assert_not_called()
+    else:
+        assert public['completed_prior_marker_replaced'] and not public['previous_cp_handle_released']
+        camera.temp_remove.assert_called_once_with('shutter.custom.lease')
+        assert memory['marker'] is None
+        assert (Path(after['history'][-1]['job'])/'replaced-marker.before.private.bin').read_bytes()==marker
+
+
+@pytest.mark.parametrize('damage',['wrong_camera','pending','pending_file','missing_token',
+    'incomplete','unmatched_report','foreign','preload','active','changed'])
+def test_cleanup_never_removes_unknown_changing_or_active_marker(cleanup_case,damage):
+    root,state,previous,camera,memory,connect=cleanup_case
+    prior=cli.load_job(previous)
+    if damage=='wrong_camera':camera.identity=dict(camera.identity,serial_sha256='another-body')
+    if damage=='pending':state['pending']=dict(command='install',outcome='needs_review')
+    if damage=='pending_file':(root/'sound.pending').write_bytes(b'keep')
+    if damage=='missing_token':
+        prior.pop('lease_token_hex')
+        memory['marker']=bt.initial_marker(prior)
+    if damage=='incomplete':prior['phase']='needs_review'
+    if damage=='unmatched_report':prior['result']['ap']['handle']+=1
+    if damage=='foreign':memory['/tmp/jiritsu/a7c2.api.result']=b'ongoing'
+    if damage=='preload':memory['/etc/ld.so.preload']=b'busy'
+    if damage=='active':camera.temp_read.return_value=b'busy'
+    if damage=='changed':
+        markers=iter([memory['marker'],b'different task'])
+        camera.read.side_effect=lambda path,*args:next(markers) if path.endswith('.lease') else None
+    trial.save(previous,prior)
+    if damage!='pending_file':cli.save(root,state)
+    with pytest.raises(ValueError):cli.prepare_audition(root,state)
+    if damage in ('pending','pending_file'):connect.assert_not_called()
+    if damage=='pending_file':assert (root/'sound.pending').read_bytes()==b'keep'
+    if damage=='pending':assert state['pending']['command']=='install'
+    camera.temp_remove.assert_not_called()
+    camera.temp_write.assert_not_called()
+
+
+def test_explicit_reaudition_may_still_replace_the_completed_owned_marker(cleanup_case):
+    import replacement
+    root,state,previous,camera,memory,connect=cleanup_case
+    with replacement.CurrentRequest(root,state,'audition') as request:
+        assert request.open(None) is camera
+    camera.temp_remove.assert_called_once_with('shutter.custom.lease')
+    assert memory['marker'] is None
+
+
+def test_reaudition_checks_expected_body_before_touching_marker(cleanup_case):
+    import replacement
+    root,state,previous,camera,memory,connect=cleanup_case
+    with replacement.CurrentRequest(root,state,'audition') as request:
+        with pytest.raises(ValueError,match='机身绑定'):
+            request.open(dict(camera.identity,serial_sha256='different'))
+    camera.temp_remove.assert_not_called()
+    assert memory['marker']
+
+
+def test_failed_reaudition_cleanup_cannot_run_twice_in_one_request(cleanup_case):
+    import replacement
+    root,state,previous,camera,memory,connect=cleanup_case
+    camera.temp_remove.side_effect=TimeoutError('unknown')
+    with replacement.CurrentRequest(root,state,'audition') as request:
+        with pytest.raises(TimeoutError):request.open(None)
+        with pytest.raises(RuntimeError,match='未完成准备'):request.open(None)
+    camera.temp_remove.assert_called_once_with('shutter.custom.lease')
+    camera.mark_unknown.assert_called_once()
+
+
+@pytest.mark.parametrize('failure',['timeout','readback','disconnect'])
+def test_uncertain_cleanup_keeps_intent_and_is_not_retried(cleanup_case,failure):
+    import replacement
+    root,state,previous,camera,memory,connect=cleanup_case
+    def remove(name):
+        pending=cli.workspace(root)[1]['pending']
+        assert pending['command']=='prepare-audition'
+        if failure=='timeout':raise TimeoutError('unknown')
+        if failure=='disconnect':memory['marker']=None
+    camera.temp_remove.side_effect=remove
+    if failure=='disconnect':camera.__exit__.side_effect=OSError('unknown')
+    with pytest.raises((ValueError,OSError)):cli.prepare_audition(root,state)
+    after=cli.workspace(root)[1]
+    assert after['pending']['outcome']=='needs_review'
+    with pytest.raises(ValueError,match='unresolved'):cli.prepare_audition(root,after)
+    with pytest.raises(ValueError,match='unresolved'):
+        with replacement.CurrentRequest(root,after,'audition'):pytest.fail('cleanup replayed')
+    connect.assert_called_once()
+    camera.temp_remove.assert_called_once_with('shutter.custom.lease')
+
+
 def test_cli_uses_new_job_and_passes_completed_evidence_after_noop_failure(scenario):
     root,state,previous,failed,record,raw,camera,memory=scenario
     native=root/'native';native.mkdir()

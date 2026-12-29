@@ -34,6 +34,18 @@ class ReloadGuideTests(unittest.TestCase):
         for phrase in ('保持相机开机','电子快门','取下电池','临时音效消失','恢复试听前的声音','保存到所选快门'):
             self.assertIn(phrase,notice['text'])
         self.assertNotIn('记录',notice['text']);self.assertNotIn('确认试听正确',notice['text'])
+        self.assertIn('shutter.custom.lease',notice['text'])
+
+    def test_cleanup_notice_distinguishes_absent_and_verified_marker(self):
+        action='sound_prepare_audition'
+        result=dict(phase='sound_audition_prepared')
+        self.assertFalse(reloadguide.required(action,result))
+        self.assertIsNone(reloadguide.sound_notice(action,result))
+        for flag,phrase in [('previous_marker_absent','没有删除'),('completed_prior_marker_replaced','已确认')]:
+            notice=reloadguide.sound_notice(action,dict(result,**{flag:True}))
+            self.assertIn(phrase,notice['text'])
+            self.assertIn('没有重试',notice['text'])
+        self.assertIsNone(reloadguide.sound_notice(action,dict(phase='needs_review')))
 
     def test_install_prerequisites_have_distinct_guidance_not_failure_or_fake_completion(self):
         for phase in ('sound_conversion_required',):
