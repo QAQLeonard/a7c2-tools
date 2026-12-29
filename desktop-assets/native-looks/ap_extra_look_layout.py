@@ -1,4 +1,43 @@
 """Counts and owned snapshot offsets for6 native custom slots plus appended slots."""
+import struct
+
+
+def enum_header(extras):
+    # v2–v6 can retain an earlier mode codec buffer across operations.
+    # Do not retain older models by slot count.
+    return struct.pack('<4I',0x4e453741,7,2135,extras)
+
+
+def checked_enum_sources(data,extras):
+    if len(data)!=16+22*16 or data[:16]!=enum_header(extras):
+        raise ValueError('旧版或未知的扩展外观互斥表，请使用官方 2.01 源文件重新生成')
+    return list(struct.iter_unpack('<2Q',data[16:]))
+
+
+def enum_targets_for_looks(layout,sources,read):
+    """Check the native 20-entry domain and the size of the compiled copy."""
+    lo,hi=struct.unpack('<II',read(0x421f1f8+12*0x5f5,8))
+    stride=layout.get('enum_vector_bytes')
+    if (lo,hi)!=(0x3e0d,0x3e20) or stride!=(hi-lo+1)*8:
+        raise ValueError('Native Current Look exclusion bounds or row size differ')
+    if len(sources)!=22 or len({p for p,_ in sources})!=22:
+        raise ValueError('Native Current Look island count differs')
+    def rule_bytes(pointer):
+        if pointer==0:return None
+        address,count=struct.unpack_from('<QI',read(pointer,16))
+        return read(address,count*12)
+    targets={}
+    for n,(pointer,source) in enumerate(sources):
+        if struct.unpack('<I',read(pointer+12,4))[0]!=0x5f5:
+            raise ValueError('Native Current Look island identity differs')
+        values=struct.unpack('<20Q',read(source,stride))
+        if any(rule_bytes(value)!=rule_bytes(values[12]) for value in values[13:18]):
+            raise ValueError('Native custom-look rules differ between original slots')
+        targets[pointer]=(source,layout['enum_vectors']+n*stride)
+    targets[0x5b874a8]=(0x421f1f8,layout['enum_ranges'])
+    return targets
+
+
 def align(value,size):return (value+size-1)&~(size-1)
 
 

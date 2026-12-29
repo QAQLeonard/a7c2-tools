@@ -86,6 +86,12 @@ def prepare(current,output,*,slots=7,zig=None,documents=None):
     has_playback=b'A7LookPhotoID\0' in current['appFw.so']
     if bank['count']>6 and not has_playback:
         raise ValueError('旧扩槽固件没有照片短名称，请使用官方 2.01 重新生成')
+    if bank['count']>6:
+        # Retaining the playback adapter also retains the entire old model.
+        # Reject unsafe legacy inputs before either retain or expansion.
+        declaration=ELFFile(BytesIO(current['appFw.so'])).get_section_by_name('.a7look.enums')
+        importlib.import_module('ap_extra_look_layout').checked_enum_sources(
+            declaration.data() if declaration is not None else b'',bank['count']-6)
     if slots==bank['count'] and has_playback:
         return retain(current,out,documents,zig)
     previous_slots=bank['count'];upgrading=previous_slots>6
