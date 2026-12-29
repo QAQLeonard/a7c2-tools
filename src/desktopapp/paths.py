@@ -53,7 +53,8 @@ def load_settings():
         return value
     # Keep the unreadable file for diagnosis; the next save starts a fresh one.
     try:
-        path.replace(path.with_name('desktop.invalid-%d.json' % time.time_ns()))
+        # Several failures can share one clock tick, especially on Windows.
+        path.rename(path.with_name('desktop.invalid-%d-%s.json' % (time.time_ns(),uuid.uuid4().hex)))
     except OSError:
         pass
     return {}

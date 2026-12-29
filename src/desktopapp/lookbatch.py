@@ -32,12 +32,23 @@ def read_only_failure(state):
     """Only retry a failure with evidence that persistent writing never began."""
     if state.get('phase')!='NEEDS_REVIEW' or state.get('failed_during') not in ('READING','PLANNED','PREFLIGHT_VERIFIED'):
         return False
-    events=state.get('journal') or []
+    events=state.get('journal')
+    if events is None:events=[]
     # A malformed journal cannot prove that writing never began.
-    if not isinstance(events,list) or not all(isinstance(e,dict) for e in events):return False
-    if any(e.get('event')=='native_intent' and e.get('mode') in (1,2,3) for e in events):return False
-    stages=[i for i,e in enumerate(events) if e.get('event')=='native_stage_intent']
-    for n,index in enumerate(stages):
-        stop=stages[n+1] if n+1<len(stages) else len(events)
-        if not any(e.get('event')=='native_cleanup_verified' for e in events[index+1:stop]):return False
-    return True
+    if not isinstance(events,list):return False
+    pending=None
+    for entry in events:
+        if not isinstance(entry,dict):return False
+        event=entry.get('event')
+        if not isinstance(event,str) or not event:return False
+        if event not in ('native_stage_intent','native_intent','native_cleanup_verified'):continue
+        mode=entry.get('mode')
+        if type(mode) is not int or mode!=0:return False
+        stage=entry.get('stage')
+        if not isinstance(stage,str) or not stage:return False
+        if event=='native_stage_intent':
+            if pending is not None:return False
+            pending=stage
+        elif stage!=pending:return False
+        elif event=='native_cleanup_verified':pending=None
+    return pending is None

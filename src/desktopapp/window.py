@@ -594,6 +594,14 @@ class Window(W.QMainWindow):
         slots_row.addWidget(self.local_slot_count)
         slots_row.addStretch()
         looks.addLayout(slots_row)
+        self.extended_look_note=W.QLabel(
+            '扩展槽建议通过 Fn 选择。直拨轮可能只支持前六槽，DISP 图标和重启后的选择也可能与预期不符。'
+            '常用外观可在自选清单中与前六槽互换。')
+        self.extended_look_note.setWordWrap(True)
+        self.extended_look_note.setProperty('note',True)
+        self.extended_look_note.setVisible(self.local_more_slots.isChecked())
+        self.local_more_slots.toggled.connect(self.extended_look_note.setVisible)
+        looks.addWidget(self.extended_look_note)
 
 
         looks.setSizeConstraint(W.QLayout.SetMinimumSize)
@@ -863,6 +871,8 @@ class Window(W.QMainWindow):
         def read_record(path):
             value=json.loads(Path(path).read_text(encoding='utf-8'))
             if not isinstance(value,dict):raise ValueError('历史滤镜任务记录格式无效：'+str(path))
+            if 'phase' in value and not isinstance(value['phase'],str):
+                raise ValueError('历史滤镜任务阶段无效：'+str(path))
             return value
         try:
             for candidate in dict.fromkeys((prior,ssh_work,self.settings.get('ssh_look_work'))):
@@ -894,8 +904,18 @@ class Window(W.QMainWindow):
             nested=Path(prior,'program-install/direct.private.json')
             if state.get('phase')=='RESOURCE_RELOAD_VERIFIED' and nested.is_file():
                 prior=str(nested.parent);state=read_record(nested)
+            if state.get('phase') in ('AWAITING_RELOAD','LOADED','COMPLETE'):return None
+            # Validate the whole draft before either displaying it or permitting
+            # an explicit retry. A spin box can silently clamp a bad slot to 1.
+            self.pending_look_operations(prior,state)
         except (ValueError,OSError,KeyError,TypeError,AttributeError) as exc:return str(prior),dict(phase='UNREADABLE',error=str(exc))
-        return None if state.get('phase') in ('AWAITING_RELOAD','LOADED','COMPLETE') else (prior,state)
+        return prior,state
+
+    @staticmethod
+    def legacy_resource_pause(state):
+        return (state.get('phase') in reloadguide.RESOURCE_PHASES | {'RESOURCE_RELOAD_VERIFIED'} or
+                (state.get('phase')=='NEEDS_REVIEW' and isinstance(state.get('forward_name_build'),dict)
+                 and state['forward_name_build'].get('stream_install') and 'readonly=-16' in str(state.get('error') or '')))
 
     def refresh_look_controls(self):
         if self._look_refreshing:return
@@ -922,9 +942,9 @@ class Window(W.QMainWindow):
                     except (ValueError,TypeError,KeyError,AttributeError):operations=[]
                     self.look_editor.set_operations(operations);self._look_displayed_pending=token
                 self.look_editor.setEnabled(False);self.look_button.setEnabled(not busy)
-                if phase in ('AWAITING_RESOURCE_RELOAD','RESOURCE_RELOAD_VERIFIED') or (phase=='NEEDS_REVIEW' and isinstance(state.get('forward_name_build'),dict) and state['forward_name_build'].get('stream_install') and 'readonly=-16' in str(state.get('error') or '')):
-                    text='上次操作正在等待资源续接，将沿用已保存的清单。'
-                    self.look_button.setText('继续槽位更改')
+                if self.legacy_resource_pause(state):
+                    text='旧版外观任务尚未完成。当前版本无法续写该格式，已保留原清单，请查看记录。'
+                    self.look_button.setText('查看原任务记录')
                 else:
                     from .lookbatch import read_only_failure
                     if read_only_failure(state):
@@ -947,38 +967,58 @@ class Window(W.QMainWindow):
 
     @staticmethod
     def pending_look_operations(prior,state):
-        """Rebuild the saved slot list for display; malformed rows are skipped, never written."""
+        """Rebuild all saved rows or reject the draft without implicit restores."""
+        def valid_slot(n):
+            return type(n) is int and 1<=n<=18
         def rows(value):
-            if not isinstance(value,list):return []
-            return [r for r in value if isinstance(r,dict) and isinstance(r.get('slot'),int)
-                    and all(r.get(key) is None or isinstance(r.get(key),str) for key in ('path','file','name'))]
-        options=state.get('bundle_options');options=options if isinstance(options,dict) else {}
+            if value is None:return []
+            if not isinstance(value,list) or not all(
+                    isinstance(r,dict) and valid_slot(r.get('slot'))
+                    and r.get('action','write') in ('write','restore')
+                    and all(r.get(key) is None or isinstance(r.get(key),str) for key in ('path','file','name'))
+                    for r in value):
+                raise ValueError('旧任务的外观清单无效，未重新生成操作。')
+            if len({r['slot'] for r in value})!=len(value):raise ValueError('旧任务中有重复槽位。')
+            return value
+        options=state.get('bundle_options')
+        if options is None:options={}
+        if not isinstance(options,dict):raise ValueError('旧任务的外观参数无效。')
         by_slot={r['slot']:r for r in rows(options.get('looks'))}
-        reset=[n for n in options.get('reset_slots') or [] if isinstance(n,int)] if isinstance(options.get('reset_slots'),list) else []
+        if any(r.get('action','write')!='write' for r in by_slot.values()):
+            raise ValueError('旧任务的外观文件清单包含无效操作。')
+        reset=options.get('reset_slots')
+        if reset is None:reset=[]
+        if not isinstance(reset,list) or not all(valid_slot(n) for n in reset):
+            raise ValueError('旧任务的重置槽位无效。')
         operations=rows(options.get('slot_operations')) or [dict(r,action='write') for r in by_slot.values()]+[dict(slot=n,action='restore') for n in reset]
         slot=state.get('slot')
-        if not operations and state.get('mode')=='slot_default' and isinstance(slot,int):operations=[dict(slot=slot,action='restore')]
-        if not operations and state.get('mode')=='look_import' and isinstance(slot,int):
+        if not operations and state.get('mode')=='slot_default':operations=[dict(slot=slot,action='restore')]
+        if not operations and state.get('mode')=='look_import':
             operations=[dict(slot=slot,action='write',path=str(Path(prior)/'reference.a7look'),name=state.get('name') or '')]
-        return rows([dict(r,**{k:v for k,v in by_slot.get(r['slot'],{}).items() if k!='slot'}) if r.get('action')=='write' else r for r in operations])
+        return rows([dict(r,**{k:v for k,v in by_slot.get(r['slot'],{}).items() if k in ('path','file','name')})
+                     if r.get('action','write')=='write' else r for r in operations])
 
 
     def look_batch_args(self):
         return self.direct_args('look',operations=self.look_editor.values())
 
     def launch_look_changes(self):
-        if not self.look_pending_state() and self.look_transport.value()=='ssh':
+        pending=self.look_pending_state()
+        if not pending and self.look_transport.value()=='ssh':
             self.launch('ssh_save_looks',dict(self.ssh_update_args(),workspace=self.work('ssh-look'),operations=self.look_editor.values()))
             return
-        pending=self.look_pending_state()
         if pending:
-            prior,state=pending;phase=state.get('phase')
-            if phase in ('AWAITING_RESOURCE_RELOAD','RESOURCE_RELOAD_VERIFIED') or (phase=='NEEDS_REVIEW' and isinstance(state.get('forward_name_build'),dict) and state['forward_name_build'].get('stream_install') and 'readonly=-16' in str(state.get('error') or '')):
-                self.launch('direct_resume_looks',dict(self.common(),workspace=self.work('look'),failed_workspace=prior));return
+            prior,state=pending
+            if self.legacy_resource_pause(state):
+                # The 3.20 worker has no direct_resume_looks handler. Preserve
+                # the saved selection and never silently start a new write.
+                W.QMessageBox.warning(self,'旧版任务需要核对',self.look_pending.text()+'\n任务目录：'+prior)
+                QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(prior))
+                return
             from .lookbatch import read_only_failure
             if read_only_failure(state):
                 self.launch('direct_looks_import',self.look_batch_args());return
-            W.QMessageBox.warning(self,'上次任务尚未完成',state.get('error','请保留原记录，核对未知结果后再继续。')+'\n任务目录：'+prior)
+            W.QMessageBox.warning(self,'上次任务尚未完成',str(state.get('error') or '请保留原记录，核对未知结果后再继续。')+'\n任务目录：'+prior)
             QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(prior));return
         self.launch('direct_looks_import',self.look_batch_args())
 
@@ -1053,6 +1093,7 @@ class Window(W.QMainWindow):
             field=W.QLineEdit(str(self.settings.get(key,default)),self)
             field.setObjectName(key);field.hide();self.fields[key]=field
         self.button(optional,'USB · 相机内临时试听','sound_audition',args)
+        self.button(optional,'USB · 清理已完成的试听标记','sound_prepare_audition',args)
         self.button(optional, 'USB · 恢复原厂快门声音', 'sound_restore_sound', args)
         layout.addStretch()
 
@@ -1214,6 +1255,9 @@ class Window(W.QMainWindow):
     def launch(self, action, arguments):
         if self.process is not None:
             return
+        if action in ('direct_looks_import','ssh_save_looks') and not arguments.get('operations',arguments.get('looks')):
+            W.QMessageBox.warning(self,'尚未选择外观','请至少添加一个槽位操作。')
+            return
         from .cameraoperations import SSH_WRITES,require_resolved_previous_ssh
         if action in SSH_WRITES:
             arguments=dict(arguments,previous_look_update=self.settings.get('look_ssh_work'),
@@ -1275,19 +1319,24 @@ class Window(W.QMainWindow):
         writing = action in jobs.POWER_ACTIONS
         if writing:
             target=arguments.get('look')or arguments.get('workspace')or''
-            if action=='direct_looks_import':
-                target='；'.join('自订 %s → %s'%(r['slot'],'恢复 ST 默认'if r['action']=='restore'else'写入 '+r['name'])for r in arguments.get('operations',[]))
+            if action in ('direct_looks_import','ssh_save_looks'):
+                items=arguments.get('operations',arguments.get('looks',[]))
+                target='，'.join('自订 %s → %s'%(r['slot'],'恢复 ST 默认' if r.get('action')=='restore'
+                    else '写入 '+(r.get('name') or Path(r.get('path') or r.get('file') or '').name)) for r in items)
             scope=('仅写入并保存所选刷前配置；之后保持开机，直接手动卡刷。\n'if action=='firmware_settings_install'else
+                   '仅保存下列外观，未添加的槽位保持原样。完成后按提示重开。\n'if action in ('direct_looks_import','ssh_save_looks')else
                    '保存机身原始备份并安装公钥。\n'if action=='firmware_trust_install'else
                    '从本机首次授信备份恢复原厂公钥，撤销本工具授信。\n'if action=='firmware_trust_restore'else
                    '仅将更新器版本设为 2.00，随后手动卡刷恢复包。\n'if action in ('usb_restore_version','ssh_restore_version')else
                    '只修改版本资料。\n'if action=='usb_set_version'else
+                   '请确认已结束试听、取下电池至少 1 分钟并重新开机。\n'
+                   '仅在本机试听报告与相机、标记完全匹配时删除 shutter.custom.lease。'
+                   '不会安装声音或重试之前的操作。\n'if action=='sound_prepare_audition'else
                    '按所选范围保存外观或快门声音，完成后按提示重开。\n')
             ssh_write=action in ('ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_apply_update','ssh_restore_version')
             connection='Wi-Fi / SSH' if ssh_write else 'USB'
-            if ssh_write:
-                target=('所选 %d 个滤镜槽位'%len(arguments['operations']) if action=='ssh_save_looks' else
-                    '版本号 '+arguments['source_version']+' → 2.00（仅修改版本资料）' if action=='ssh_restore_version' else
+            if ssh_write and action!='ssh_save_looks':
+                target=('版本号 '+arguments['source_version']+' → 2.00（仅修改版本资料）' if action=='ssh_restore_version' else
                     {'electronic':'电子快门音效','mechanical':'机械快门音效','both':'电子与机械快门音效'}.get(arguments.get('selection'),'本次更新'))
             if action=='usb_restore_version':target='更新器版本资料 → 2.00；之后手动卡刷'
             if action=='usb_set_version':target='更新器版本资料 → '+arguments['target_version']
@@ -1300,6 +1349,8 @@ class Window(W.QMainWindow):
             if answer != W.QMessageBox.Yes:
                 return
             arguments = dict(arguments, power_confirmed=True)
+            if action=='sound_prepare_audition':
+                arguments['audition_cleanup_confirmed']=True
             arguments.pop('battery', None)
         if action=='ssh_save_looks':self.settings['look_ssh_work']=arguments['workspace']
         if action in ('ssh_sound_custom','ssh_sound_switch'):self.settings['sound_ssh_work']=arguments['workspace']
@@ -1378,15 +1429,17 @@ class Window(W.QMainWindow):
 
     def finished(self,code,exit_status):
         if self.process is None:return
-        self.tail_log();path=self.current_job/'status.private.json'
-        status=json.loads(path.read_text(encoding='utf-8'))if path.exists()else{}
+        self.tail_log()
+        status=jobs.completion(self.current_job,self.install_guide.pending)
         success=code==0 and status.get('phase')=='SUCCEEDED'
         action=status.get('action');result=status.get('result',{})
         if success and 'available_slots' in result:self.look_editor.set_slots(result['available_slots'])
         if success and action in ('usb_prepare','connect'):self.settings['connection_verified']=True
         if success and action=='firmware_trust_verify':self.settings['trust_latest_work']=result['workspace']
         if success and action=='firmware_trust_install':self.remember_trust_install(result)
-        if success and action in ('direct_looks_import','direct_verify')and result.get('mode')in ('install_all','look_import','slot_default'):
+        if (success and action in ('direct_looks_import','direct_verify','direct_resume_looks')
+                and result.get('mode')in ('install_all','look_import','slot_default')
+                and isinstance(result.get('workspace'),str) and result['workspace']):
             self.settings['look_direct_work']=result['workspace'];self.settings.pop('look_resume_source',None)
         if success and result.get('next_baseline'):
             self.settings['ssh_update_baseline']=result['next_baseline']
@@ -1395,17 +1448,19 @@ class Window(W.QMainWindow):
         for key,field in self.fields.items():self.settings[key]=field.text()
         write_json(data_root()/'desktop.json',self.settings)
         waiting=success and reloadguide.required(action,result)
+        resource_pause=waiting and result.get('phase') in reloadguide.RESOURCE_PHASES
         sound_notice=reloadguide.sound_notice(action,result)if success else None
         message=result.get('message')or('读写已结束，请按弹窗重开相机。'if waiting else'操作完成。')
         if not success:message='操作停止：'+status.get('error','进程异常退出，退出码 '+str(code))+'。请导出诊断包。'
         if not success and sys.platform=='win32'and self.driver_step_failed(action)and status.get('error_type')!='ServiceExitUnconfirmed':message+=DRIVER_HINT
         if sound_notice:message=sound_notice['status']
+        if resource_pause:message='名称资源读写已结束，外观程序尚未写入。请按提示重开后核对旧任务。'
         if success and action in ('firmware_build','firmware_factory_build')and result.get('signed'):
             message='固件已生成：'+result['candidate']+'。SD 卡只需要这份 BODYDATA.DAT。'
         self.status.setText(message)
         if success and action in ('sound_import','sound_volume'):
             self.sound_preview_status.setText('电脑声音已准备好 · 音量调整 %+.0f dB · 可试听或保存'%result.get('volume_gain_db',0))
-        self.progress.setRange(0,100);self.progress.setValue(100 if success else 0)
+        self.progress.setRange(0,100);self.progress.setValue(40 if resource_pause else 100 if success else 0)
         for button in self.buttons:button.setEnabled(True)
         self.stop.setEnabled(False);self.process.deleteLater();self.process=None
         self.refresh_status_dot()
@@ -1427,7 +1482,8 @@ class Window(W.QMainWindow):
         elif action=='usb_stability':
             if success:W.QMessageBox.information(self,'USB 只读检测通过',result.get('note','只读传输检测完成，没有写入相机。'))
             else:W.QMessageBox.warning(self,'USB 连接检测未完成',status.get('error','请查看日志并换线后重测。'))
-        elif waiting:self.show_reload_guide(mode=action if action and action.startswith('sound_')else result.get('mode'))
+        elif waiting:self.show_reload_guide(mode='resource_reload' if resource_pause else
+            action if action and action.startswith('sound_') else result.get('mode'))
 
 
     def process_error(self, error):

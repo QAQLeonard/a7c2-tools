@@ -18,6 +18,7 @@ STEPS = (
 
 WAITING_PHASES = {'WAIT_RELOAD', 'AWAITING_RELOAD', 'RESTORED_AWAITING_RELOAD',
                   'installed_pending_cold_start','WAIT_RESOURCE_RELOAD','AWAITING_RESOURCE_RELOAD','WAIT_VOICE_RELOAD'}
+RESOURCE_PHASES = {'WAIT_RESOURCE_RELOAD','AWAITING_RESOURCE_RELOAD'}
 SOUND_PHASES = {
     'sound_on': {'written'}, 'sound_off': {'restored'},
     'sound_install': {'installed_cold_test_pending'},
@@ -46,7 +47,16 @@ def sound_notice(action,result):
                  '拔掉 USB，保持相机开机，用电子快门试拍即可试听。\n\n'
                  '清除试听：正常关机，等待存取灯完全熄灭，断开 USB 和外部供电，'
                  '取下电池至少 1 分钟后重新开机。临时音效消失，恢复试听前的声音。\n\n'
+                 '如果断电重开后 USB 操作仍提示 shutter.custom.lease，请在“USB 高级工具”中'
+                 '选择“清理已完成的试听标记”。\n\n'
                  '如需永久使用，接回 USB 后点击“保存到所选快门”。')
+    if action=='sound_prepare_audition' and phase=='sound_audition_prepared':
+        if result.get('previous_marker_absent') is True:
+            return dict(title='没有遗留的试听标记',status='未发现试听标记，没有执行清理。',
+                        text='未发现 shutter.custom.lease。没有删除文件，也没有重试其他操作。')
+        if result.get('completed_prior_marker_replaced') is True:
+            return dict(title='已清理试听标记',status='已核对并清理本机已完成的试听标记。',
+                        text='已确认 shutter.custom.lease 不再存在。没有安装声音，也没有重试其他操作。')
     if action!='sound_install':return None
     if phase=='sound_conversion_required':
         return dict(title='保存尚未开始，请先转换片段',status='等待操作：选择声音文件，转换后即可直接保存。',
@@ -56,6 +66,9 @@ def sound_notice(action,result):
 
 
 def text(*,mode=None):
+    if mode=='resource_reload':
+        return (STEPS+'\n\n仅名称资源已写入，外观程序尚未写入。先不用拍照。'
+                '请保留原任务记录并核对安装阶段。当前版本不自动续写旧任务，也不重复写名称。')
     if mode=='card_recovery':
         return ('版本资料已设为 2.00，USB 读写已结束。\n\n'
                 '接下来使用 2.01 原厂内容恢复包 BODYDATA.DAT：'

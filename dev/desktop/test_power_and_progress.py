@@ -29,6 +29,12 @@ class PowerProgressTests(unittest.TestCase):
         env = patch.dict(os.environ, {'A7C2_DESKTOP_DATA': str(self.root / 'app')})
         env.start()
         self.addCleanup(env.stop)
+        # An outdated action mock must never fall through to a real process.
+        for owner, method in ((QtCore.QProcess,'start'), (drivers,'prepare'),
+                              (drivers,'install'), (drivers,'elevate_request')):
+            guard = patch.object(owner, method, side_effect=AssertionError('offline UI test'))
+            guard.start()
+            self.addCleanup(guard.stop)
 
     def window(self):
         value = Window()
@@ -48,25 +54,55 @@ class PowerProgressTests(unittest.TestCase):
                 require_power(charge)
         self.assertEqual(require_power(82)['battery_percent'], 82)
 
-    def test_home_defaults_to_six_looks_without_selecting_files(self):
+    def test_audition_cleanup_has_dedicated_confirmation_and_cancel_starts_nothing(self):
+        window=self.window()
+        button=window.findChild(W.QPushButton,'action_sound_prepare_audition')
+        self.assertIsNotNone(button)
+        with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.Cancel) as question, \
+                patch.object(jobs,'new_job') as job:
+            button.click()
+            job.assert_not_called()
+            self.assertIn('取下电池',question.call_args.args[2])
+            self.assertIn('shutter.custom.lease',question.call_args.args[2])
+            self.assertEqual(question.call_args.args[-1],W.QMessageBox.Cancel)
+        with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.Yes), \
+                patch('desktopapp.window.QtCore.QProcess') as process:
+            button.click()
+            process.return_value.start.assert_called_once()
+        request=json.loads((window.current_job/'request.private.json').read_text(encoding='utf-8'))
+        self.assertEqual(request['action'],'sound_prepare_audition')
+        self.assertEqual(request['arguments']['workspace'],window.text('sound_work'))
+        self.assertIs(request['arguments']['audition_cleanup_confirmed'],True)
+        self.assertIs(request['arguments']['power_confirmed'],True)
+        self.assertFalse(window.stop.isEnabled())
+
+    def test_firmware_defaults_to_six_looks_without_selecting_files(self):
         from desktopapp import presets
         window = self.window()
-        args = window.setup_args()
-        self.assertEqual(args['options']['preset_pack'], presets.PACK)
-        self.assertEqual(args['options']['looks'], [])
-        self.assertTrue(window.setup_presets.isChecked())
-        self.assertIn('Astia', window.setup_preset_summary.text())
-        self.assertIn('action_setup_all', [b.objectName() for b in window.buttons])
-        window.fields['setup_look_5'].setText('old-hidden-selection.a7look')
-        self.assertEqual(window.setup_args()['options']['looks'], [])
+        args = window.firmware_args()
+        self.assertTrue(window.local_looks.isChecked())
+        self.assertTrue(window.local_presets.isChecked())
+        self.assertEqual(args['preset_pack'], presets.PACK)
+        self.assertEqual(args['looks'], [])
+        for slot, name in enumerate(presets.NAMES, 1):
+            label = window.findChild(W.QLabel, 'firmwareDefaultLookName%d' % slot)
+            self.assertIn(name, label.text())
+        window.firmware_look_editor.add_row(5).set_file('old-hidden-selection.a7look')
+        self.assertEqual(window.firmware_args()['looks'], [])
 
-    def test_home_custom_mode_selects_only_requested_slots(self):
+    def test_firmware_custom_mode_selects_only_requested_slots(self):
+        from desktopapp import presets
         window = self.window()
-        window.setup_presets.setChecked(False)
-        window.fields['setup_look_5'].setText('my-look.a7look')
-        options = window.setup_args()['options']
+        window.local_custom_looks.setChecked(True)
+        path = presets.catalog()[4]['path']
+        window.firmware_look_editor.add_row(5).set_file(path)
+        options = window.firmware_args()
         self.assertIsNone(options['preset_pack'])
-        self.assertEqual(options['looks'], [dict(slot=5, path='my-look.a7look')])
+        self.assertEqual(options['looks'], [dict(slot=5, path=path, name='')])
+        window.local_looks.setChecked(False)
+        disabled = window.firmware_args()
+        self.assertIsNone(disabled['preset_pack'])
+        self.assertEqual(disabled['looks'], [])
 
     def test_look_page_starts_empty_and_supports_sparse_mixed_choices(self):
         from desktopapp import presets
@@ -103,18 +139,22 @@ class PowerProgressTests(unittest.TestCase):
         self.assertTrue(window.camera_operation)
         self.assertFalse(window.stop.isEnabled())
 
-    def test_home_keeps_old_pending_setup_without_injecting_six_looks(self):
-        window = self.window()
-        root = self.root / 'pending'; root.mkdir()
-        options = dict(fl23=True, sound=False, vertical=False, looks=[])
-        (root / 'setup.private.json').write_text(json.dumps(dict(phase='WAIT_RELOAD', options=options)))
+    def test_old_pending_setup_is_preserved_and_never_replayed(self):
         from desktopapp.paths import write_json, data_root
+        from desktopapp import presets
+        root = self.root / 'pending'
+        record = root / 'setup.private.json'
+        options = dict(fl23=True, sound=False, vertical=False, looks=[])
+        write_json(record, dict(phase='WAIT_RELOAD', options=options))
+        before = record.read_bytes()
         write_json(data_root() / 'desktop.json', dict(setup_work=str(root)))
-        pending = self.window()
-        self.assertFalse(pending.setup_presets.isChecked())
-        self.assertFalse(pending.setup_presets.isEnabled())
-        self.assertEqual(pending.setup_args()['options'], options)
-        self.assertIn('不会新增六款', pending.setup_preset_summary.text())
+        with patch.object(jobs, 'new_job') as job:
+            pending = self.window()
+            self.assertIsNone(pending.findChild(W.QPushButton, 'action_setup_all'))
+            self.assertEqual(pending.look_editor.values(), [])
+            self.assertEqual(pending.firmware_args()['preset_pack'], presets.PACK)
+            job.assert_not_called()
+        self.assertEqual(record.read_bytes(), before)
 
     def test_header_has_no_battery_input_and_cancel_opens_no_job(self):
         window = self.window()
@@ -122,36 +162,47 @@ class PowerProgressTests(unittest.TestCase):
         self.assertNotIn('battery', window.common())
         with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel) as question, \
              patch.object(jobs, 'new_job') as job:
-            window.launch('direct_fl23_enable', {'workspace': 'not-opened'})
+            window.look_editor.add_row(2)
+            window.launch('direct_looks_import', window.look_batch_args())
         self.assertIn('电量充足', question.call_args.args[2])
         job.assert_not_called()
 
-    def test_vertical_cleanup_is_part_of_off_not_a_separate_button(self):
+    def test_vertical_off_is_shared_with_firmware_configuration(self):
         window = self.window()
-        actions = [button.objectName() for button in window.buttons]
-        self.assertIn('action_vertical_disable', actions)
-        self.assertNotIn('action_vertical_remove', actions)
+        self.assertNotIn('action_vertical_remove', [b.objectName() for b in window.buttons])
+        window.local_vertical.setChecked(False)
+        self.assertFalse(window.feature_settings_args()['vertical'])
+        self.assertFalse(window.firmware_args()['vertical'])
+        window.config_vertical.setChecked(True)
+        self.assertTrue(window.firmware_args()['vertical'])
+        self.assertTrue(window.feature_settings_args()['vertical'])
 
     def test_each_write_requires_a_fresh_popup_and_records_confirmation(self):
         window = self.window()
         with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Yes) as question, \
              patch('desktopapp.window.QtCore.QProcess') as process:
-            for action in ('direct_fl23_enable', 'sound_off'):
-                window.launch(action, {'workspace': 'offline-mocked'})
+            window.look_editor.add_row(2)
+            for action, args in [('direct_looks_import', window.look_batch_args()),
+                                 ('sound_off', {'workspace': 'offline-mocked'})]:
+                window.launch(action, args)
                 request = json.loads((window.current_job / 'request.private.json').read_text())
                 self.assertTrue(request['arguments']['power_confirmed'])
                 self.assertNotIn('battery', request['arguments'])
                 window.process = None
         self.assertEqual(question.call_count, 2)
+        self.assertEqual(process.return_value.start.call_count, 2)
 
     def test_worker_keeps_confirmation_without_fake_battery_report_or_duplicate_file(self):
-        args = {'workspace': str(self.root / 'look'), 'power_confirmed': True, 'firmware': '2.01'}
-        obj=Mock();obj.root=Path(args['workspace'])
-        obj.run_direct.return_value={'mode':'fl23_enable','phase':'AWAITING_RELOAD'}
-        with patch('looktool.direct.DirectJob',return_value=obj), redirect_stdout(io.StringIO()) as output:
-            worker.run('direct_fl23_enable', args, self.root)
-        self.assertTrue(obj.run_direct.call_args.kwargs['power_confirmed'])
-        self.assertNotIn('Power:',output.getvalue())
+        args = dict(workspace=str(self.root / 'look'), power_confirmed=True,
+                    operations=[dict(slot=2, action='restore')])
+        with patch('desktopapp.cameraoperations.run', return_value={'phase':'AWAITING_RELOAD'}) as operation, \
+                redirect_stdout(io.StringIO()) as output:
+            result = worker.run('direct_looks_import', args, self.root)
+        operation.assert_called_once_with('direct_looks_import', args, self.root)
+        self.assertIs(operation.call_args.args[1]['power_confirmed'], True)
+        self.assertNotIn('battery', operation.call_args.args[1])
+        self.assertEqual(result['phase'], 'AWAITING_RELOAD')
+        self.assertNotIn('Power:', output.getvalue())
         self.assertFalse((self.root/'power-confirmation.private.json').exists())
 
     def test_missing_confirmation_stops_before_any_camera_dispatch(self):
@@ -161,80 +212,90 @@ class PowerProgressTests(unittest.TestCase):
 
     def test_cancelled_direct_action_keeps_previous_verification_job(self):
         window = self.window()
-        window.settings['fl23_direct_work'] = 'previous-completed-job'
-        args = window.direct_args('fl23', mode='fl23_enable')
-        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel):
-            window.launch('direct_fl23_enable', args)
-        self.assertEqual(window.direct_verify_args('fl23')['workspace'], 'previous-completed-job')
+        window.look_editor.add_row(3)
+        previous = dict(look_direct_work='previous-completed-job', look_job_dir='prior-request')
+        window.settings.update(previous)
+        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel), \
+                patch.object(jobs, 'new_job') as job:
+            window.launch('direct_looks_import', window.look_batch_args())
+        job.assert_not_called()
+        for key, value in previous.items():
+            self.assertEqual(window.settings[key], value)
 
-    def test_enable_button_starts_write_directly_without_pre_restart_or_verify(self):
+    def test_look_button_starts_write_directly_without_pre_restart_or_verify(self):
         window = self.window()
+        window.look_editor.add_row(5)
         with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Yes), \
              patch.object(window, 'show_reload_guide') as reload_popup, \
              patch('desktopapp.window.QtCore.QProcess') as process:
-            button = next(b for b in window.buttons if b.objectName()=='action_direct_fl23_enable')
-            button.click()
+            window.look_button.click()
             request = json.loads((window.current_job / 'request.private.json').read_text())
-            self.assertEqual(request['action'], 'direct_fl23_enable')
+            self.assertEqual(request['action'], 'direct_looks_import')
+            self.assertEqual(request['arguments']['operations'], [dict(slot=5,action='restore')])
             self.assertTrue(request['arguments']['power_confirmed'])
             reload_popup.assert_not_called()
             process.return_value.start.assert_called_once()
 
-    def test_main_factory_button_ignores_old_failure_and_starts_fresh(self):
-        window = self.window()
-        failed = self.root / 'original-failure'
-        failed.mkdir()
-        (failed / 'direct.private.json').write_text('{}')
-        window.fields['factory_failed_work'].setText(str(failed))
-        # Both records remain evidence, not prerequisites for the new request.
-        latest = self.root / 'second-attempt'
-        latest.mkdir()
-        (latest / 'direct.private.json').write_text('{"phase":"NEEDS_REVIEW","journal":[]}')
-        window.settings['factory_direct_work'] = str(latest)
+    def check_new_recovery_request(self, window, prior):
+        before = (prior/'direct.private.json').read_bytes()
+        window.settings['factory_direct_work'] = str(prior)
         with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Yes) as question, \
-             patch('desktopapp.window.QtCore.QProcess'):
-            window.launch('direct_factory_reset', {'workspace': str(self.root / 'next'), 'firmware': '2.01'})
+                patch('desktopapp.window.QtCore.QProcess') as process:
+            window.factory_button.click()
+        question.assert_called_once()
+        self.assertIn('随后手动卡刷恢复包', question.call_args.args[2])
+        process.return_value.start.assert_called_once()
         request = json.loads((window.current_job / 'request.private.json').read_text())
-        self.assertEqual(request['action'], 'direct_factory_reset')
-        self.assertNotIn('failed_workspace', request['arguments'])
-        self.assertTrue(request['arguments']['power_confirmed'])
-        self.assertIn('移除项目程序修改', question.call_args.args[2])
+        self.assertEqual(request['action'], 'usb_restore_version')
+        args = request['arguments']
+        self.assertEqual(args['workspace'], window.settings['factory_usb_version_work'])
+        self.assertNotEqual(args['workspace'], str(prior))
+        self.assertNotIn('failed_workspace', args)
+        self.assertTrue(args['power_confirmed'])
+        self.assertEqual((prior/'direct.private.json').read_bytes(), before)
 
-    def test_cancelling_auto_continuation_preserves_original_selection(self):
+    def test_main_factory_button_keeps_old_failure_separate(self):
+        from desktopapp.paths import write_json
+        prior = self.root / 'original-failure'
+        write_json(prior/'direct.private.json', dict(mode='factory_reset', phase='NEEDS_REVIEW', journal=[]))
+        self.check_new_recovery_request(self.window(), prior)
+
+    def test_cancelled_recovery_preserves_original_selection(self):
+        from desktopapp.paths import write_json
         window = self.window()
-        failed = self.root / 'original-failure'
-        failed.mkdir()
-        (failed / 'direct.private.json').write_text('{}')
-        window.fields['factory_failed_work'].setText(str(failed))
-        window.settings['factory_direct_work'] = str(failed)
-        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel), \
-             patch.object(jobs, 'new_job') as new_job:
-            window.launch('direct_factory_reset', {'workspace': 'not-started'})
+        prior = self.root / 'previous-recovery'
+        record = prior / 'version-restore.private.json'
+        write_json(record, dict(phase='AWAITING_CARD_UPDATE'))
+        before = record.read_bytes()
+        window.settings['factory_usb_version_work'] = str(prior)
+        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel) as question, \
+                patch.object(jobs, 'new_job') as new_job:
+            window.factory_button.click()
+        question.assert_called_once()
         new_job.assert_not_called()
-        self.assertEqual(window.settings['factory_direct_work'], str(failed))
+        self.assertEqual(window.settings['factory_usb_version_work'], str(prior))
+        self.assertEqual(record.read_bytes(), before)
 
-    def test_first_one_click_on_windows_suggests_drivers_first(self):
-        window = self.window()
-        window.settings.pop('connection_verified', None)
-        args = {'workspace': str(self.root / 'new-setup')}
-        with patch('desktopapp.window.sys.platform', 'win32'):
-            for choice, proceed in (('drivers', False), ('cancel', False), ('continue', True)):
-                with self.subTest(choice=choice), patch.object(window, 'ask_drivers_first', return_value=choice) as ask:
-                    window.select_page(0)
-                    self.assertEqual(window.drivers_first(args), proceed)
-                    ask.assert_called_once()
-                    self.assertEqual(window.pages.currentIndex(), 1 if choice == 'drivers' else 0)
-            # A verified connection, or an installation already in progress, is not asked again.
-            with patch.object(window, 'ask_drivers_first') as ask:
-                window.settings['connection_verified'] = True
-                self.assertTrue(window.drivers_first(args))
-                window.settings.pop('connection_verified')
-                (self.root / 'new-setup').mkdir(); (self.root / 'new-setup/setup.private.json').write_text('{}')
-                self.assertTrue(window.drivers_first(args))
-                ask.assert_not_called()
-        with patch('desktopapp.window.sys.platform', 'darwin'), patch.object(window, 'ask_drivers_first') as ask:
-            self.assertTrue(window.drivers_first({'workspace': str(self.root / 'mac')}))
-            ask.assert_not_called()
+    def test_windows_first_install_starts_with_drivers_upgrade_with_firmware(self):
+        with patch('desktopapp.window.sys.platform', 'win32'), patch.object(W.QDialog, 'open'), \
+                patch.object(jobs, 'new_job') as job:
+            guide = self.window().install_guide
+            for choice, upgrade in ((2, False), (1, True), (0, True)):
+                guide.ask_route()
+                dialog = guide.choice
+                guide.ask_route()
+                self.assertIs(guide.choice, dialog)
+                dialog.finished.emit(choice)
+                self.assertIsNone(guide.choice)
+                self.assertEqual(guide.upgrading, upgrade)
+                expected = guide.firmware_pane if upgrade else guide.driver_pane
+                self.assertIs(guide.steps.currentWidget(), expected.parentWidget())
+            guide.pending = 'in-progress'
+            guide.ask_route()
+            self.assertIsNone(guide.choice)
+            job.assert_not_called()
+        with patch('desktopapp.window.sys.platform', 'darwin'):
+            self.assertIsNone(self.window().install_guide.driver_pane)
 
     def test_zadig_guide_sits_beside_automatic_driver_install_on_windows(self):
         from desktopapp import zadigguide
@@ -251,43 +312,26 @@ class PowerProgressTests(unittest.TestCase):
         with patch('desktopapp.window.sys.platform', 'darwin'):
             self.assertIsNone(self.window().findChild(W.QPushButton, 'zadig_guide'))
 
-    def test_backup_verify_without_backup_record_offers_factory_verification(self):
-        window = self.window()
-        window.fields['restore_work'].setText(str(self.root / 'unused-recovery'))
-        window.settings['factory_direct_work'] = str(self.root / 'factory')
-        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Cancel), \
-             patch('desktopapp.window.QtCore.QProcess'):
-            window.findChild(W.QPushButton, 'action_restore_verify').click()
-        self.assertIsNone(window.process)
-        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Yes), \
-             patch('desktopapp.window.QtCore.QProcess'):
-            window.findChild(W.QPushButton, 'action_restore_verify').click()
-        request = json.loads((window.current_job / 'request.private.json').read_text())
-        self.assertEqual(request['action'], 'direct_verify')
-        self.assertTrue(request['arguments']['factory_verify'])
-        window.process = None
-        with self.assertRaisesRegex(ValueError, '没有旧备份恢复记录'):
-            worker.run('restore_verify', {'workspace': str(self.root / 'unused-recovery')}, self.root)
+    def test_legacy_factory_verify_stops_before_any_camera_dispatch(self):
+        from desktopapp.paths import write_json
+        prior = self.root / 'factory'
+        record = prior / 'direct.private.json'
+        write_json(record, dict(mode='factory_reset', phase='AWAITING_RELOAD'))
+        before = record.read_bytes()
+        with patch('desktopapp.cameraoperations.run') as camera, \
+                self.assertRaisesRegex(ValueError, '不能继续旧恢复流程'):
+            worker.run('direct_verify', dict(workspace=str(prior)), self.root)
+        camera.assert_not_called()
+        self.assertEqual(record.read_bytes(), before)
 
     def test_completed_old_task_does_not_redirect_new_restore_to_verification(self):
-        window = self.window()
-        failed, completed = self.root / 'old-failure', self.root / 'completed'
-        failed.mkdir(); completed.mkdir()
-        (failed / 'direct.private.json').write_text('{}')
-        (completed / 'direct.private.json').write_text(json.dumps({
-            'resume_from': str(failed), 'phase': 'AWAITING_RELOAD'}))
-        window.settings['factory_direct_work'] = str(completed)
-        window.fields['factory_failed_work'].setText(str(failed))
-        with patch.object(W.QMessageBox, 'question', return_value=W.QMessageBox.Yes) as question, \
-             patch('desktopapp.window.QtCore.QProcess'):
-            window.launch('direct_factory_reset', {'workspace': 'not-started'})
-        self.assertIn('移除项目程序修改', question.call_args.args[2])
-        request = json.loads((window.current_job / 'request.private.json').read_text())
-        self.assertEqual(request['action'], 'direct_factory_reset')
-        self.assertNotIn('failed_workspace', request['arguments'])
-        self.assertTrue(request['arguments']['power_confirmed'])
+        from desktopapp.paths import write_json
+        completed = self.root / 'completed'
+        write_json(completed/'direct.private.json', dict(mode='factory_reset',phase='AWAITING_RELOAD',
+                   resume_from=str(self.root/'old-failure')))
+        self.check_new_recovery_request(self.window(), completed)
 
-    def test_restore_after_loaded_recovery_starts_fresh_write_not_old_verification(self):
+    def test_restore_after_loaded_recovery_starts_fresh_request(self):
         from desktopapp.paths import data_root,write_json
         work=data_root()/'work';old=work/'old-failure';loaded=work/'loaded-recovery'
         identity=dict(model='ILCE-7CM2',usb_serial_sha256='test-body')
@@ -295,18 +339,23 @@ class PowerProgressTests(unittest.TestCase):
             journal=[dict(event='native_intent',mode=2)]))
         write_json(loaded/'direct.private.json',dict(mode='factory_reset',phase='LOADED',identity=identity,
             resume_from=str(old),readonly_after_reload_verified=True,physical_checks_accepted=False))
-        window=self.window();window.fields['factory_failed_work'].setText(str(old))
-        window.settings['factory_direct_work']=str(loaded)
-        args=window.direct_args('factory',mode='factory_reset',factory='builtin')
-        with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.Yes) as question, \
-                patch('desktopapp.window.QtCore.QProcess'):
-            window.launch('direct_factory_reset',args)
-        request=json.loads((window.current_job/'request.private.json').read_text())
-        self.assertEqual(request['action'],'direct_factory_reset')
-        self.assertEqual(request['arguments']['workspace'],args['workspace'])
-        self.assertNotEqual(request['arguments']['workspace'],str(loaded))
-        self.assertTrue(request['arguments']['power_confirmed'])
-        question.assert_called_once()
+        before=(old/'direct.private.json').read_bytes()
+        self.check_new_recovery_request(self.window(), loaded)
+        self.assertEqual((old/'direct.private.json').read_bytes(), before)
+
+    def test_version_preparation_never_reports_full_recovery_or_replays(self):
+        window = self.window()
+        window.settings['factory_usb_version_work'] = str(self.root)
+        record = self.root / 'version-restore.private.json'
+        with patch.object(jobs, 'new_job') as job:
+            for value, expected in [('{"phase":"AWAITING_CARD_UPDATE"}', '机身程序尚未恢复'),
+                                    ('{"phase":"NEEDS_REVIEW_NO_AUTOMATIC_REPLAY"}', '不要重复未知写入'),
+                                    ('[]', '完成版本准备后'), ('{', '完成版本准备后')]:
+                record.write_text(value)
+                window.refresh_factory_controls()
+                self.assertIn(expected, window.factory_status.text())
+                self.assertEqual(record.read_text(), value)
+            job.assert_not_called()
 
     def test_live_log_streams_partial_utf8_without_duplicates(self):
         path = self.root / 'log'
@@ -342,13 +391,79 @@ class PowerProgressTests(unittest.TestCase):
         process.exitCode.return_value = 0
         window.process = process
         window.progress.setRange(0, 0)
-        window.poll_job()
+        with patch.object(W.QMessageBox, 'information') as notice:
+            window.poll_job()
+            window.poll_job()
+        notice.assert_called_once()
         self.assertIsNone(window.process)
         self.assertEqual(window.progress.value(), 100)
-        self.assertIn('完成', window.status.text())
+        self.assertIn('驱动卸载步骤已结束', window.status.text())
+
+    def test_bad_completion_preserves_record_clears_busy_and_never_advances_guide(self):
+        window = self.window()
+        guide = window.install_guide
+        action = 'firmware_build'
+        for text in (None, '{', 'null', '[]', '{"phase":"SUCCEEDED","result":null}',
+                     '{"phase":"SUCCEEDED","result":{"phase":[]}}',
+                     '{"phase":"SUCCEEDED","result":{"signed":true}}',
+                     '{"phase":"SUCCEEDED","action":"other","result":{}}'):
+            with self.subTest(text=text), patch.object(window, 'show_reload_guide') as popup:
+                window.current_job = jobs.new_job(action, {})
+                path = window.current_job/'status.private.json'
+                if text is None:
+                    path.unlink()
+                else:
+                    path.write_text(text)
+                guide.pending = action
+                window.process = Mock()
+                window.progress.setRange(0,0)
+                window.finished(0, None)
+                window.finished(0, None)
+                self.assertIsNone(window.process)
+                self.assertIsNone(guide.pending)
+                self.assertIsNone(guide.built)
+                self.assertEqual(window.progress.value(), 0)
+                self.assertIn('操作停止', window.status.text())
+                popup.assert_not_called()
+                self.assertEqual(path.read_text() if path.exists() else None, text)
+
+    def test_completion_rejects_matching_files_for_a_different_pending_action(self):
+        window = self.window()
+        for wrong in ('sound_import', '', '  '):
+            with self.subTest(action=wrong):
+                job = jobs.new_job('firmware_build', {})
+                (job/'request.private.json').write_text(json.dumps(dict(action=wrong)))
+                (job/'status.private.json').write_text(json.dumps(dict(
+                    phase='SUCCEEDED', action=wrong, result=dict(message='unexpected'))))
+                window.current_job = job
+                window.install_guide.pending = 'firmware_build'
+                window.process = Mock()
+                window.finished(0, None)
+                self.assertIsNone(window.install_guide.pending)
+                self.assertIsNone(window.process)
+                self.assertEqual(window.progress.value(), 0)
+                self.assertIn('操作停止', window.status.text())
+                if not wrong.strip():
+                    self.assertEqual(jobs.completion(job)['phase'], 'FAILED')
+
+    def test_completion_rejects_invalid_success_fields(self):
+        for action, result in (
+                ('sound_volume', {'volume_gain_db': 'loud'}),
+                ('sound_import', {'volume_gain_db': True}),
+                ('sound_volume', {'volume_gain_db': float('nan')}),
+                ('sound_import', {'volume_gain_db': 10**400}),
+                ('firmware_trust_verify', {}),
+                ('firmware_build', {'baseline': ['bad']}),
+                ('firmware_build', {'signed': 'no', 'candidate': 'bad'})):
+            with self.subTest(action=action, result=result):
+                job = jobs.new_job(action, {})
+                (job/'status.private.json').write_text(json.dumps(dict(
+                    phase='SUCCEEDED', action=action, result=result)))
+                self.assertEqual(jobs.completion(job)['phase'], 'FAILED')
 
     def test_waiting_reload_popup_is_after_worker_cleanup_and_never_accepts_photos(self):
-        for action, phase, mode in (('setup_all','WAIT_RELOAD','install_all'),
+        for action, phase, mode in (('direct_looks_import','AWAITING_RELOAD','install_all'),
+                                    ('setup_all','WAIT_RELOAD','install_all'),
                                     ('direct_fl23_enable','AWAITING_RELOAD','fl23_enable'),
                                     ('restore','RESTORED_AWAITING_RELOAD','restore'),
                                     ('sound_on','written',None),
@@ -361,14 +476,16 @@ class PowerProgressTests(unittest.TestCase):
                 window.process = Mock()
                 def dialog(**kwargs):
                     self.assertIsNone(window.process)
-                    self.assertFalse(window.fl23_accept.isChecked())
-                    self.assertEqual(kwargs, dict(setup=action=='setup_all', mode=action if action.startswith('sound_') else mode))
+                    self.assertFalse(hasattr(window, 'fl23_accept'))
+                    self.assertEqual(kwargs, dict(mode=action if action.startswith('sound_') else mode))
                 with patch.object(window, 'show_reload_guide', side_effect=dialog) as popup:
                     window.finished(0, None)
                     window.finished(0, None)
                 popup.assert_called_once()
-                self.assertIn('无需再点核对' if mode=='fl23_enable' else '取电池至少 1 分钟', window.status.text())
-                self.assertEqual(window.progress.value(),70 if action=='setup_all' else 100)
+                self.assertIn('读写已结束', window.status.text())
+                self.assertEqual(window.progress.value(), 100)
+                status = json.loads((window.current_job / 'status.private.json').read_text())
+                self.assertEqual(status['result'], dict(phase=phase, mode=mode))
 
     def test_failed_or_already_loaded_job_does_not_prompt_power_removal(self):
         for phase, code in (('FAILED', 2), ('SUCCEEDED', 0)):
@@ -408,10 +525,10 @@ class PowerProgressTests(unittest.TestCase):
                  '4. 取下电池', '5. 装回电池并开机']
         self.assertEqual(sorted(text.index(step) for step in steps), [text.index(step) for step in steps])
         self.assertIn('至少等待 1 分钟', text)
-        self.assertIn('此前恢复原厂', text)
-        self.assertIn('不会再刷一次', reloadguide.text(setup=True))
-        self.assertIn('不必再接电脑点击核对', text)
-        self.assertIn('继续安装', reloadguide.text(setup=True))
+        self.assertIn('重开后即可', text)
+        self.assertIn('无需在软件中记录完成', text)
+        self.assertIn('临时试听音效会消失', reloadguide.text(mode='sound_install'))
+        self.assertIn('不自动续写旧任务', reloadguide.text(mode='resource_reload'))
 
     def test_names_only_pause_shows_exact_instructions_and_never_claims_installed(self):
         from desktopapp import reloadguide
@@ -420,10 +537,10 @@ class PowerProgressTests(unittest.TestCase):
             result=dict(phase='WAIT_RESOURCE_RELOAD',mode='install_all'))))
         window.process=Mock()
         with patch.object(window,'show_reload_guide') as popup:window.finished(0,None)
-        popup.assert_called_once_with(setup=True,mode='resource_reload')
+        popup.assert_called_once_with(mode='resource_reload')
         self.assertEqual(window.progress.value(),40)
         self.assertIn('程序尚未写入',window.status.text())
-        text=reloadguide.text(setup=True,mode='resource_reload')
+        text=reloadguide.text(mode='resource_reload')
         self.assertIn('先不用拍照',text);self.assertIn('不重复写名称',text)
 
 

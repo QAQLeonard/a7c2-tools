@@ -97,6 +97,7 @@ def test_finished_driver_step_shows_camera_power_cycle(monkeypatch,tmp_path,acti
     monkeypatch.setattr(window,'data_root',lambda:tmp_path/'app')
     view=window.Window();view.timer.stop()
     job=tmp_path/'job';job.mkdir()
+    (job/'request.private.json').write_text(json.dumps(dict(action=action,arguments={})),encoding='utf-8')
     (job/'status.private.json').write_text(json.dumps(dict(phase='SUCCEEDED',action=action,result=result)))
     view.current_job=job;view.process=Mock()
     with patch.object(W.QMessageBox,'information') as popup:view.finished(0,None)
@@ -113,6 +114,7 @@ def test_exit_unconfirmed_does_not_suggest_reinstalling_drivers(monkeypatch,tmp_
     monkeypatch.setattr(window,'data_root',lambda:tmp_path/'app')
     view=window.Window();view.timer.stop()
     job=tmp_path/'job';job.mkdir()
+    (job/'request.private.json').write_text(json.dumps(dict(action='usb_prepare',arguments={})),encoding='utf-8')
     (job/'status.private.json').write_text(json.dumps(dict(phase='FAILED',action='usb_prepare',
         error_type='ServiceExitUnconfirmed',error='未确认退出 0336，请断电重开')))
     view.current_job=job;view.process=Mock()

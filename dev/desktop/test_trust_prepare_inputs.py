@@ -87,6 +87,7 @@ def test_direct_gui_launch_checks_source_before_creating_worker(view,tmp_path):
 
 def test_other_job_completion_does_not_enable_empty_trust_action(view,tmp_path):
     job=tmp_path/'job';job.mkdir()
+    (job/'request.private.json').write_text(json.dumps(dict(action='compile_look',arguments={})),encoding='utf-8')
     (job/'status.private.json').write_text(json.dumps(dict(phase='SUCCEEDED',action='compile_look',result={})))
     view.current_job=job;view.process=Mock()
     view.finished(0,None)
