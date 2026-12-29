@@ -1,5 +1,138 @@
 # Development guide
 
+## Local candidate for mode changes with extra looks (2026-12-29)
+
+The 3.20 model widened the Current Look exclusion interval from 20 to 429 tokens.
+Type-1 rules walk intermediate tokens too. With the inputs reported in
+[#146](https://github.com/QAQLeonard/a7c2-tools/issues/146#issuecomment-8176830970),
+the exposure-compensation table can supply option 40 (AUTO) or 28 (limited EV).
+Neither fits the 25 flags of a 12-slot model. The latter fits 31 flags but
+still touches unrelated counters. Restoring only the upper bound leaves a
+second problem if the dictionary still uses exposure-compensation tokens.
+
+Keep the original interval and all 22 native vectors. Raw values 19 and up
+share raw 10's rule token and inhibition byte only. They keep distinct menu
+records and parameter storage. The compiler supplies the vector stride. The
+linker checks the native bounds and the equivalent rules at indices 12–17.
+The local v7 declaration distinguishes this model from v2 and earlier
+experiments v3–v6. All five are rejected before reuse or expansion. Start from
+original 2.01 source data.
+
+Run `python dev/desktop/test_look_exclusions.py -v` with Zig 0.13.0, pyelftools
+and Unicorn. The test executes the compiled model against synthetic tables,
+stubs native calls and models overlapping restrictions in Python. This does
+not establish that Fn Picture Profile changes (#143) are safe.
+
+### Local stability work, 2026-12-29
+
+- For #141 mode snapshots now read the same active numeric fields as full
+  snapshots. Modes retain the fixed ST base. A recognized recall source is
+  copied to the destination, including temporary records. An unknown source
+  retains the live capture fallback. This covers one part of #137. Each
+  restore still opens, locks, updates, finalizes, unlocks and closes each
+  field. Publish each of the 11 family notifications after the last close
+  (#151). Single edits notify immediately. Run
+  `python dev/desktop/test_look_settings.py -v` with Keystone as well.
+- Desktop FL2/FL3 composition checks both menu choices, their initial color
+  IDs and the shared Base Look table (#130). It adds the two missing color
+  entries only to the recognized ten-color layout. Tests use synthetic
+  records based on the [published analysis](https://github.com/QAQLeonard/a7c2-tools/issues/130#issuecomment-8085634480).
+  No real CAMSET or M1–M4 card read has been tested.
+- The firmware editor can exchange two listed destinations, one in 1–6 and
+  one in 7–18. This helps dial users (#139). It only edits the draft.
+  `python dev/desktop/test_look_status.py -v` supplies the current look
+  explicitly. It checks the emitted icon IDs, leaving live Fn/DISP sync
+  (#149), power-off selection (#147) and movie rendering (#153) unverified.
+- USB advanced sound tools now expose an explicit completed-audition cleanup
+  (#154). Confirm a cold restart first. Check body identity, the prior job,
+  native report, token, competing tasks and the marker immediately before
+  removal. Keep an unresolved record if the outcome is uncertain. No retry,
+  sound install or CP handle release is part of cleanup. The USB API still
+  stops when a marker is present.
+- Batch tests mock the current USB connection and block driver preparation.
+  Mocking the retired DirectJob alone leaves the current connection live.
+  No physical startup, settings, capture or playback acceptance is claimed.
+
+### Second offline pass, 2026-12-29
+
+- In #141 the A/B scene presenters now read the eight active scalar values
+  per extra slot. Taking a snapshot preserves committed values, staged edits
+  and the three other fields. Test with `test_look_settings.py`.
+- For #149 the shared selector already checks the enabled slots. Removing
+  the second filter stopped discarding valid icons for slots 1–6. The third
+  pass below supersedes the earlier interpretation of the display modes.
+- Validate the expanded color matrix before signed conversion and check the
+  chroma deltas as well. Keep the existing fitting and tone curves. See
+  `dev/desktop/test_look_color_limits.py`. This does not establish the
+  cause of movie color differences in #153.
+- Preserve legacy name-only pauses at 40% and expose the original records.
+  The current worker has no resume handler for that format. Reject a damaged
+  plan as a whole and require matching read-only cleanup records before
+  offering an explicit retry. Keep distinct settings backups even when the
+  clock repeats. A malformed completion or mismatched action stops the guide.
+- The power and progress tests use the current firmware editor, install
+  guide and confirmation dialogs. They mock worker startup and block driver
+  preparation. Retired actions are used only as historical test data.
+
+### Third offline pass, Fn and Picture Profile (2026-12-29)
+
+Sony's [Creative Look guide](https://helpguide.sony.net/ilc/2360/v1/en/contents/0411B_creative_look.html)
+specifies that enabling Picture Profile makes Creative Look unavailable.
+The [#143 report](https://github.com/QAQLeonard/a7c2-tools/issues/143)
+does not identify the slot count, selected look, PP value or failing call.
+
+- Preserve both exits of the native shooting-icon branch and its incoming
+  condition flags. A hidden state skips the current-look query even when a
+  previous menu selection is still readable. A visible state follows the
+  existing fixed and extended selector. The old test supplied W1 alone.
+- Check group and item inhibition under the same menu lock. Keep their
+  counters untouched. The eight known scalar editors and their availability
+  checks use a separate disabled descriptor for a missing model index.
+  Other arrays retain their native indexing. Reject negative attribute
+  numbers at the same boundary as the reserved attribute.
+- Run `test_look_inhibition.py` and `test_look_status.py` in `dev/desktop`
+  directly with Python, Zig, pyelftools, Unicorn and Keystone. The fixtures
+  supply index, condition and inhibition transitions. They do not run a real
+  Fn event or PP engine. A camera restart has neither been reproduced nor
+  ruled out.
+- Remote scene snapshots now match the active numeric fields in A/B scenes
+  (#141). `test_look_remote.py` exercises edits and cancellation. In the
+  firmware editor, explicitly supplied artwork takes priority over ID-based
+  icons in the first six slots too. Daily import packets are unchanged.
+- On first initialization of a fixed profile, complete the six base slots
+  with neutral ST defaults. A grid-only plan may use a neutral photo stage
+  on a private copy if the grid bytes remain identical. Keep user documents
+  and existing profiles intact. See `test_sparse_initial_looks.py` and
+  `test_menu_icons.py`. These tests stop before composing a camera image.
+
+### Fourth offline pass, menu navigation and saved choices (2026-12-29)
+
+- For [#139](https://github.com/QAQLeonard/a7c2-tools/issues/139), check the
+  first custom item's reverse property before extending the menu. Reject
+  missing or conflicting owners and collisions with the new IDs. Run
+  `python -X utf8 dev/desktop/test_look_menu.py -v` with the native test
+  dependencies above. Synthetic rows exercise all four registration paths,
+  the Current Look range selector, activation and the base editor predicates.
+  These tests stop before the camera's validator and dial event handler.
+  The desktop draft can move an entry into positions 1–6 or swap it with
+  another listed entry. Recheck the draft at selection time. An unlisted
+  position may already contain a look on the camera.
+- For [#147](https://github.com/QAQLeonard/a7c2-tools/issues/147),
+  `python -m pytest dev/desktop/test_selected_look_defaults.py` checks
+  expansion of a synthetic bank with an **already saved** choice, reset
+  value and thirteen mode values. The eleven fields per extra look do not
+  own the current selection. Whether a new selection reaches storage before
+  shutdown without taking a picture remains unknown.
+- For [#137](https://github.com/QAQLeonard/a7c2-tools/issues/137), clear the
+  inactive pointer when rebinding each shared codec row. An import can borrow
+  a stack buffer that must not remain bound during export or backup.
+  `python -X utf8 dev/desktop/test_look_codec.py -v` alternates nine operations
+  on each of three layouts. The serializer is a stub. No real M1–M4 files
+  were written or read.
+- A completion for a different pending step now stops the guide. Reject
+  malformed output paths, build flags and non-finite audio gains before
+  updating the UI. See `dev/desktop/test_power_and_progress.py`.
+
 ## 3.20 release builds · 2026-12-21
 
 The [v3.20 tree](https://github.com/QAQLeonard/a7c2-tools/tree/v3.20) includes the shared source and Windows installation guide. The [Mac source](https://github.com/QAQLeonard/a7c2-tools/tree/d86e8c618a69529b0972fce237adee57c85ad1c7) omits Windows driver screens, modules and resources. See the [native build run](https://github.com/QAQLeonard/a7c2-tools/actions/runs/50776967809). Both packages include the first-install and two-step update paths.

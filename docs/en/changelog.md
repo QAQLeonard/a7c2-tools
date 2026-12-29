@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased local candidate · 2026-12-29
+
+- Keep extra Creative Looks within the native exclusion domain to address the
+  mode-change failure reported in #142, #144 and #146. Reject reuse of old
+  expanded tables. See the [offline test scope](development.md). No camera
+  installation or physical acceptance.
+- Reconnect each extra look to the live inhibition flag after a valid registry
+  follows a rejected registry in the same model. Covered by a synthetic test.
+
+- Align FL2/FL3 Base Look entries, mode snapshots and recall copies. Coalesce
+  bulk restore notices. Add a draft slot exchange and explicit sound audition
+  marker cleanup. These changes have only been tested offline.
+- Keep enabled fixed-slot icons in additional display modes and capture
+  active scene adjustments. Reject overflowing color exports. Preserve
+  damaged settings and stop on malformed saved plans or job reports.
+  A name-only pause shows an incomplete task. Offline checks only.
+- For #143, follow the native display condition, honor group inhibition
+  and handle missing look indices without selecting a real slot. Correct
+  remote adjustment previews, first-time sparse slot planning and short-ID
+  icon fallback. The Fn/PP restart remains unverified on camera.
+
+- Clear stale mode codec pointers and validate menu reverse mappings.
+  The desktop draft can move an extra look to an unlisted position in 1–6.
+  Stop on mismatched guide results. Physical dial navigation, power-off
+  retention and M1–M4 recall remain unverified.
+
 ## 3.20 · 2026-12-21
 
 - Choose a full installation or a two-step SD card update when opening the guide. The Mac distribution omits Windows driver setup, modules and utilities.
