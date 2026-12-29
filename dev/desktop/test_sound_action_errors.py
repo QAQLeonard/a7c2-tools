@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'src/shutter_sound')]
@@ -13,6 +14,26 @@ import native_codec
 
 
 class SoundActionErrorTests(unittest.TestCase):
+    def test_cleanup_requires_both_confirmations_and_never_replays_another_command(self):
+        from desktopapp import jobs
+        action='sound_prepare_audition'
+        self.assertIn(action,jobs.POWER_ACTIONS)
+        self.assertIn(action,jobs.CAMERA_ACTIONS)
+        with patch('sound_cli.main',return_value=0) as main:
+            for extra in ({},{'power_confirmed':True},{'audition_cleanup_confirmed':True},
+                          {'power_confirmed':True,'audition_cleanup_confirmed':'false'}):
+                with self.assertRaisesRegex(ValueError,'清理'):
+                    sound.run(action,dict(workspace='original',**extra))
+            main.assert_not_called()
+            args=dict(workspace='original',backup='unchanged',power_confirmed=True,
+                      audition_cleanup_confirmed=True)
+            before=dict(args)
+            result=sound.run(action,args)
+            self.assertEqual(args,before)
+            self.assertEqual(result['command'],'prepare-audition')
+            main.assert_called_once()
+            self.assertEqual(main.call_args.args[0],['prepare-audition','--workspace','original'])
+
     def test_failed_conversion_raises_the_backend_reason(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); source = root / 'silent.wav'

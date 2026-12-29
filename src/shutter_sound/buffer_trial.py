@@ -158,7 +158,17 @@ def stopped_before_native(state, root):
                    for event in state.get('journal', []))
 
 
-def replace_completed_marker(camera, root, previous_jobs):
+def require_completed_audition(previous, report):
+    """Desktop cleanup needs a completed report and the attempt's 16-byte token."""
+    if (previous.get('schema')!='a7c2-empty-sound-buffer-trial/1'
+            or previous['identity'].get('model')!='ILCE-7CM2'
+            or previous.get('phase')!='temporary_pcm_registered_cold_reload_required_after_test'
+            or previous.get('camera_firmware_written') is not False
+            or len(bytes.fromhex(previous.get('lease_token_hex','')))!=16 or previous['result']!=report):
+        raise ValueError('试听任务或报告不完整，已保留原标记。')
+
+
+def replace_completed_marker(camera, root, previous_jobs, *, before_remove=None):
     """Replace an exact owned marker from a completed prior registration.
 
     Do not release its old CP handle: it may be stale after a power cycle.
@@ -169,12 +179,15 @@ def replace_completed_marker(camera, root, previous_jobs):
     if actual is None:
         return dict(previous_marker_absent=True)
     root=Path(root)
-    (root/'replaced-marker.before.private.bin').write_bytes(actual)
+    with (root/'replaced-marker.before.private.bin').open('xb') as snapshot:
+        snapshot.write(actual)
     for path in previous_jobs:
         path=Path(path)
         try:
             previous=json.loads((path/'job.private.json').read_text(encoding='utf-8'))
-            if (not previous.get('identity',{}).get('serial_sha256') or
+            if (not isinstance(previous,dict) or not isinstance(previous.get('identity'),dict)
+                    or not isinstance(previous.get('result'),dict)
+                    or not previous['identity'].get('serial_sha256') or
                     any(previous['identity'].get(k)!=camera.identity.get(k) for k in ('model','serial_sha256'))
                     or initial_marker(previous)!=actual):
                 continue
@@ -183,11 +196,15 @@ def replace_completed_marker(camera, root, previous_jobs):
             report=parse((path/'report.private.bin').read_bytes())
             if not report.get('temporary_pcm_registered') or initial_marker(dict(previous,result=report))!=actual:
                 continue
-        except (OSError,ValueError,KeyError,struct.error):
+        except (OSError,ValueError,KeyError,TypeError,struct.error):
             continue
         for name in ('shutter.staged.so','shutter.probe.result','libJit.so','a7c2.probe.result'):
             if camera.temp_read(name,True) is not None:
                 raise ValueError('Existing native execution needs review before replacing sound: '+name)
+        if before_remove is not None:
+            before_remove(previous,report)
+        if camera.read('/tmp/jiritsu/shutter.custom.lease',True)!=actual:
+            raise ValueError('试听标记已变化，未执行清理。请保留工作区并核对相机状态。')
         camera.temp_remove('shutter.custom.lease')
         if camera.read('/tmp/jiritsu/shutter.custom.lease',True) is not None:
             raise ValueError('Known prior sound marker replacement did not complete')

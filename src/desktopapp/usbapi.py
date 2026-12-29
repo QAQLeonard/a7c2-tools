@@ -104,6 +104,10 @@ class Connection:
         # Never touch or overwrite an unresolved temporary state from another worker namespace.
         for name in _other_temp_names():
             if self._read(name,True) is not None:
+                if name=='shutter.custom.lease':
+                    raise RuntimeError('检测到试听标记 shutter.custom.lease，本次操作已停止。'
+                        '如已结束试听并断电重开，可在原试听工作区选择“快门音效 → USB 高级工具 → 清理已完成的试听标记”。'
+                        '无法核对来源时请保留现场。')
                 raise RuntimeError('相机存在未处理的其他临时工作文件（'+name+'）；保留现场，不重复写入。')
         # A read-only reconciliation may collect a previously finished request.
         # The saved exit report is emitted only after the API child has exited.

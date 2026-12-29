@@ -791,8 +791,9 @@ def test_usbapi_execute_api_refuses_other_worker_temp_namespaces(tmp_path, other
         'a7c2.api.stdout': b'{"state":"idle"}',
     })
     conn.camera.read = lambda path, missing=False: None
-    with pytest.raises(RuntimeError, match=other.replace('.', r'\.')):
+    with pytest.raises(RuntimeError, match=other.replace('.', r'\.')) as error:
         conn.execute_api('/usr/bin/a7c2-api info')
+    assert ('清理已完成的试听标记' in str(error.value)) == (other=='shutter.custom.lease')
     assert conn.camera.link.deleted == []
 
 

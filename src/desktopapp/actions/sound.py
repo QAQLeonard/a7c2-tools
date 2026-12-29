@@ -7,6 +7,9 @@ import uuid
 from ..paths import ROOT
 
 def run(action,args):
+    if action=='sound_prepare_audition' and (args.get('power_confirmed') is not True or
+            args.get('audition_cleanup_confirmed') is not True):
+        raise ValueError('请先确认已断电重开并同意清理已完成的试听标记。')
     sys.path.insert(0, str(ROOT / 'src/shutter_sound'))
     if action=='sound_generate':
         from native_codec import write_wav
