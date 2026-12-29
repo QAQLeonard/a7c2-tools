@@ -1,6 +1,64 @@
 """Feature dependencies and byte ownership are checked before image editing."""
+import json
+from pathlib import Path
+
 import pytest
 from desktopapp import firmwarefeatures,firmwarelocal
+
+
+@pytest.mark.parametrize('slots',[6,12])
+def test_preflight_checks_selected_capacity_before_opening_any_look(monkeypatch,tmp_path,slots):
+    monkeypatch.setattr(firmwarelocal,'source_header',lambda path:None)
+    args=dict(sony_firmware='unused',custom_slots=slots,custom_looks=True,
+              looks=[dict(slot=slots+1,path='missing.a7look')])
+    with pytest.raises(ValueError,match=rf'custom slots 1\.\.{slots}$'):
+        firmwarelocal.build(args,tmp_path)
+
+
+def test_fl23_base_look_domain_and_composition(monkeypatch):
+    from desktopapp import lookidentity
+    from looktool import bundle,device_layout,photoio,fixedbankcode
+    # Synthetic sparse input, using exactly the shipped FL2/3 color bindings.
+    manifest=Path(__file__).resolve().parents[2]/'src/fl23/assets/patches.json'
+    patches=json.loads(manifest.read_text(encoding='utf-8'))[0]['writes']
+    base=0x4b2dcf8
+    raw=bytearray(0x5989400)
+    raw[base-1:base+13]=b'X'+b'\1'*10+b'\0\0Y'
+    for row in patches:
+        at=int(row['file_offset'],16)
+        if at in (0x4b2ed19,0x4b4a5e4,0x4b4a5ec,0x59892ca,0x5989382):
+            data=bytes.fromhex(row['after_hex'])
+            raw[at:at+len(data)]=data
+    before=bytes(raw)
+    # Three groups of 18 Base Look fields. Only the two FL defaults in
+    # each group are missing from the original domain.
+    defaults=[*range(10),*([0]*6),10,11]*3
+    def missing(image):
+        return [i for i,v in enumerate(defaults) if not image[base+v]]
+    assert missing(before)==[16,17,34,35,52,53]
+    monkeypatch.setattr(lookidentity,'resident',lambda target:False)
+    monkeypatch.setattr(fixedbankcode,'present',lambda cp:False)
+    monkeypatch.setattr(bundle,'plan',lambda current,*args:(dict(current),[{},{}],None))
+    monkeypatch.setattr(firmwarefeatures,'resources',lambda *a,**kw:({},[{},{}],{}))
+    monkeypatch.setattr(device_layout,'structural',lambda ap,cp:None)
+    monkeypatch.setattr(photoio,'present',lambda cp:False)
+    def compose(ap,enabled):
+        target,*_,report=firmwarefeatures.compose({'appFw.so':ap,'cpapp-b.bin':b'CP'},
+            [{},{}],dict(fl23=enabled))
+        return target['appFw.so'],report['stages']
+    assert compose(before,False)[0] is before
+    after,stages=compose(before,True)
+    assert missing(after)==[]
+    assert after[base-1:base+13]==b'X'+b'\1'*12+b'Y'
+    assert stages[-1]==dict(feature='fl23-base-looks',changed_bytes=2)
+    assert compose(after,True)[0] is after
+    for at in (base,base+10,0x4b2ed19,0x4b4a5e4,0x4b4a5ec,0x59892ca,0x5989382):
+        raw[at]^=1
+        with pytest.raises(ValueError,match='FL2'):
+            firmwarefeatures.fl23_base_looks(raw)
+        raw[at]^=1
+    with pytest.raises(ValueError,match='FL2'):
+        firmwarefeatures.fl23_base_looks(b'')
 
 
 @pytest.mark.parametrize('args',[

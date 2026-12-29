@@ -63,14 +63,54 @@ def neutral_looks(current,records):
         table_format=lookfile.FORMAT,table_base64=base64.b64encode(bytes(1215)).decode(),native_photo=copy.deepcopy(stage))) for i in range(1,7)]
 
 
+def initial_fixed_looks(current,records,rows):
+    """Initialize the six base slots before extending a new fixed profile."""
+    from looktool import device_layout,lookfile,photoio
+    if len(rows)==6 and any(row['document'].get('native_photo') is not None or
+                            row['document'].get('edit_native') is not None for row in rows):
+        return rows
+    if (not device_layout.structural_ap(current['appFw.so']).get('first_install')
+            or photoio.present(current['cpapp-b.bin'])):
+        return rows
+    defaults=neutral_looks(current,records)
+    occupied={row['slot'] for row in rows}
+    missing=[row for row in defaults if row['slot'] not in occupied]
+    if missing:
+        return rows+missing
+
+    # An all-grid selection also needs the native photo adapter for migration.
+    # Seed it on one private planning copy only, preserving the exact ST grid.
+    first=rows[0]
+    doc=first['document']
+    if doc.get('schema')!=lookfile.SCHEMA or doc.get('base')!='ST':
+        return rows
+    seeded=dict(doc,native_photo=defaults[0]['document']['native_photo'])
+    seeded.pop('edit_native',None)
+    original_grid=lookfile.writer_document(doc)
+    try:
+        planned_grid=lookfile.writer_document(seeded)
+    except ValueError:
+        return rows
+    if planned_grid!=original_grid:
+        return rows
+    return [dict(first,document=seeded),*rows[1:]]
+
+
+def has_icon_source(document):
+    return document.get('menu_icon') is not None or bool(document.get('id'))
+
+
 def resources(current,records,features,selected=(),*,existing_profile=False):
-    from looktool import voicelock,verticalpersist,nativebuild
+    from looktool import voicelock,verticalpersist,nativebuild,iconfile
     import sys
     result={'appFw.so':voicelock.patch(current['appFw.so'])}
     wanted=[voicelock.settings(current['appFw.so'],records),{}]
     wanted[0].update(verticalpersist.field(current['appFw.so'],records,features['vertical']))
     files={}
-    icons={row['slot']:row['document']['menu_icon'] for row in selected if row['document'].get('menu_icon') is not None}
+    # Same precedence as the extended banks. Leave existing artwork alone
+    # when there is neither a supplied image nor a captured ID.
+    icons={row['slot']:iconfile.for_document(row['document']) for row in selected
+           if has_icon_source(row['document'])}
     if existing_profile:
         from .menuicons import replace
         # Existing4.11 already carries its portrait banks. Replacing those
@@ -112,6 +152,23 @@ def resources(current,records,features,selected=(),*,existing_profile=False):
     return result,wanted,files
 
 
+def fl23_base_looks(ap):
+    """Keep the three 18-entry Base Look groups consistent with FL2/FL3."""
+    from looktool.direct import MENU_FLAGS
+    base=0x4b2dcf8
+    flags=ap[base:base+12]
+    # The ordinary selection flags, both menu items and their default
+    # color IDs must agree. An unknown or partial profile stays untouched.
+    if (ap[0x4b2ed19:0x4b2ed1b]!=b'\1\1' or
+            any(ap[at:at+2]!=b'\1\0' for at in MENU_FLAGS) or
+            ap[0x4b4a5e4:0x4b4a5e8]!=(10).to_bytes(4,'little') or
+            ap[0x4b4a5ec:0x4b4a5f0]!=(11).to_bytes(4,'little') or
+            flags not in (b'\1'*10+b'\0\0',b'\1'*12)):
+        raise ValueError('FL2/FL3 菜单、初始颜色或基础外观表不匹配，请核对来源')
+    if flags==b'\1'*12:return ap
+    return b''.join((memoryview(ap)[:base+10],b'\1\1',memoryview(ap)[base+12:]))
+
+
 def compose(current,records,args):
     from looktool import bundle,whitebalance,device_layout,photoio,fixedbank,fixedbankcode
     from . import lookidentity,firmwareprecapture
@@ -132,6 +189,8 @@ def compose(current,records,args):
     if features['custom_looks'] and not selected and not existing_profile:selected=neutral_looks(current,records)
     existing_extended=existing_profile and fixedbank.parse(fixedbank.extract_cp(current['cpapp-b.bin']))['count']>6
     initial=[] if existing_extended else [row for row in selected if row['slot']<=6]
+    if features['fixed_looks'] and not existing_profile:
+        initial=initial_fixed_looks(current,records,initial)
     target,wanted,_=bundle.plan(current,records,selection,initial)
     composition=Composition({n:current[n] for n in ('appFw.so','cpapp-b.bin','libmpr.so')if n in current})
     composition.apply('looks-and-native-sound',{n:target[n] for n in composition.current})
@@ -207,7 +266,10 @@ def compose(current,records,args):
             composition.apply('public-precapture-removal',changes)
             target.update(composition.current)
     if features['fixed_looks']or existing_profile:fixedbank.check_startup(target['cpapp-b.bin'])
+    if features['fl23']:
+        composition.apply('fl23-base-looks',{'appFw.so':fl23_base_looks(target['appFw.so'])})
+        target.update(composition.current)
     return target,wanted,selected,files,dict(features=features,stages=composition.rows,
         precapture_removal=removal,
         fixed_creative_looks=fixed,fixed_look_storage=fixed_storage,look_identity=identity,custom_shutter_sound=custom_sound,
-        menu_icon_slots=[row['slot'] for row in selected if row['document'].get('menu_icon') is not None],camera_io=False)
+        menu_icon_slots=[row['slot'] for row in selected if has_icon_source(row['document'])],camera_io=False)

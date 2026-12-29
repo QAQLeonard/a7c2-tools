@@ -75,6 +75,12 @@ def test_connection_result_updates_daily_editor_without_opening_another_session(
     assert window.look_editor.add_row(count).value()['slot']==count
 
 
+def test_dat_filename_requires_literal_suffix():
+    _,dat,_,_=firmwarelocal.tools()
+    good='files/FirmwareData_01.dat'
+    assert dat.findDat(['files/FirmwareData_01Xdat',good])==good
+
+
 @pytest.mark.parametrize('version',['2.01','3.20','4.11','4.20'])
 @pytest.mark.parametrize('container',[False,True])
 def test_source_header_accepts_only_official_version_without_extracting_images(tmp_path,version,container):

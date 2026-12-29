@@ -86,9 +86,13 @@ def entry(source,bank,stage):
         if stage:photobasis.compile_delta(bank,stage)
         matrices=[[basis['matrix_planes'][p]for _ in range(16)]for p in range(3)]
         chroma=basis['chroma_planes']
-    expanded=[v for s in range(16)for p in range(3)for v in photo.expand_matrix(matrices[p][s],(0,0,0))]
+    # Match full_look.h. Wrapping to signed16 first would turn a large
+    # positive term into a valid-looking negative one, or vice versa.
+    expanded=[v for s in range(16)for p in range(3)for v in photo.matrix_terms(matrices[p][s],(0,0,0))]
     if any(not -32768<=v<=32767 for v in expanded):raise ValueError('Full matrix delta overflows native int16')
-    blob=bytearray(struct.pack('<432h24h',*expanded,*[v for row in chroma for v in row]))
+    gains=[v for row in chroma for v in row]
+    if any(not -32768<=v<=32767 for v in gains):raise ValueError('Full chroma delta overflows native int16')
+    blob=bytearray(struct.pack('<432h24h',*expanded,*gains))
     for domain,row in enumerate((0,10)):
         for column in range(7):
             pointer=struct.unpack_from('<I',source,0x1209480-photobuild.BASE+row*28+column*4)[0]

@@ -25,6 +25,58 @@ def test_document_icon_uses_explicit_artwork_then_identity(identity):
     assert iconfile.for_document(dict(doc,menu_icon=artwork)) is artwork
 
 
+@pytest.mark.parametrize('existing',[False,True])
+def test_firmware_uses_short_id_in_both_orientations_without_overriding_artwork(monkeypatch,existing):
+    from desktopapp import firmwarefeatures,portraitresources
+    from looktool import device_layout,voicelock,verticalpersist
+    source={'appFw.so':b'app'}
+    for orientation in ('32','23'):
+        for group in (0,1):
+            source[f'images/image_{group:02d}_{orientation}_IPSX.uxc']=b'bank'
+    monkeypatch.setattr(voicelock,'patch',lambda app:app)
+    monkeypatch.setattr(voicelock,'settings',lambda *a:{})
+    monkeypatch.setattr(verticalpersist,'field',lambda *a:{})
+    monkeypatch.setattr(device_layout,'structural_ap',lambda app:dict(label_ids=list(range(12))))
+    explicit=iconfile.from_text('ART')
+    selected=[dict(slot=1,document=dict(id='NC',menu_icon=explicit)),
+              dict(slot=2,document=dict(id='CC')),dict(slot=6,document={})]
+    before=copy.deepcopy(selected)
+    calls=[]
+    def replace(data,icons,**kw):
+        calls.append(icons)
+        assert kw['all_views'] is True
+        return data,{}
+    def portrait(icons):
+        calls.append(icons)
+        return [b'p1',b'p2']
+    monkeypatch.setattr(menuicons,'replace',replace)
+    monkeypatch.setattr(portraitresources,'targets',portrait)
+    _,_,files=firmwarefeatures.resources(source,[{},{}],dict(vertical=False,custom_looks=True),
+                                         selected,existing_profile=existing)
+    assert len(files)==4
+    assert len(calls)==(4 if existing else 3)
+    for icons in calls:
+        assert icons=={1:explicit,2:iconfile.from_text('CC')}
+    assert selected==before
+
+
+def test_editor_reports_firmware_id_fallback_without_changing_daily_import(tmp_path):
+    from PySide6 import QtWidgets as W
+    from desktopapp.lookeditor import LookEditor
+    app=W.QApplication.instance() or W.QApplication([])
+    doc=sample()
+    doc.pop('menu_icon',None)
+    doc['id']='CC'
+    source=tmp_path/'cc.a7look'
+    source.write_text(json.dumps(doc),encoding='utf-8')
+    for firmware in (False,True):
+        editor=LookEditor(write_only=True,for_firmware=firmware)
+        row=editor.add_row(2)
+        row.set_file(source)
+        assert ('CC' in row.icon_status.text())==firmware
+        editor.close()
+
+
 def test_embedded_icon_copy_preserves_every_color_and_source_field(tmp_path):
     source=Path(presets.catalog()[0]['path']);before=source.read_bytes();doc=sample()
     output=tmp_path/'icon.a7look';icon=iconfile.from_text('Po')
